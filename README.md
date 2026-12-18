@@ -16,6 +16,7 @@ Mote 的目标是交付可安装、可更新、可恢复的完整 Linux 发行�
 - [性能指标与基准方法](docs/performance-budget.md) · 可复现测量与待填预算表
 - [构建、安装、更新与恢复](docs/build-and-release.md) · Archiso profile、GitHub Actions、安装器与 D1 清单
 - [ADR 0005：GitHub 主源、GitCode 只读镜像与用户更新](docs/decisions/0005-gitcode-mirror.md) · [发行镜像与用户更新操作手册](docs/release-mirror.md) · [ADR 0006：离线清单签名与密钥管理](docs/decisions/0006-release-signing.md)（GitCode 首次导入完成，自动同步未开启）
+- [ADR 0007：可选本地构建来源与 GitHub/AUR 导入边界](docs/decisions/0007-local-build-sources.md) · 本地清单 `motectl local`（只读首版，与 catalog 解耦）
 - [Flea CPUI 迁移与验收计划](docs/cpui-frontend-parity-checklist.md) · 独立推进，不阻塞底座验证
 - [Mote 品牌包与 Fastfetch](branding/README.md) · 预览、打包与发行版接入
 - [Mote 设置中心](components/mote-settings/README.md) · [启动器](components/mote-launcher/README.md) · [顶栏与控制中心](components/mote-shell/README.md) · [安装程序与特权执行器](components/mote-installer/README.md) · [Mote Catalog 与软件中心](../mote-catalog/README.md)
