@@ -38,6 +38,13 @@ printf 'uncommitted\n' >> "$tmp/catalog/README"
 if ! cmp -s "$tmp/out1.tar.gz" "$tmp/out2.tar.gz"; then
     fail "capsule output is not deterministic"
 fi
+sha=$(sha256sum "$tmp/out1.tar.gz" 2>/dev/null | awk '{print $1}' || shasum -a 256 "$tmp/out1.tar.gz" | awk '{print $1}')
+[ -f "$tmp/out1.tar.gz.sha256" ] || fail "missing checksum file"
+grep -q "^$sha  out1.tar.gz$" "$tmp/out1.tar.gz.sha256" || fail "checksum file mismatch"
+# Dry-run publish wrapper must not require network or upload credentials.
+"$root/scripts/publish-source-capsule" --tag v1.2.3 --out-dir "$tmp/published" \
+    --repo-root "$tmp/app" --version 1.2.3 >/dev/null
+[ -f "$tmp/published/mote-sources-1.2.3.tar.gz.sha256" ] || fail "publish wrapper did not build capsule"
 python3 - "$tmp/out1.tar.gz" <<'PY'
 import sys, tarfile
 with tarfile.open(sys.argv[1], "r:gz") as tar:

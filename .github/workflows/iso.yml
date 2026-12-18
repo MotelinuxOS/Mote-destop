@@ -88,3 +88,4 @@ jobs:
             dist/offline-source/build-receipt.json
             dist/offline-source/build-receipt.json.sig
             dist/mote-sources-*.tar.gz
+            dist/mote-sources-*.tar.gz.sha256

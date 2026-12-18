@@ -930,12 +930,111 @@ fn cmd_info(json: bool) -> Result<(), String> {
     Ok(())
 }
 
+fn top_level_string(text: &str, key: &str) -> Option<String> {
+    let needle = format!("\n  \"{key}\": \"");
+    let start = text.find(&needle)? + needle.len();
+    let rest = &text[start..];
+    let end = rest.find('"')?;
+    Some(rest[..end].to_string())
+}
+
+fn top_level_scalar(text: &str, key: &str) -> Option<String> {
+    let needle = format!("\n  \"{key}\": ");
+    let start = text.find(&needle)? + needle.len();
+    let rest = &text[start..];
+    let end = rest.find(|c: char| c == ',' || c == '\n')?;
+    Some(rest[..end].trim().trim_matches('"').to_string())
+}
+
+fn receipt_path() -> std::path::PathBuf {
+    env::var_os("MOTE_BUILD_RECEIPT")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("/usr/share/mote/build-receipt.json"))
+}
+
+fn receipt_keyring() -> std::path::PathBuf {
+    env::var_os("MOTE_BUILD_KEYRING")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("/usr/share/mote/offline-keyring.gpg"))
+}
+
+fn verify_receipt_signature(path: &std::path::Path) -> (bool, String) {
+    let mut sig = path.as_os_str().to_os_string();
+    sig.push(".sig");
+    let sig = std::path::PathBuf::from(sig);
+    let keyring = receipt_keyring();
+    if !sig.is_file() {
+        return (false, format!("missing signature: {}", sig.display()));
+    }
+    if !keyring.is_file() {
+        return (false, format!("missing keyring: {}", keyring.display()));
+    }
+    match process::Command::new("gpgv")
+        .arg("--keyring")
+        .arg(&keyring)
+        .arg(&sig)
+        .arg(path)
+        .output()
+    {
+        Ok(output) if output.status.success() => (true, "ok".into()),
+        Ok(output) => (
+            false,
+            format!(
+                "signature verification failed: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ),
+        ),
+        Err(err) => (false, format!("cannot run gpgv: {err}")),
+    }
+}
+
+fn cmd_build_receipt(json: bool) -> Result<(), String> {
+    let path = receipt_path();
+    let text = fs::read_to_string(&path)
+        .map_err(|e| format!("无法读取构建回执 {}：{e}", path.display()))?;
+    let (verified, note) = verify_receipt_signature(&path);
+    let kind = top_level_string(&text, "kind").unwrap_or_default();
+    let version = top_level_string(&text, "version").unwrap_or_default();
+    let desktop = top_level_string(&text, "desktop_commit").unwrap_or_default();
+    let catalog = top_level_string(&text, "catalog_commit").unwrap_or_default();
+    let epoch = top_level_scalar(&text, "source_date_epoch");
+    if json {
+        let epoch_json = epoch
+            .as_deref()
+            .and_then(|v| v.parse::<u64>().ok())
+            .map(|v| v.to_string())
+            .unwrap_or_else(|| "null".into());
+        println!(
+            "{{\"path\":{},\"signature_verified\":{},\"verify_note\":{},\"kind\":{},\"version\":{},\"source_date_epoch\":{},\"desktop_commit\":{},\"catalog_commit\":{}}}",
+            json_escape(&path.display().to_string()),
+            json_bool(verified),
+            json_escape(&note),
+            json_escape(&kind),
+            json_escape(&version),
+            epoch_json,
+            json_escape(&desktop),
+            json_escape(&catalog)
+        );
+    } else {
+        println!("path: {}", path.display());
+        println!("signature_verified: {verified}");
+        println!("verify_note: {note}");
+        println!("kind: {kind}");
+        println!("version: {version}");
+        println!("source_date_epoch: {}", epoch.as_deref().unwrap_or("-"));
+        println!("desktop_commit: {desktop}");
+        println!("catalog_commit: {catalog}");
+    }
+    Ok(())
+}
+
 fn usage() {
     println!(
         "mote-config — Mote desktop configuration CLI
 
 Usage:
   mote-config info [--json]
+  mote-config build-receipt [--json]
   mote-config schema [--json]
   mote-config list [--json]
   mote-config get <key> [--json]
@@ -980,6 +1079,7 @@ fn run() -> Result<(), String> {
     }
     match command.as_str() {
         "info" => cmd_info(json),
+        "build-receipt" => cmd_build_receipt(json),
         "schema" => cmd_schema(json),
         "list" => cmd_list(json),
         "get" => {

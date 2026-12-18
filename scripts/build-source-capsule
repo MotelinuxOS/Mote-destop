@@ -207,7 +207,14 @@ def main(argv: list[str]) -> int:
                         tar_path.unlink()
     temp_out.replace(output)
     digest = hashlib.sha256(output.read_bytes()).hexdigest()
-    print(f"build-source-capsule: wrote {output} ({output.stat().st_size} bytes, sha256 {digest})")
+    sha_path = output.with_name(output.name + ".sha256")
+    sha_temp = sha_path.with_name(sha_path.name + ".tmp")
+    sha_temp.write_text(f"{digest}  {output.name}\n", encoding="utf-8")
+    sha_temp.replace(sha_path)
+    print(
+        f"build-source-capsule: wrote {output} ({output.stat().st_size} bytes, sha256 {digest})"
+    )
+    print(f"build-source-capsule: wrote {sha_path}")
     return 0
 
 

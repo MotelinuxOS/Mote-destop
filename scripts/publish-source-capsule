@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Build the optional Mote source capsule for a release tag and optionally upload
+# it to GitHub (primary) and GitCode (read-only mirror), then verify byte equality.
+#
+# Usage:
+#   scripts/publish-source-capsule --tag TAG [--version VERSION] [--out-dir DIR]
+#                                  [--repo-root DIR] [--receipt FILE] [--upload] [--no-verify]
+# Tags are expected to look like vYYYY.MM.DD; when --version is omitted, the
+# leading "v" is stripped from TAG. Without --upload this only builds the local
+# capsule and prints the upload/verify commands.
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+REPO_ROOT="$ROOT"
+TAG=""
+VERSION=""
+OUT_DIR="$ROOT/dist"
+RECEIPT=""
+UPLOAD=0
+VERIFY=1
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --tag) TAG=${2:?}; shift 2 ;;
+        --version) VERSION=${2:?}; shift 2 ;;
+        --out-dir) OUT_DIR=${2:?}; shift 2 ;;
+        --repo-root) REPO_ROOT=$(cd "${2:?}" && pwd); shift 2 ;;
+        --receipt) RECEIPT=${2:?}; shift 2 ;;
+        --upload) UPLOAD=1; shift ;;
+        --no-verify) VERIFY=0; shift ;;
+        -h|--help)
+            sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+            exit 0 ;;
+        *) echo "publish-source-capsule: unknown option $1" >&2; exit 1 ;;
+    esac
+done
+
+die() { echo "publish-source-capsule: error: $*" >&2; exit 1; }
+[ -n "$TAG" ] || die "--tag is required"
+if [ -z "$VERSION" ]; then
+    case "$TAG" in
+        v*) VERSION=${TAG#v} ;;
+        *) die "--version is required when --tag does not start with v" ;;
+    esac
+fi
+
+mkdir -p "$OUT_DIR"
+epoch=$(git -C "$REPO_ROOT" show -s --format=%ct HEAD)
+archive_name="mote-sources-${VERSION}.tar.gz"
+archive="$OUT_DIR/$archive_name"
+"$ROOT/scripts/build-source-capsule" \
+    --out "$archive" \
+    --version "$VERSION" \
+    --repo-root "$REPO_ROOT" \
+    --source-date-epoch "$epoch"
+
+files=("$archive" "$archive.sha256")
+if [ -n "$RECEIPT" ]; then
+    [ -f "$RECEIPT" ] || die "receipt not found: $RECEIPT"
+    for suffix in "" ".sig"; do
+        src="${RECEIPT}${suffix}"
+        [ -f "$src" ] || die "receipt signature missing: $src"
+        dest="$OUT_DIR/$(basename "$src")"
+        cp -f "$src" "$dest"
+        files+=("$dest")
+    done
+fi
+
+if [ "$UPLOAD" -eq 0 ]; then
+    echo "publish-source-capsule: built ${files[*]}"
+    echo "Upload manually after creating the release:"
+    echo "  gh release upload $TAG ${files[*]} --repo ${GH_ORG:-MotelinuxOS}/${GH_RELEASE_REPO:-mote-releases} --clobber"
+    echo "  gitcode release upload $TAG ${files[*]} -R ${GC_ORG:-MotelinuxOS}/${GC_RELEASE_REPO:-mote-releases}"
+    exit 0
+fi
+
+command -v gh >/dev/null || die "gh CLI required for --upload"
+command -v gitcode >/dev/null || die "gitcode CLI required for --upload"
+gh release upload "$TAG" "${files[@]}" \
+    --repo "${GH_ORG:-MotelinuxOS}/${GH_RELEASE_REPO:-mote-releases}" --clobber
+gitcode release upload "$TAG" "${files[@]}" \
+    -R "${GC_ORG:-MotelinuxOS}/${GC_RELEASE_REPO:-mote-releases}"
+
+if [ "$VERIFY" -eq 1 ]; then
+    verify_args=()
+    for file in "${files[@]}"; do
+        verify_args+=(--file "$(basename "$file")")
+    done
+    "$ROOT/scripts/mirror-verify.sh" --tag "$TAG" "${verify_args[@]}"
+fi
+echo "publish-source-capsule: done ($TAG, $VERSION)"

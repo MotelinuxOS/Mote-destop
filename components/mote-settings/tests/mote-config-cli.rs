@@ -435,3 +435,43 @@ fn screensaver_sets_safely_and_validates_inputs() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("screensaver.lock_timeout"));
 }
+
+#[test]
+fn build_receipt_reports_fields_and_verification_state() {
+    let env = Environment::new("receipt");
+    let receipt = env.root.join("build-receipt.json");
+    fs::write(
+        &receipt,
+        "{\n  \"catalog_commit\": \"2222\",\n  \"desktop_commit\": \"1111\",\n  \"format_version\": 1,\n  \"kind\": \"mote-build-receipt\",\n  \"source_date_epoch\": 1797600000,\n  \"version\": \"2026.12.18\"\n}\n",
+    )
+    .unwrap();
+    let run = |path: &Path, keyring: &Path| {
+        Command::new(env!("CARGO_BIN_EXE_mote-config"))
+            .args(["build-receipt", "--json"])
+            .env("XDG_CONFIG_HOME", &env.config)
+            .env("HOME", &env.home)
+            .env("PATH", format!("{}:/usr/bin:/bin", env.bin.display()))
+            .env("MOTE_BUILD_RECEIPT", path)
+            .env("MOTE_BUILD_KEYRING", keyring)
+            .output()
+            .unwrap()
+    };
+
+    let missing_keyring = env.root.join("offline-keyring.gpg");
+    let output = run(&receipt, &missing_keyring);
+    assert!(output.status.success());
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains("\"kind\":\"mote-build-receipt\""));
+    assert!(text.contains("\"version\":\"2026.12.18\""));
+    assert!(text.contains("\"source_date_epoch\":1797600000"));
+    assert!(text.contains("\"desktop_commit\":\"1111\""));
+    assert!(text.contains("\"signature_verified\":false"));
+
+    fs::write(env.root.join("build-receipt.json.sig"), b"sig").unwrap();
+    fs::write(&missing_keyring, b"keyring").unwrap();
+    env.add_executable("gpgv");
+    let output = run(&receipt, &missing_keyring);
+    assert!(output.status.success());
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains("\"signature_verified\":true"));
+}

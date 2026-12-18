@@ -920,6 +920,37 @@ fn install_payload(
             }
             fs::remove_dir(&extract_stage)
                 .map_err(|e| wf("deploy", format!("无法删除展开暂存目录：{e}")))?;
+            let live_source = at_root(root, source::LIVE_SOURCE_DIR);
+            for (name, dest_abs) in [
+                ("build-receipt.json", "/usr/share/mote/build-receipt.json"),
+                ("build-receipt.json.sig", "/usr/share/mote/build-receipt.json.sig"),
+            ] {
+                let from = live_source.join(name);
+                if !from.is_file() {
+                    return Err(wf("deploy", format!("离线来源缺少 {name}")));
+                }
+                let to = at_root(mount_root, dest_abs);
+                if let Some(parent) = to.parent() {
+                    fs::create_dir_all(parent)
+                        .map_err(|e| wf("deploy", format!("无法创建回执目录：{e}")))?;
+                }
+                fs::copy(&from, &to)
+                    .map_err(|e| wf("deploy", format!("无法复制 {name}：{e}")))?;
+                fs::set_permissions(&to, fs::Permissions::from_mode(0o644))
+                    .map_err(|e| wf("deploy", format!("无法设置 {name} 权限：{e}")))?;
+            }
+            let live_keyring = at_root(root, source::LIVE_TRUSTED_KEYRING);
+            if live_keyring.is_file() {
+                let dest = at_root(mount_root, "/usr/share/mote/offline-keyring.gpg");
+                if let Some(parent) = dest.parent() {
+                    fs::create_dir_all(parent)
+                        .map_err(|e| wf("deploy", format!("无法创建离线公钥目录：{e}")))?;
+                }
+                fs::copy(&live_keyring, &dest)
+                    .map_err(|e| wf("deploy", format!("无法复制离线公钥环：{e}")))?;
+                fs::set_permissions(&dest, fs::Permissions::from_mode(0o644))
+                    .map_err(|e| wf("deploy", format!("无法设置离线公钥环权限：{e}")))?;
+            }
             let staged_boot = mount_root.join(".mote-boot-stage");
             let image_boot = mount_root.join("boot");
             if !image_boot.is_dir() {
