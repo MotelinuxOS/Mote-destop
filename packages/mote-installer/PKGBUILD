@@ -5,6 +5,7 @@ pkgdesc="Mote Linux graphical installer and privileged install executor (live-on
 arch=('x86_64')
 url="https://github.com/mote-linux/Mote-destop"
 license=('LicenseRef-Mote-1.0')
+options=('!lto')
 depends=(
     'glibc'
     'gcc-libs'
