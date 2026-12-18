@@ -156,8 +156,10 @@ def sibling_directory(lock_path: Path, entry: dict) -> Path:
 def command_verify(args: argparse.Namespace) -> int:
     lock_path = Path(args.lock).resolve()
     lock = load_lock(lock_path)
+    lock_sha = hashlib.sha256(lock_path.read_bytes()).hexdigest()
     results = []
     all_ok = True
+    structural_error = False
     for entry in lock["inputs"]:
         directory = sibling_directory(lock_path, entry)
         name = entry["name"]
@@ -172,10 +174,11 @@ def command_verify(args: argparse.Namespace) -> int:
             "dirty": None,
             "status": "missing",
         }
-        if not (directory / ".git").exists() and not directory.is_dir():
+        if not directory.is_dir():
             item["error"] = "sibling directory missing"
             results.append(item)
             all_ok = False
+            structural_error = True
             continue
         try:
             actual_ref = head_commit(directory)
@@ -197,8 +200,10 @@ def command_verify(args: argparse.Namespace) -> int:
             )
             if not pinned_exists:
                 item["status"] = "missing_pinned_commit"
+                structural_error = True
             elif entry["tree_sha256"] != pinned_tree:
                 item["status"] = "lock_tree_mismatch"
+                structural_error = True
             elif actual_ref != entry["ref"]:
                 item["status"] = "drift"
             elif actual_tree != entry["tree_sha256"]:
@@ -210,6 +215,7 @@ def command_verify(args: argparse.Namespace) -> int:
         except Exception as exc:
             item["status"] = "error"
             item["error"] = str(exc)
+            structural_error = True
         if item["status"] != "ok":
             all_ok = False
         results.append(item)
@@ -219,6 +225,7 @@ def command_verify(args: argparse.Namespace) -> int:
             json.dumps(
                 {
                     "lock": str(lock_path),
+                    "lock_sha256": lock_sha,
                     "frozen": args.frozen,
                     "ok": all_ok,
                     "inputs": results,
@@ -240,6 +247,8 @@ def command_verify(args: argparse.Namespace) -> int:
             print(line)
     if args.frozen and not all_ok:
         return 1
+    if not args.frozen and structural_error:
+        return 1
     return 0
 
 
@@ -254,6 +263,16 @@ def command_update(args: argparse.Namespace) -> int:
     if not directory.is_dir():
         fail(f"source directory not found: {directory}")
     try:
+        if worktree_dirty(directory):
+            if not args.allow_dirty:
+                fail(
+                    f"source worktree is dirty: {directory} "
+                    "(commit first or pass --allow-dirty to lock HEAD only)"
+                )
+            print(
+                f"mote-lock: warning: locking HEAD of dirty worktree {directory}; uncommitted changes are not included",
+                file=sys.stderr,
+            )
         ref = head_commit(directory)
         tree = tree_digest(directory, ref)
     except RuntimeError as exc:
@@ -274,6 +293,38 @@ def command_update(args: argparse.Namespace) -> int:
     inputs.append(entry)
     write_lock(lock_path, inputs)
     print(f"mote-lock: updated {args.name} -> {ref} (tree {tree}) in {lock_path}")
+    return 0
+
+
+def command_diff(args: argparse.Namespace) -> int:
+    lock_path = Path(args.lock).resolve()
+    lock = load_lock(lock_path)
+    entries = lock["inputs"]
+    if args.name:
+        entries = [item for item in entries if item["name"] == args.name]
+        if not entries:
+            fail(f"unknown input: {args.name}")
+    for entry in entries:
+        directory = sibling_directory(lock_path, entry)
+        if not directory.is_dir():
+            print(f"{entry['name']}: sibling directory missing: {directory}")
+            continue
+        try:
+            actual = head_commit(directory)
+        except RuntimeError as exc:
+            print(f"{entry['name']}: error: {exc}")
+            continue
+        if actual == entry["ref"]:
+            print(f"{entry['name']}: at locked commit {entry['ref'][:12]}")
+            if worktree_dirty(directory):
+                print("  working tree has uncommitted changes")
+            continue
+        print(f"{entry['name']}: drifted {entry['ref'][:12]}..{actual[:12]}")
+        try:
+            stat = run_git(directory, ["diff", "--stat", f"{entry['ref']}..{actual}"])
+            print(stat.rstrip() if stat.strip() else "  (no file changes stat)")
+        except RuntimeError as exc:
+            print(f"  diff unavailable: {exc}")
     return 0
 
 
@@ -309,7 +360,15 @@ def build_parser() -> argparse.ArgumentParser:
     update.add_argument("--dir", required=True)
     update.add_argument("--repository")
     update.add_argument("--path")
+    update.add_argument(
+        "--allow-dirty",
+        action="store_true",
+        help="lock HEAD even if the source worktree has uncommitted changes",
+    )
     update.set_defaults(func=command_update)
+    diff = sub.add_parser("diff", help="show drift or dirty state relative to mote.lock")
+    diff.add_argument("name", nargs="?")
+    diff.set_defaults(func=command_diff)
     hash_cmd = sub.add_parser("hash", help="print commit and tree digest for a git checkout")
     hash_cmd.add_argument("dir")
     hash_cmd.add_argument("ref", nargs="?")

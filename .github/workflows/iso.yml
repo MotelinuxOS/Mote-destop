@@ -39,8 +39,13 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed \
             archlinux-keyring archiso squashfs-tools libisoburn mtools dosfstools \
-            e2fsprogs gnupg libarchive python3 xorriso librsvg hicolor-icon-theme fastfetch \
+            e2fsprogs gnupg libarchive python xorriso librsvg hicolor-icon-theme fastfetch \
             rust git
+
+      - name: Verify mote.lock (frozen)
+        run: |
+          mkdir -p dist
+          ./scripts/mote-lock verify --frozen --json | tee dist/mote-lock.json
 
       - name: Installer checks
         run: |
@@ -72,3 +77,4 @@ jobs:
           path: |
             dist/mote-*.iso
             dist/mote-*.iso.sha256
+            dist/mote-lock.json

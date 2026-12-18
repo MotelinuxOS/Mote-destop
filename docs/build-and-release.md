@@ -188,9 +188,9 @@ mkarchiso -v -w /tmp/mote-archiso-work -o /path/to/out images/archiso/mote
 
 本仓库通过根目录 `mote.lock` 与 `scripts/mote-lock` 管理跨仓库输入（当前为 `mote-catalog` 的精确 commit SHA 与树摘要），详见 [ADR 0008](decisions/0008-source-lock-and-build-receipt.md)。
 
-- **开发/PR/定时构建**：`packages.yml` 与 `update-check.yml` 检出 `mote-catalog` 的 `main` 分支，构建步骤记录实际 commit；`scripts/mote-lock verify` 在本地/CI 报告漂移但不阻断开发。
-- **发布/候选构建**：`iso.yml` 从 `mote.lock` 读取 `mote-catalog` 的 `ref`，检出精确 commit 并校验 HEAD 与锁一致；正式发布前在干净 checkout 运行 `scripts/mote-lock verify --frozen`（commit + 树摘要 + 干净工作树）。
-- **更新流程**：先在 `mote-catalog` 提交并推送，然后在桌面仓库执行 `scripts/mote-lock update mote-catalog --dir ../mote-catalog`，提交 `mote.lock`。不要在多个工作流里手写 Catalog SHA。
+- **开发/PR/定时构建**：`packages.yml` 与 `update-check.yml` 检出 `mote-catalog` 的 `main` 分支并记录实际 commit；`scripts/mote-lock verify` 在本地报告漂移/脏树（退出 0），但缺目录、缺锁定 commit、锁树摘要不符等结构性错误退出非零；`scripts/mote-lock diff` 可查看漂移文件统计。
+- **发布/候选构建**：`iso.yml` 从 `mote.lock` 读取 `mote-catalog` 的 `ref`，检出精确 commit，安装工具后运行 `scripts/mote-lock verify --frozen --json`（commit + 树摘要 + 干净工作树全部一致），并把结果保存为 `dist/mote-lock.json` 随构建 artifact 上传。
+- **更新流程**：先在 `mote-catalog` 提交并推送，然后在桌面仓库执行 `scripts/mote-lock update mote-catalog --dir ../mote-catalog`，提交 `mote.lock`。源工作树脏时 update 默认拒绝，需要显式 `--allow-dirty`（只锁定已提交 HEAD）；不要在多个工作流里手写 Catalog SHA。
 - **本地开发**：`scripts/build-packages.sh` 使用同级 `../mote-catalog` 工作树；本地结果不能冒充 CI/发布产物。发布记录应同时记录两个仓库实际 commit（构建回执见 ADR 0008）。
 - **许可/内容联动**：更新锁时按 [授权边界](licensing.md) 复核许可与第三方声明；`mote-catalog` 的 `repo.yml` 检出桌面仓库的固定 commit 仍需在 catalog 侧维护。
 

@@ -50,7 +50,40 @@ import re
 s = re.sub(r'tree_sha256 = "[0-9a-f]{64}"', 'tree_sha256 = "' + "0" * 64 + '"', s)
 p.write_text(s)
 PY
+python3 - "$lock" <<'PY'
+import pathlib, re, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+s = re.sub(r'tree_sha256 = "[0-9a-f]{64}"', 'tree_sha256 = "' + "f" * 64 + '"', s)
+p.write_text(s)
+PY
 if "$tool" --lock "$lock" verify --frozen >/dev/null 2>&1; then
     fail "frozen verify accepted wrong tree digest"
 fi
+if "$tool" --lock "$lock" verify >/dev/null 2>&1; then
+    fail "dev verify accepted lock tree mismatch (structural error)"
+fi
+
+# Restore lock from the clean checkout and test dirty update protection.
+"$tool" --lock "$lock" update mote-catalog --dir "$tmp/catalog" \
+    --repository MotelinuxOS/mote-catalog --path ../catalog >/dev/null
+printf 'dirty\n' >> "$tmp/catalog/README"
+if "$tool" --lock "$lock" update mote-catalog --dir "$tmp/catalog" >/dev/null 2>&1; then
+    fail "update accepted dirty worktree without --allow-dirty"
+fi
+"$tool" --lock "$lock" update mote-catalog --dir "$tmp/catalog" --allow-dirty >/dev/null 2>&1 \
+    || fail "update --allow-dirty failed"
+git -C "$tmp/catalog" checkout -- README
+
+# diff reports drift and structural missing sibling fails in dev mode.
+printf 'next\n' >> "$tmp/catalog/README"
+git -C "$tmp/catalog" commit -qam next
+"$tool" --lock "$lock" diff | grep -q 'drifted' || fail "diff did not report drift"
+git -C "$tmp/catalog" reset -q --hard "$ref"
+mv "$tmp/catalog" "$tmp/catalog.moved"
+if "$tool" --lock "$lock" verify >/dev/null 2>&1; then
+    fail "dev verify accepted missing sibling"
+fi
+mv "$tmp/catalog.moved" "$tmp/catalog"
+
 echo "OK: mote-lock tests"

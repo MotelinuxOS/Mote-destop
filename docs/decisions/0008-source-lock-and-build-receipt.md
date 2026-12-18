@@ -19,8 +19,9 @@
 - 仓库根目录保留一个 `mote.lock`（版本 1，TOML），声明需要联动的跨仓库输入：`name`、`repository`、`ref`（40 位完整 commit SHA）、`tree_sha256`（基于 `git ls-tree -r --full-tree` 排序后计算的树摘要）、`path`（本地相对路径，默认 `../<name>`）。
 - 当前输入为 `mote-catalog`（`repository = "MotelinuxOS/mote-catalog"`，当前锁定提交见文件）。`mote.lock` 不包含本仓库自己的提交，避免自引用；本仓库提交由构建回执记录。
 - `scripts/mote-lock` 提供：
-  - `verify [--frozen] [--json]`：校验 sibling 仓库。开发模式（默认）在 HEAD 漂移或工作树脏时报告状态但退出 0；`--frozen` **发布模式**要求锁定 commit 可用、当前 HEAD 等于锁定 commit、树摘要匹配且工作树干净，否则退出非零。
-  - `update <name> --dir DIR [--repository ...] [--path ...]`：从指定 git checkout 的 HEAD 更新/新增锁条目，原子写 `mote.lock`。
+  - `verify [--frozen] [--json]`：校验 sibling 仓库。开发模式（默认）在 HEAD 漂移或工作树脏时报告状态但退出 0，但缺目录/缺锁定 commit/锁树摘要不符/结构错误仍退出非零；`--frozen` **发布模式**要求锁定 commit 可用、当前 HEAD 等于锁定 commit、树摘要匹配且工作树干净，否则退出非零。JSON 输出包含 `lock_sha256`、每个输入的 pinned/actual ref/树摘要与状态。
+  - `update <name> --dir DIR [--repository ...] [--path ...] [--allow-dirty]`：从指定 git checkout 的 HEAD 更新/新增锁条目，原子写 `mote.lock`；源工作树脏时默认拒绝，必须显式 `--allow-dirty`（只锁定已提交 HEAD，未提交改动不进入锁）。
+  - `diff [name]`：显示与锁的漂移状态；有漂移时输出 `git diff --stat <pinned>..<actual>`，同 commit 但脏树时给出提示。
   - `hash <dir> [ref]`：输出提交与树摘要，便于人工核对。
 - 树摘要算法固定：`git ls-tree -r --full-tree <ref>` 逐行解析为 `mode type object path`，按 `path` 排序后以 `\n` 连接并做 SHA-256；不含时间戳与打包压缩差异。
 
