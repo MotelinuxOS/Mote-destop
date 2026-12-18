@@ -139,10 +139,41 @@ function wizard(){
  return '<section class="wizard"><div class="foot"><b>Mote Linux　/　离线安装</b>'+btn('quit','退出演示')+'</div><div class="steps"><div style="width:'+((n+1)*100/steps.length)+'%"></div></div><article><small>0'+(n+1)+' / 08　·　虚拟数据，不写入磁盘</small><h1>'+steps[n]+'</h1>'+content[n]+'</article><div class="foot">'+btn('back',n?'上一步':'继续试用','outline',n>=6?'disabled':'')+(plan.failed?btn('quit','返回桌面','primary'):btn('next',nextLabel,'primary',allowed()?'':'disabled'))+'</div></section>';
 }
 function allowed(){return !plan.failed&&(plan.step<3||plan.disk)&&(plan.step<5||plan.confirm)}
+function saver(){
+ const nodes=Array.from({length:11},()=>'<i></i>').join('');
+ return '<div class="stage lock saver"><div class="saver-frame">'+
+ '<span class="saver-corner tl"></span><span class="saver-corner br"></span>'+
+ '<span class="saver-grid" aria-hidden="true">'+'<i></i>'.repeat(9)+'</span>'+
+ '<span class="saver-label">MOTE LINUX / IDLE</span>'+
+ '<div class="saver-center">'+
+ '<svg class="saver-mark" viewBox="0 0 32 32" aria-hidden="true"><path fill="#70d6bc" fill-rule="evenodd" d="M8 4H24L32 16 24 28H8L0 16Z M7 10H11L16 15 21 10H25V22H21V16L16 21 11 16V22H7Z"/></svg>'+
+ '<small class="saver-brand">MOTE LINUX</small>'+
+ '<h1>'+time()+'</h1>'+
+ '<div class="saver-nodes" aria-hidden="true">'+nodes+'</div>'+
+ '<p class="saver-hint">按任意键或移动鼠标返回</p>'+
+ '<p class="saver-note">仅模拟 · 不保护真实设备</p>'+
+ btn('quit','模拟解锁','primary')+
+ '</div></div></div>';
+}
+function boot(){
+ const nodes=Array.from({length:11},()=>'<i></i>').join('');
+ return '<div class="stage boot"><div class="saver-frame">'+
+ '<span class="saver-corner tl"></span><span class="saver-corner br"></span>'+
+ '<span class="saver-grid" aria-hidden="true">'+'<i></i>'.repeat(9)+'</span>'+
+ '<span class="saver-label">MOTE LINUX / BOOT</span>'+
+ '<div class="saver-center">'+
+ '<svg class="boot-mark" viewBox="0 0 32 32" aria-hidden="true"><path fill="#70d6bc" fill-rule="evenodd" d="M8 4H24L32 16 24 28H8L0 16Z M7 10H11L16 15 21 10H25V22H21V16L16 21 11 16V22H7Z"/></svg>'+
+ '<h1 class="boot-word">Mote Linux</h1>'+
+ '<div class="saver-nodes" aria-hidden="true">'+nodes+'</div>'+
+ '<p class="boot-meta">UEFI · 引导预览</p>'+
+ '<div class="boot-actions">'+btn('live','启动 Live 桌面','primary')+btn('rescue','救援模式说明','outline')+'</div>'+
+ '</div></div></div>';
+}
 function scene(){
- const login=s.scene==='login',boot=s.scene==='boot';
- const card=boot?'<h2>Mote Linux</h2><p>UEFI · 引导预览</p>'+btn('live','启动 Live 桌面','primary')+btn('rescue','救援模式说明','outline'):
- s.scene==='rescue'?'<h2>救援模式</h2><p>这里仅说明恢复入口，不打开终端或修改设备。</p>'+btn('open:boot','返回引导菜单','primary'):
+ const login=s.scene==='login';
+ if(s.scene==='lock')return saver();
+ if(s.scene==='boot')return boot();
+ const card=s.scene==='rescue'?'<h2>救援模式</h2><p>这里仅说明恢复入口，不打开终端或修改设备。</p>'+btn('open:boot','返回引导菜单','primary'):
  '<h1>'+(login?'Mote Linux':time())+'</h1><p>'+(login?'mote　/　Wayland':'已锁定 · 仅演示，不保护真实设备')+'</p>'+btn('quit',login?'模拟登录':'模拟解锁','primary')+(login?btn('open:boot','引导菜单'):'');
  return '<div class="stage '+s.scene+'">'+(s.scene==='install'?wizard():'<section class="card">'+card+'</section>')+'</div>';
 }

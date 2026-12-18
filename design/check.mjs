@@ -29,7 +29,15 @@ for(let q of ['文件','wenjian','wjglq','Flea','<script>']){
  assert(!find('.apps script'))
 }
 click('panel:apps')
-for(const c of ['dir:图片','view:mist','wall:mist','return','open:settings','accent:薄荷','toggle:light','tab:壁纸','tab:默认应用','resetPrefs','panel:control','toggle:wifi','open:lock','quit','open:boot','rescue','open:boot','live','open:login','quit','open:store','package:kitty','panel:notes','clear','open:install','custom','next','next','next'])click(c)
+for(const c of ['dir:图片','view:mist','wall:mist','return','open:settings','accent:薄荷','toggle:light','tab:壁纸','tab:默认应用','resetPrefs','panel:control','toggle:wifi'])click(c)
+click('open:lock')
+assert.equal(document.querySelectorAll('.saver-nodes i').length,11)
+assert(find('.saver h1').textContent.length===5)
+click('quit')
+click('open:boot')
+assert.equal(document.querySelectorAll('.boot .saver-nodes i').length,11)
+assert(find('.boot-word').textContent==='Mote Linux')
+for(const c of ['rescue','open:boot','live','open:login','quit','open:store','package:kitty','panel:notes','clear','open:install','custom','next','next','next'])click(c)
 function check(name){let t=find('[name="'+name+'"]');t.checked=true;t.dispatchEvent(new window.Event('change',{bubbles:true}))}
 assert(button('next').disabled)
 check('target');click('next');click('next');assert(button('next').disabled)

@@ -73,7 +73,43 @@ article{padding:24px;overflow:auto;min-width:0;flex:1}
 .swatch{padding:5px}
 .swatch i{width:25px;height:25px;display:block}
 .stage{position:absolute;inset:0;z-index:5;display:grid;place-items:center;padding:14px;overflow:auto;background:linear-gradient(#09091166,#09091199),var(--wall) center/cover}
-.stage.lock{background:linear-gradient(#09091144,#09091177),var(--wall) center/cover}
+.stage.lock,.stage.boot{background:#101015;--bg:#101015;--panel:#17171e;--line:#35353e;--fg:#f8f8fb;--dim:#b1b1c2}
+.saver-frame{position:absolute;inset:clamp(18px,4vw,48px);border:1px solid var(--line);display:grid;place-items:center;padding:24px;pointer-events:none}
+.saver-frame button{pointer-events:auto}
+.saver-corner{position:absolute;width:22px;height:22px;border:0 solid #70d6bc}
+.saver-corner.tl{left:-1px;top:-1px;border-left-width:2px;border-top-width:2px}
+.saver-corner.br{right:-1px;bottom:-1px;border-right-width:2px;border-bottom-width:2px}
+.saver-grid{position:absolute;right:28px;top:28px;display:grid;grid-template-columns:repeat(3,5px);gap:4px}
+.saver-grid i{width:5px;height:5px;background:var(--accent);opacity:.82}
+.saver-grid i:last-child{background:#70d6bc}
+.saver-label{position:absolute;left:28px;bottom:28px;padding-top:8px;border-top:1px solid var(--line);font:15px/1 Grid,system-ui;letter-spacing:1.6px;color:color-mix(in srgb,var(--fg) 76%,transparent)}
+.saver-center{display:flex;flex-direction:column;align-items:center;text-align:center;width:min(100%,680px)}
+.saver-mark{width:44px;height:44px;margin-bottom:16px}
+.saver-brand{font:16px Grid,system-ui;letter-spacing:2.2px;color:#70d6bc}
+.saver h1{font:clamp(64px,11vw,144px)/1 Grid,system-ui;font-variant-numeric:tabular-nums;margin:6px 0 0}
+.saver-nodes{display:grid;grid-template-columns:repeat(11,11px);gap:9px;margin:22px 0 0}
+.saver-nodes i{width:11px;height:11px;background:var(--panel);border:1px solid var(--line);animation:saver-scan 7.7s step-end infinite}
+.saver-nodes i:first-child{background:var(--accent);border-color:var(--accent)}
+.saver-nodes i:nth-child(2){animation-delay:.7s}
+.saver-nodes i:nth-child(3){animation-delay:1.4s}
+.saver-nodes i:nth-child(4){animation-delay:2.1s}
+.saver-nodes i:nth-child(5){animation-delay:2.8s}
+.saver-nodes i:nth-child(6){animation-delay:3.5s}
+.saver-nodes i:nth-child(7){animation-delay:4.2s}
+.saver-nodes i:nth-child(8){animation-delay:4.9s}
+.saver-nodes i:nth-child(9){animation-delay:5.6s}
+.saver-nodes i:nth-child(10){animation-delay:6.3s}
+.saver-nodes i:nth-child(11){animation-delay:7s}
+.saver-hint{font-size:13px;margin:20px 0 0;color:color-mix(in srgb,var(--fg) 58%,transparent)}
+.saver-note{font-size:12px;margin:8px 0 16px;color:var(--dim)}
+.saver-center .primary{min-width:150px;margin-top:4px}
+.boot-mark{width:56px;height:56px;margin-bottom:12px}
+.boot-word{font:clamp(48px,7vw,96px)/1 Grid,system-ui;font-weight:400;margin:0}
+.boot-meta{font-size:13px;color:var(--dim);margin:18px 0 0}
+.boot-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:16px}
+.boot-actions .primary{min-width:0;margin-top:0}
+@keyframes saver-scan{0%,9.09%{background:var(--accent);border-color:var(--accent)}9.1%,100%{background:var(--panel);border-color:var(--line)}}
+@media(prefers-reduced-motion:reduce){.saver-nodes i{animation:none}}
 .card{padding:32px;width:min(100%,430px);text-align:center;background:var(--bg);border:1px solid var(--line)}
 .card h1{font-size:clamp(34px,6vw,72px)}
 .card button{width:100%;margin-top:8px}
@@ -84,6 +120,9 @@ article{padding:24px;overflow:auto;min-width:0;flex:1}
 .steps div{height:100%;background:var(--accent)}
 pre{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:850px){
+ .saver-frame{inset:12px;padding:16px}
+ .saver-grid{right:16px;top:16px}
+ .saver-label{left:16px;bottom:16px;font-size:12px}
  .clock,.wide{display:none}
  .top,.dock{padding:0 4px}.top button{padding:0 8px}
  .window{inset:3% 2%;width:auto;height:auto}.title{cursor:default}
@@ -244,10 +283,41 @@ function wizard(){
  return '<section class="wizard"><div class="foot"><b>Mote Linux　/　离线安装</b>'+btn('quit','退出演示')+'</div><div class="steps"><div style="width:'+((n+1)*100/steps.length)+'%"></div></div><article><small>0'+(n+1)+' / 08　·　虚拟数据，不写入磁盘</small><h1>'+steps[n]+'</h1>'+content[n]+'</article><div class="foot">'+btn('back',n?'上一步':'继续试用','outline',n>=6?'disabled':'')+(plan.failed?btn('quit','返回桌面','primary'):btn('next',nextLabel,'primary',allowed()?'':'disabled'))+'</div></section>';
 }
 function allowed(){return !plan.failed&&(plan.step<3||plan.disk)&&(plan.step<5||plan.confirm)}
+function saver(){
+ const nodes=Array.from({length:11},()=>'<i></i>').join('');
+ return '<div class="stage lock saver"><div class="saver-frame">'+
+ '<span class="saver-corner tl"></span><span class="saver-corner br"></span>'+
+ '<span class="saver-grid" aria-hidden="true">'+'<i></i>'.repeat(9)+'</span>'+
+ '<span class="saver-label">MOTE LINUX / IDLE</span>'+
+ '<div class="saver-center">'+
+ '<svg class="saver-mark" viewBox="0 0 32 32" aria-hidden="true"><path fill="#70d6bc" fill-rule="evenodd" d="M8 4H24L32 16 24 28H8L0 16Z M7 10H11L16 15 21 10H25V22H21V16L16 21 11 16V22H7Z"/></svg>'+
+ '<small class="saver-brand">MOTE LINUX</small>'+
+ '<h1>'+time()+'</h1>'+
+ '<div class="saver-nodes" aria-hidden="true">'+nodes+'</div>'+
+ '<p class="saver-hint">按任意键或移动鼠标返回</p>'+
+ '<p class="saver-note">仅模拟 · 不保护真实设备</p>'+
+ btn('quit','模拟解锁','primary')+
+ '</div></div></div>';
+}
+function boot(){
+ const nodes=Array.from({length:11},()=>'<i></i>').join('');
+ return '<div class="stage boot"><div class="saver-frame">'+
+ '<span class="saver-corner tl"></span><span class="saver-corner br"></span>'+
+ '<span class="saver-grid" aria-hidden="true">'+'<i></i>'.repeat(9)+'</span>'+
+ '<span class="saver-label">MOTE LINUX / BOOT</span>'+
+ '<div class="saver-center">'+
+ '<svg class="boot-mark" viewBox="0 0 32 32" aria-hidden="true"><path fill="#70d6bc" fill-rule="evenodd" d="M8 4H24L32 16 24 28H8L0 16Z M7 10H11L16 15 21 10H25V22H21V16L16 21 11 16V22H7Z"/></svg>'+
+ '<h1 class="boot-word">Mote Linux</h1>'+
+ '<div class="saver-nodes" aria-hidden="true">'+nodes+'</div>'+
+ '<p class="boot-meta">UEFI · 引导预览</p>'+
+ '<div class="boot-actions">'+btn('live','启动 Live 桌面','primary')+btn('rescue','救援模式说明','outline')+'</div>'+
+ '</div></div></div>';
+}
 function scene(){
- const login=s.scene==='login',boot=s.scene==='boot';
- const card=boot?'<h2>Mote Linux</h2><p>UEFI · 引导预览</p>'+btn('live','启动 Live 桌面','primary')+btn('rescue','救援模式说明','outline'):
- s.scene==='rescue'?'<h2>救援模式</h2><p>这里仅说明恢复入口，不打开终端或修改设备。</p>'+btn('open:boot','返回引导菜单','primary'):
+ const login=s.scene==='login';
+ if(s.scene==='lock')return saver();
+ if(s.scene==='boot')return boot();
+ const card=s.scene==='rescue'?'<h2>救援模式</h2><p>这里仅说明恢复入口，不打开终端或修改设备。</p>'+btn('open:boot','返回引导菜单','primary'):
  '<h1>'+(login?'Mote Linux':time())+'</h1><p>'+(login?'mote　/　Wayland':'已锁定 · 仅演示，不保护真实设备')+'</p>'+btn('quit',login?'模拟登录':'模拟解锁','primary')+(login?btn('open:boot','引导菜单'):'');
  return '<div class="stage '+s.scene+'">'+(s.scene==='install'?wizard():'<section class="card">'+card+'</section>')+'</div>';
 }
