@@ -39,8 +39,17 @@
 - 不常驻、不轮询、不新增运行时依赖；最小主机（HP t628）下不因该功能增加空闲进程；
 - 验收：清空/损坏清单、未知字段、错误 SHA-256、缺失依赖、取消授权、构建失败、卸载后无残留；一次性 UEFI VM 实测前不写“已通过”。
 
-## 4. 第一阶段实现状态（2026-12-18）
+## 4. 实现状态（2026-12-18）
 
-- 已实现：`mote-catalog/src/local.rs` 清单解析/校验（版本、id 唯一性、来源/状态枚举、`owner/repo`、pkgbase、64 位十六进制 SHA-256、未知字段拒绝）；`motectl local list|show|validate|path [--json]` 只读命令；库/CLI 测试（含缺失清单、非法来源、重复 id）。
-- 未实现：清单写入/编辑 UI、下载、隔离构建、安装、GitHub/AUR 网络查询与更新检查。
+- 已实现：
+  - `mote-catalog/src/local.rs` 清单解析/校验（版本、id 唯一性、来源/状态枚举、`owner/repo`、pkgbase、64 位十六进制 SHA-256、未知字段拒绝）与原子写入/`.bak` 备份；
+  - `motectl local list|show|validate|path [--json]` 只读命令；
+  - `motectl local review <PKGBUILD|dir> [--json]`：不执行 PKGBUILD 的受限文本解析（`pkgbase/pkgname`、`pkgver`、`pkgrel`、`depends`、`makedepends`、`license`、`source`）与内置纯 Rust SHA-256；
+  - `motectl local record <PKGBUILD|dir> --id <id> [--source ...] [--upstream ...] [--status ...] [--installed-version ...] [--artifact-sha256 ...]` 与 `motectl local remove <id>`：显式管理清单，写前备份、0600、严格校验；
+  - `motectl local build <PKGBUILD|dir> --id <id> [--reviewed] [--dry-run]`：要求非 root、显式 `--reviewed`；复制到 `$XDG_CACHE_HOME/mote/build/<id>-<hash>/` 独立工作目录，指 confined 的 `PKGDEST/SRCDEST/BUILDDIR/LOGDEST/TMPDIR`，以普通用户调用 `makepkg --cleanbuild --force --noconfirm`；**不安装、不调用 pacman、不写清单**；`--dry-run` 只显示命令与目录；测试用 `MOTE_MAKEPKG_BIN` 假脚本；
+  - 库/CLI 测试覆盖缺失清单、非法来源/字段、重复 id、PKGBUILD 解析不执行代码、SHA-256 向量、记录/更新/删除/备份、构建确认门禁与假 makepkg 产物哈希。
+- **未实现/明确限制**：
+  - 本地构建目前是“非特权 + 独立工作目录 + 受限 env”，**不是完整文件系统/网络沙箱**；在不信任的 PKGBUILD 上运行仍可能访问用户可读文件与网络。完整隔离（clean chroot / bwrap 等）完成前，不得在 Mote Software GUI 暴露、不得默认启用、不得宣称安全沙箱；
+  - 未实现 AUR/GitHub 网络获取、PKGBUILD diff 审阅 UI、更新检查、`pkexec pacman -U` 安装与 GUI 入口；
+  - `local build` 不检查/安装 `makedepends` 与 `depends`，缺少构建依赖时由 makepkg 失败并按错误返回。
 - 不改变现有 `catalog.toml`、安装器、`mote-software` 默认安装/卸载流程。
