@@ -38,23 +38,18 @@ printf 'elapsed_s\tmemtotal_kib\tmemavailable_kib\ttarget_pss_kib\ttarget_count\
 printf 'elapsed_s\tpid\tppid\tcomm\tcomponent\tpss_kib\trss_kib\tvol_ctxt\tnonvol_ctxt\tcpu_ticks\tstarttime\n' > "$processes"
 
 component_for() {
+    COMPONENT=""
     case "$1" in
-        labwc) echo compositor ;;
-        ironbar) echo panel ;;
-        fcitx5|fcitx5-dbus|fcitx5-remote) echo input_method ;;
-        xdg-desktop-portal*) echo portal ;;
-        pipewire|pipewire-pulse|wireplumber|pulseaudio) echo audio ;;
+        labwc) COMPONENT=compositor ;;
+        ironbar) COMPONENT=panel ;;
+        fcitx5|fcitx5-dbus|fcitx5-remote) COMPONENT=input_method ;;
+        xdg-desktop-portal*) COMPONENT=portal ;;
+        pipewire|pipewire-pulse|wireplumber|pulseaudio) COMPONENT=audio ;;
         polkitd) return 1 ;;
-        *polkit*) echo permission_agent ;;
-        mote-*|mote_*) echo desktop_shell ;;
+        *polkit*) COMPONENT=permission_agent ;;
+        mote-*|mote_*) COMPONENT=desktop_shell ;;
         *) return 1 ;;
     esac
-}
-
-read_field() {
-    local file=$1 key=$2
-    [ -r "$file" ] || { echo 0; return; }
-    awk -v k="$key" '$1 == k { print $2; found=1; exit } END { if (!found) print 0 }' "$file"
 }
 
 current_uid=$(id -u)
@@ -62,48 +57,65 @@ snapshot() {
     local elapsed=$1
     local tmp="$OUT/.snapshot.$$"
     : > "$tmp"
-    local dir pid comm component status stat pss rss vol nonvol stat_vals ppid utime stime starttime uid_val user_pss=0 user_count=0
+    local dir pid comm status comm_file pss rss vol nonvol ppid utime stime starttime uid_val
+    local user_pss=0 user_count=0 target_pss=0 target_count=0
+    local key val _ line rest
+    local -a fields
     for dir in "$PROC_ROOT"/[0-9]*; do
         [ -d "$dir" ] || continue
         pid=${dir##*/}
-        [ -r "$dir/status" ] || continue
         status="$dir/status"
-        uid_val=$(awk '$1 == "Uid:" { print $2; exit }' "$status")
+        [ -r "$status" ] || continue
+        uid_val=""
+        rss=0; vol=0; nonvol=0
+        while read -r key val _; do
+            case "$key" in
+                Uid:) uid_val=$val ;;
+                VmRSS:) rss=$val ;;
+                voluntary_ctxt_switches:) vol=$val ;;
+                nonvoluntary_ctxt_switches:) nonvol=$val ;;
+            esac
+        done < "$status"
+        comm=""
+        if [ -r "$dir/comm" ]; then
+            IFS= read -r comm < "$dir/comm" || comm=""
+        fi
+        pss=0
         if [ "${uid_val:-}" = "$current_uid" ]; then
-            pss=$(awk '$1 == "Pss:" { print $2; exit }' "$dir/smaps_rollup" 2>/dev/null || true)
+            if [ -r "$dir/smaps_rollup" ]; then
+                while read -r key val _; do
+                    if [ "$key" = "Pss:" ]; then pss=$val; break; fi
+                done < "$dir/smaps_rollup" 2>/dev/null || pss=0
+            fi
             user_pss=$((user_pss + ${pss:-0}))
             user_count=$((user_count + 1))
         fi
-        comm=$(tr -d '\n' < "$dir/comm" 2>/dev/null || true)
-        component=$(component_for "$comm") || continue
-        pss=$(awk '$1 == "Pss:" { print $2; exit }' "$dir/smaps_rollup" 2>/dev/null || true)
-        rss=$(awk '$1 == "VmRSS:" { print $2; exit }' "$status" 2>/dev/null || true)
-        vol=$(awk '$1 == "voluntary_ctxt_switches:" { print $2; exit }' "$status" 2>/dev/null || true)
-        nonvol=$(awk '$1 == "nonvoluntary_ctxt_switches:" { print $2; exit }' "$status" 2>/dev/null || true)
-        stat="$dir/stat"
-        stat_vals=""
-        if [ -r "$stat" ]; then
-            stat_vals=$(awk '{
-                line=$0; sub(/^.*\) /, "", line);
-                split(line, a, " ");
-                print a[2], a[12], a[13], a[20];
-            }' "$stat")
+        if ! component_for "$comm"; then continue; fi
+        ppid=0; utime=0; stime=0; starttime=0
+        if [ -r "$dir/stat" ]; then
+            IFS= read -r line < "$dir/stat" || line=""
+            rest=${line##*\) }
+            set -- $rest
+            ppid=${2:-0}; utime=${12:-0}; stime=${13:-0}; starttime=${20:-0}
         fi
-        read -r ppid utime stime starttime <<< "${stat_vals:-0 0 0 0}"
-        cpu_ticks=$(( ${utime:-0} + ${stime:-0} ))
+        local cpu_ticks=$((utime + stime))
         printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-            "$elapsed" "$pid" "${ppid:-0}" "$comm" "$component" "${pss:-0}" "${rss:-0}" \
-            "${vol:-0}" "${nonvol:-0}" "$cpu_ticks" "${starttime:-0}" >> "$tmp"
+            "$elapsed" "$pid" "$ppid" "$comm" "$COMPONENT" "${pss:-0}" "${rss:-0}" \
+            "${vol:-0}" "${nonvol:-0}" "$cpu_ticks" "$starttime" >> "$tmp"
+        target_pss=$((target_pss + ${pss:-0}))
+        target_count=$((target_count + 1))
     done
     sort -t $'\t' -k5,5 -k4,4 -k2,2n "$tmp" >> "$processes"
-    local target_pss target_count
-    target_pss=$(awk -F'\t' '{ s += $6 } END { printf "%d", s }' "$tmp")
-    target_count=$(wc -l < "$tmp" | tr -d ' ')
     local memtotal memavail
-    memtotal=$(awk '$1 == "MemTotal:" { print $2; exit }' "$PROC_ROOT/meminfo")
-    memavail=$(awk '$1 == "MemAvailable:" { print $2; exit }' "$PROC_ROOT/meminfo")
+    memtotal=0; memavail=0
+    while read -r key val _; do
+        case "$key" in
+            MemTotal:) memtotal=$val ;;
+            MemAvailable:) memavail=$val ;;
+        esac
+    done < "$PROC_ROOT/meminfo"
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-        "$elapsed" "${memtotal:-0}" "${memavail:-0}" "$target_pss" "$target_count" \
+        "$elapsed" "$memtotal" "$memavail" "$target_pss" "$target_count" \
         "$user_pss" "$user_count" >> "$memory"
     rm -f "$tmp"
 }
