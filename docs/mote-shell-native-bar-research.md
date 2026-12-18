@@ -1,6 +1,6 @@
 # Mote 自有原生顶栏研究（issue #3 / 路线 3）
 
-> 状态：研究记录，2026-12-18。目标是评估 `components/mote-shell --panel` 作为 **Mote 自有、可独立替换** 的顶栏，不 fork、不打补丁 Ironbar；未测性能结论前不替换默认顶栏。Ironbar 配置 A/B 见 [证据](evidence/session-metrics-preview-live/ab-ironbar-configs.md)：旧预览 Live 中 Ironbar 本体最小配置约 142.8 MiB PSS，开启 tray 约 208.35 MiB PSS，tray 单独约 60.7 MiB。
+> 状态：研究记录，2026-12-18（数据汇总见 [技术数据报告](mote-shell-data-report.md)）。目标是评估 `components/mote-shell --panel` 作为 **Mote 自有、可独立替换** 的顶栏，不 fork、不打补丁 Ironbar；未测性能结论前不替换默认顶栏。Ironbar 配置 A/B 见 [证据](evidence/session-metrics-preview-live/ab-ironbar-configs.md)：旧预览 Live 中 Ironbar 本体最小配置约 142.8 MiB PSS，开启 tray 约 208.35 MiB PSS，tray 单独约 60.7 MiB。
 
 > 初测更新（2026-12-18）：在同一旧预览 Live VM 中，`mote-shell --panel`（未含 tray 项）自身 PSS 约 **11.58 MiB**，整组用户 PSS 约 149.22 MiB，空闲 60 秒约 2 次自愿唤醒；对照 Ironbar minimal 142.80 MiB / 用户 273.98 MiB、Ironbar 含 tray 208.35 MiB / 用户 339.56 MiB。详见 [原生顶栏初测](evidence/session-metrics-preview-live/native-panel.md)。
 
