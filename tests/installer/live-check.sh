@@ -57,8 +57,15 @@ grep -q 'DefaultIM=pinyin' /usr/share/mote/config/fcitx5/profile || fail "fcitx5
 [ -f /usr/lib/systemd/user/mote-bar.service ] || fail "mote-bar.service missing"
 [ -f /usr/lib/systemd/user/mote-idle.service ] || fail "mote-idle.service missing"
 [ -f /usr/share/mote/config/ironbar/fallback.json ] || fail "simple fallback bar config missing"
-[ -f /etc/skel/.config/fuzzel/fuzzel.ini ] || fail "Mote fuzzel defaults missing"
-[ -f /etc/skel/.config/foot/foot.ini ] || fail "Mote foot defaults missing"
+[ -f /usr/share/mote/config/fuzzel/fuzzel.ini ] || fail "Mote fuzzel template missing"
+[ -f /usr/share/mote/config/foot/foot.ini ] || fail "Mote foot template missing"
+[ -f /etc/xdg/labwc/rc.xml ] || fail "Mote Labwc defaults missing"
+for dup in /etc/skel/.config/fuzzel/fuzzel.ini /etc/skel/.config/foot/foot.ini \
+    /etc/skel/.config/labwc/rc.xml /etc/skel/.config/labwc/menu.xml \
+    /etc/skel/.config/ironbar/config.json /etc/skel/.config/ironbar/style.css \
+    /etc/skel/.config/fcitx5/profile; do
+    [ ! -e "$dup" ] || fail "duplicate Mote default leaked to /etc/skel: $dup"
+done
 [ -f /usr/share/themes/Mote/labwc/themerc ] || fail "Mote Labwc theme missing"
 
 echo "== offline source artifact =="

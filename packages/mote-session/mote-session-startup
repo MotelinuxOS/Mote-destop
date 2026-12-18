@@ -4,8 +4,57 @@ vars="WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP D
 if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     vars="$vars DBUS_SESSION_BUS_ADDRESS"
 fi
+runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+owner_dir="$runtime_dir/mote-session"
+owner_file="$owner_dir/owner"
+if [ -r "$owner_file" ]; then
+    owner_pid=$(sed -n 's/^pid=//p' "$owner_file" 2>/dev/null | tail -n 1)
+    if [ -n "$owner_pid" ] && kill -0 "$owner_pid" 2>/dev/null; then
+        owner_ok=0
+        if [ -n "${MOTE_SESSION_OWNER_PID:-}" ]; then
+            [ "$MOTE_SESSION_OWNER_PID" = "$owner_pid" ] && owner_ok=1
+        elif [ "${PPID:-}" = "$owner_pid" ]; then
+            owner_ok=1
+        fi
+        if [ "$owner_ok" != 1 ]; then
+            printf '%s pid=%s reason=non-owner-session owner=%s\n' \
+                "$(date +%s)" "$$" "$owner_pid" >> "$owner_dir/refused.log" 2>/dev/null || true
+            printf 'mote-session-startup: this is not the active Mote session owner; skipping Mote roles\n' >&2
+            exit 0
+        fi
+    fi
+fi
+
 # Mote Grid panel defaults: use a user config when present, otherwise the system copy.
 config_home="${XDG_CONFIG_HOME:-${HOME:-}/.config}"
+
+seed_user_config() {
+    seed_src=$1
+    seed_dst=$2
+    [ -r "$seed_src" ] || return 0
+    [ -e "$seed_dst" ] && return 0
+    seed_dir=${seed_dst%/*}
+    [ -d "$seed_dir" ] || mkdir -p "$seed_dir" 2>/dev/null || return 0
+    cp "$seed_src" "$seed_dst" 2>/dev/null || return 0
+    chmod 600 "$seed_dst" 2>/dev/null || true
+}
+
+has_process() {
+    command -v pgrep >/dev/null 2>&1 || return 1
+    pgrep -u "$(id -u)" -x "$1" >/dev/null 2>&1
+}
+
+has_process_cmdline() {
+    command -v pgrep >/dev/null 2>&1 || return 1
+    pgrep -u "$(id -u)" -f "$1" >/dev/null 2>&1
+}
+
+log_provider_skip() {
+    [ -d "$owner_dir" ] || mkdir -p "$owner_dir" 2>/dev/null || true
+    [ -d "$owner_dir" ] || return 0
+    printf '%s pid=%s reason=%s\n' "$(date +%s)" "$$" "$1" >> "$owner_dir/startup.log" 2>/dev/null || true
+    chmod 600 "$owner_dir/startup.log" 2>/dev/null || true
+}
 if [ ! -r "$config_home/ironbar/config.json" ] \
     && [ -r /usr/share/mote/config/ironbar/config.json ]; then
     IRONBAR_CONFIG=/usr/share/mote/config/ironbar/config.json
@@ -25,6 +74,8 @@ dbus-update-activation-environment --systemd $vars 2>/dev/null || true
 if [ -x /usr/bin/mote-userdirs ]; then
     /usr/bin/mote-userdirs init --quiet >/dev/null 2>&1 || true
 fi
+seed_user_config /usr/share/mote/config/foot/foot.ini "$config_home/foot/foot.ini"
+seed_user_config /usr/share/mote/config/fuzzel/fuzzel.ini "$config_home/fuzzel/fuzzel.ini"
 
 systemctl --user start graphical-session.target 2>/dev/null || true
 systemctl --user --no-block start labwc-session.target 2>/dev/null || true
@@ -44,7 +95,9 @@ fi
 # Notifications: keep one mako daemon, honoring a user config when present.
 if command -v mako >/dev/null 2>&1; then
     mako_user="${XDG_CONFIG_HOME:-${HOME:-}/.config}/mako/config"
-    if [ -r "$mako_user" ]; then
+    if systemctl --user is-active --quiet mako.service 2>/dev/null || has_process mako; then
+        log_provider_skip existing-mako
+    elif [ -r "$mako_user" ]; then
         mako >/dev/null 2>&1 &
     elif [ -r /usr/share/mote/config/mako ]; then
         mako -c /usr/share/mote/config/mako >/dev/null 2>&1 &
@@ -54,7 +107,11 @@ if command -v mako >/dev/null 2>&1; then
 fi
 
 if [ -x /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 ]; then
-    /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 >/dev/null 2>&1 &
+    if has_process_cmdline 'polkit-gnome-authentication-agent-1'; then
+        log_provider_skip existing-polkit-gnome
+    else
+        /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 >/dev/null 2>&1 &
+    fi
 fi
 
 if command -v fcitx5 >/dev/null 2>&1; then
@@ -87,11 +144,17 @@ if command -v fcitx5 >/dev/null 2>&1; then
             chmod 600 "$fcitx_profile" 2>/dev/null || true
         fi
     fi
-    fcitx5 -d >/dev/null 2>&1 &
+    if has_process fcitx5; then
+        log_provider_skip existing-fcitx5
+    else
+        fcitx5 -d >/dev/null 2>&1 &
+    fi
 fi
 
 if command -v swayidle >/dev/null 2>&1 && command -v swaylock >/dev/null 2>&1; then
-    if [ -x /usr/bin/mote-idle ]; then
+    if has_process swayidle; then
+        log_provider_skip existing-swayidle
+    elif [ -x /usr/bin/mote-idle ]; then
         # mote-idle reads $XDG_CONFIG_HOME/mote/screensaver and execs swayidle.
         if systemctl --user cat mote-idle.service >/dev/null 2>&1; then
             systemctl --user --no-block start mote-idle.service 2>/dev/null || true

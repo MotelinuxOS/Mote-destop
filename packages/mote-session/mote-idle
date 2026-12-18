@@ -78,6 +78,13 @@ command -v swaylock >/dev/null 2>&1 || {
     printf 'mote-idle: swaylock is not installed\n' >&2
     exit 127
 }
+if command -v pgrep >/dev/null 2>&1; then
+    existing_swayidle=$(pgrep -u "$(id -u)" -x swayidle 2>/dev/null | head -n 1 || true)
+    if [ -n "$existing_swayidle" ]; then
+        printf 'mote-idle: swayidle is already running (pid %s); not starting another\n' "$existing_swayidle" >&2
+        exit 0
+    fi
+fi
 
 lock_cmd='swaylock -f -c 101015'
 if command -v mote-wallpaper >/dev/null 2>&1; then

@@ -133,6 +133,12 @@ grep -q 'load_locale_conf' packages/mote-session/mote-session || fail "mote-sess
 grep -q 'LANG LANGUAGE' packages/mote-session/mote-session-startup || fail "session startup does not import locale environment"
 grep -q 'mote-userdirs init' packages/mote-session/mote-session-startup || fail "session startup does not initialize user directories"
 grep -q 'DefaultIM=pinyin' packages/mote-session/fcitx5-profile || fail "fcitx5 profile lacks pinyin"
+grep -q 'fcitx5-profile "$pkgdir/usr/share/mote/config/fcitx5/profile"' packages/mote-session/PKGBUILD || fail "mote-session does not install fcitx5 profile template"
+grep -q 'fuzzel.ini "$pkgdir/usr/share/mote/config/fuzzel/fuzzel.ini"' packages/mote-session/PKGBUILD || fail "mote-session does not install fuzzel template"
+grep -q 'foot.ini "$pkgdir/usr/share/mote/config/foot/foot.ini"' packages/mote-session/PKGBUILD || fail "mote-session does not install foot template"
+grep -q 'seed_user_config /usr/share/mote/config/foot/foot.ini' packages/mote-session/mote-session-startup || fail "session startup does not seed foot default"
+grep -q 'seed_user_config /usr/share/mote/config/fuzzel/fuzzel.ini' packages/mote-session/mote-session-startup || fail "session startup does not seed fuzzel default"
+if grep -q 'etc/skel\|etc/xdg/fuzzel\|etc/xdg/foot' packages/mote-session/PKGBUILD; then fail "mote-session PKGBUILD double-writes or conflicts with upstream defaults"; fi
 grep -q 'fn seed_user_dirs' components/mote-installer/src/exec.rs || fail "installer does not seed target user directories"
 grep -q 'mote-userdirs' components/mote-installer/src/exec.rs || fail "installer does not call mote-userdirs"
 grep -q 'mote-userdirs' packages/mote-session/PKGBUILD || fail "mote-session does not package mote-userdirs"

@@ -179,7 +179,7 @@ fi
 
 foot_config=${FOOT_CONFIG:-}
 if [ -z "$foot_config" ]; then
-    for candidate in /etc/skel/.config/foot/foot.ini "$script_dir/../../packages/mote-session/foot.ini"; do
+    for candidate in /usr/share/mote/config/foot/foot.ini "$script_dir/../../packages/mote-session/foot.ini"; do
         if [ -r "$candidate" ]; then
             foot_config=$candidate
             break

@@ -15,20 +15,34 @@ if grep -Eq 'command="(fuzzel|foot)"' packages/mote-session/rc.xml packages/mote
 fi
 grep -q 'GTK_IM_MODULE=.*fcitx' packages/mote-session/mote-session || fail "session does not export fcitx5 GTK_IM_MODULE"
 grep -q 'XMODIFIERS=.*@im=fcitx' packages/mote-session/mote-session || fail "session does not export fcitx5 XMODIFIERS"
+grep -q 'MOTE_SESSION_OWNER_PID' packages/mote-session/mote-session || fail "session does not record active owner token"
+grep -q 'another Mote session is already active' packages/mote-session/mote-session || fail "session does not refuse concurrent Mote session"
+grep -q 'non-owner-session' packages/mote-session/mote-session-startup || fail "startup does not reject non-owner session"
 grep -q 'load_locale_conf' packages/mote-session/mote-session || fail "session does not load /etc/locale.conf"
 grep -q '/etc/locale.conf' packages/mote-session/mote-session || fail "session does not read /etc/locale.conf"
 grep -q 'LANG LANGUAGE' packages/mote-session/mote-session-startup || fail "session startup does not import locale env"
 grep -q 'mote-userdirs init' packages/mote-session/mote-session-startup || fail "session startup does not initialize user directories"
 grep -q 'fcitx5/profile' packages/mote-session/mote-session-startup || fail "session startup does not seed fcitx5 profile"
 grep -q 'fcitx5 -d' packages/mote-session/mote-session-startup || fail "session startup does not start fcitx5"
+grep -q 'has_process mako' packages/mote-session/mote-session-startup || fail "startup lacks existing mako guard"
+grep -q 'has_process_cmdline .*polkit-gnome' packages/mote-session/mote-session-startup || fail "startup lacks existing polkit guard"
+grep -q 'has_process fcitx5' packages/mote-session/mote-session-startup || fail "startup lacks existing fcitx5 guard"
 grep -q 'DefaultIM=pinyin' packages/mote-session/fcitx5-profile || fail "fcitx5 profile lacks pinyin default"
 grep -q 'Name=keyboard-us' packages/mote-session/fcitx5-profile || fail "fcitx5 profile lacks keyboard-us"
 grep -q 'Name=pinyin' packages/mote-session/fcitx5-profile || fail "fcitx5 profile lacks pinyin item"
 grep -q 'mote-userdirs' packages/mote-session/PKGBUILD || fail "mote-session package does not install mote-userdirs"
 [ -x packages/mote-session/mote-userdirs ] || fail "mote-userdirs is not executable"
 sh -n packages/mote-session/mote-userdirs || fail "mote-userdirs shell syntax error"
-grep -q 'fcitx5-profile.*etc/skel/.config/fcitx5/profile' packages/mote-session/PKGBUILD || fail "package does not seed fcitx5 profile in /etc/skel"
+grep -q 'fcitx5-profile "$pkgdir/usr/share/mote/config/fcitx5/profile"' packages/mote-session/PKGBUILD || fail "package does not install fcitx5 profile template"
+grep -q 'fuzzel.ini "$pkgdir/usr/share/mote/config/fuzzel/fuzzel.ini"' packages/mote-session/PKGBUILD || fail "package does not install fuzzel template"
+grep -q 'foot.ini "$pkgdir/usr/share/mote/config/foot/foot.ini"' packages/mote-session/PKGBUILD || fail "package does not install foot template"
+if grep -q 'etc/skel\|etc/xdg/fuzzel\|etc/xdg/foot' packages/mote-session/PKGBUILD; then fail "mote-session PKGBUILD still double-writes or conflicts with upstream defaults"; fi
+grep -q 'seed_user_config /usr/share/mote/config/foot/foot.ini' packages/mote-session/mote-session-startup || fail "session startup does not seed foot default"
+grep -q 'seed_user_config /usr/share/mote/config/fuzzel/fuzzel.ini' packages/mote-session/mote-session-startup || fail "session startup does not seed fuzzel default"
 grep -q 'swayidle -w' packages/mote-session/mote-session-startup || fail "session startup does not start swayidle"
+grep -q 'has_process swayidle' packages/mote-session/mote-session-startup || fail "session startup lacks existing swayidle guard"
+grep -q 'existing-swayidle' packages/mote-session/mote-session-startup || fail "session startup does not log existing swayidle skip"
+grep -q 'pgrep.*swayidle' packages/mote-session/mote-idle || fail "mote-idle lacks existing swayidle guard"
 grep -q 'swaylock -f -c 101015' packages/mote-session/mote-session-startup || fail "session startup does not lock via swaylock"
 grep -q '/usr/bin/mote-wallpaper apply' packages/mote-session/mote-session-startup || fail "session startup does not apply wallpaper via mote-wallpaper"
 grep -q '/usr/bin/mote-wallpaper lock' packages/mote-session/mote-session-startup || fail "session startup does not lock via mote-wallpaper"
@@ -293,6 +307,19 @@ exit 0
 STUB
     chmod +x "$idle/bin/$name"
 done
+cat > "$idle/bin/pgrep" <<'STUB'
+#!/bin/sh
+case "$*" in
+    *" -x swayidle"*)
+        if [ "${STUB_EXISTING_SWAYIDLE:-0}" = 1 ]; then
+            printf '12345\n'
+            exit 0
+        fi
+        ;;
+esac
+exit 1
+STUB
+chmod +x "$idle/bin/pgrep"
 run_idle() {
     local log_name=$1
     local log="$idle/$log_name"
@@ -333,6 +360,17 @@ run_idle log4
 [ "$(cat "$idle/rc")" = 0 ] || fail "mote-idle cross-invalid config failed: $(cat "$idle/stderr")"
 grep -Fq -- "timeout 300" "$idle/log4" || fail "mote-idle cross-invalid config did not fall back to 300s"
 grep -Fq -- "timeout 600" "$idle/log4" || fail "mote-idle cross-invalid config did not fall back to 600s"
+
+: > "$idle/log5"
+set +e
+env -i HOME="$idle/home" XDG_CONFIG_HOME="$idle/config" \
+    PATH="$idle/bin:/usr/bin:/bin" MOTE_TEST_LOG="$idle/log5" STUB_EXISTING_SWAYIDLE=1 \
+    "$root/packages/mote-session/mote-idle" >/dev/null 2>"$idle/stderr5"
+idle_rc=$?
+set -e
+[ "$idle_rc" = 0 ] || fail "mote-idle existing swayidle guard exited $idle_rc"
+grep -q 'swayidle is already running' "$idle/stderr5" || fail "mote-idle existing swayidle guard did not report skip"
+[ ! -s "$idle/log5" ] || fail "mote-idle started a second swayidle"
 
 # --- mote-preview: reject unsafe keys/options before touching any session ---
 if ! packages/mote-session/mote-preview --help >/dev/null 2>&1; then
@@ -435,6 +473,10 @@ ctl="$work/ctl"
 mkdir -p "$ctl/bin" "$ctl/home/.config/mote" "$ctl/home/.config/ironbar" "$ctl/state" "$ctl/run"
 printf 'image=/tmp/a.png\nmode=fill\n' > "$ctl/home/.config/mote/wallpaper"
 printf '{"position":"top","v":1}\n' > "$ctl/home/.config/ironbar/config.json"
+mkdir -p "$ctl/home/.config/foot" "$ctl/home/.config/labwc" "$ctl/home/.config/fcitx5"
+printf 'font=monospace:size=10\n' > "$ctl/home/.config/foot/foot.ini"
+printf '<labwc><theme>Mote</theme></labwc>\n' > "$ctl/home/.config/labwc/rc.xml"
+printf '[Groups/0]\nName=Default\n' > "$ctl/home/.config/fcitx5/profile"
 cat > "$ctl/bin/systemctl" <<'STUB'
 #!/bin/sh
 printf 'SYSTEMCTL %s\n' "$*" >> "$MOTE_TEST_LOG"
@@ -470,6 +512,24 @@ printf 'MOTE-CONFIG %s\n' "$*" >> "$MOTE_TEST_LOG"
 [ "$1" = validate ] && [ "${STUB_CONFIG_INVALID:-0}" = 1 ] && exit 1
 exit 0
 STUB
+cat > "$ctl/bin/ironbar" <<'STUB'
+#!/bin/sh
+printf 'IRONBAR %s\n' "$*" >> "$MOTE_TEST_LOG"
+[ "${STUB_IRONBAR_INVALID:-0}" = 1 ] && exit 1
+exit 0
+STUB
+cat > "$ctl/bin/foot" <<'STUB'
+#!/bin/sh
+printf 'FOOT %s\n' "$*" >> "$MOTE_TEST_LOG"
+[ "${STUB_FOOT_INVALID:-0}" = 1 ] && exit 1
+exit 0
+STUB
+cat > "$ctl/bin/fuzzel" <<'STUB'
+#!/bin/sh
+printf 'FUZZEL %s\n' "$*" >> "$MOTE_TEST_LOG"
+[ "${STUB_FUZZEL_INVALID:-0}" = 1 ] && exit 1
+exit 0
+STUB
 cat > "$ctl/bin/mote-wallpaper" <<'STUB'
 #!/bin/sh
 printf 'WALLPAPER %s\n' "$*" >> "$MOTE_TEST_LOG"
@@ -497,6 +557,11 @@ run_ctl() {
 run_ctl snapshot --json > "$ctl/snapshot.json"
 grep -q '"ok":true' "$ctl/snapshot.json" || fail "mote-session-control snapshot failed"
 [ -f "$ctl/state/mote/session/last-good/manifest" ] || fail "snapshot manifest missing"
+grep -q '^format=2$' "$ctl/state/mote/session/last-good/manifest" || fail "snapshot missing format 2"
+grep -q '^foot_present=1$' "$ctl/state/mote/session/last-good/manifest" || fail "snapshot missing foot whitelist entry"
+grep -q '^fuzzel_present=0$' "$ctl/state/mote/session/last-good/manifest" || fail "snapshot missing absent fuzzel record"
+[ -f "$ctl/state/mote/session/last-good/foot/foot.ini" ] || fail "snapshot did not include foot config"
+[ -f "$ctl/state/mote/session/last-good/labwc/rc.xml" ] || fail "snapshot did not include labwc config"
 printf '{"position":"top","v":2}\n' > "$ctl/home/.config/ironbar/config.json"
 run_ctl apply --json > "$ctl/apply.json"
 grep -q '"ok":true' "$ctl/apply.json" || fail "mote-session-control apply failed"
@@ -506,14 +571,21 @@ grep -q 'restart mote-idle.service' "$ctl/run.log" || fail "apply did not restar
 [ "$(grep -c '"v":2' "$ctl/state/mote/session/last-good/ironbar/config.json")" -eq 1 ] || fail "apply did not update last-good snapshot"
 
 printf '{"position":"top","v":3}\n' > "$ctl/home/.config/ironbar/config.json"
+printf 'font=monospace:size=11\n' > "$ctl/home/.config/foot/foot.ini"
+mkdir -p "$ctl/home/.config/fuzzel"
+printf 'new-after-snapshot\n' > "$ctl/home/.config/fuzzel/fuzzel.ini"
 if run_ctl STUB_BAR_FAIL_ONCE=1 apply --json > "$ctl/rollback.json"; then
     fail "apply unexpectedly succeeded on bar failure"
 fi
 grep -q '"rolled_back":true' "$ctl/rollback.json" || fail "apply did not roll back on bar failure"
 grep -q '"v":2' "$ctl/home/.config/ironbar/config.json" || fail "apply rollback did not restore last-good config"
+grep -q 'font=monospace:size=10' "$ctl/home/.config/foot/foot.ini" || fail "apply rollback did not restore foot config"
+[ ! -e "$ctl/home/.config/fuzzel" ] || fail "apply rollback did not remove config absent from last-good"
 ls "$ctl/state/mote/session/backups"/*/manifest >/dev/null 2>&1 || fail "apply rollback did not preserve current config backup"
+grep -q '^fuzzel_present=1$' "$ctl/state/mote/session/backups"/apply-rollback-*/manifest || fail "rollback backup did not save post-snapshot fuzzel"
 
 printf '{"position":"top","BROKEN":1}\n' > "$ctl/home/.config/ironbar/config.json"
+printf 'font=also-broken\n' > "$ctl/home/.config/foot/foot.ini"
 run_ctl recover --dry-run > "$ctl/dryrun.out"
 grep -q 'dry-run' "$ctl/dryrun.out" || fail "recover dry-run did not report plan"
 grep -q 'BROKEN' "$ctl/home/.config/ironbar/config.json" || fail "recover dry-run modified config"
@@ -521,13 +593,26 @@ rm -f "$ctl/fail.marker"
 run_ctl recover --json > "$ctl/recover.json"
 grep -q '"ok":true' "$ctl/recover.json" || fail "recover failed"
 grep -q '"v":2' "$ctl/home/.config/ironbar/config.json" || fail "recover did not restore last-good config"
+grep -q 'font=monospace:size=10' "$ctl/home/.config/foot/foot.ini" || fail "recover did not restore foot config"
 if grep -q 'BROKEN' "$ctl/home/.config/ironbar/config.json"; then fail "recover left broken config in place"; fi
 
 before=$(cat "$ctl/home/.config/ironbar/config.json")
 if run_ctl STUB_CONFIG_INVALID=1 apply --json >/dev/null 2>&1; then
-    fail "apply accepted invalid config"
+    fail "apply accepted invalid mote-config config"
 fi
 [ "$before" = "$(cat "$ctl/home/.config/ironbar/config.json")" ] || fail "invalid apply changed config"
+if run_ctl STUB_IRONBAR_INVALID=1 apply --json >/dev/null 2>&1; then
+    fail "apply accepted invalid ironbar config"
+fi
+if run_ctl STUB_FOOT_INVALID=1 apply --json >/dev/null 2>&1; then
+    fail "apply accepted invalid foot config"
+fi
+mkdir -p "$ctl/home/.config/fuzzel"
+printf 'font=sans:size=12\n' > "$ctl/home/.config/fuzzel/fuzzel.ini"
+if run_ctl STUB_FUZZEL_INVALID=1 apply --json >/dev/null 2>&1; then
+    fail "apply accepted invalid fuzzel config"
+fi
+grep -q 'IRONBAR --validate-config' "$ctl/run.log" || fail "apply did not validate ironbar config"
 run_ctl status --json > "$ctl/status.json"
 grep -q '"duplicate_bar":false' "$ctl/status.json" || fail "status JSON missing duplicate_bar"
 grep -q '"available":true' "$ctl/status.json" || fail "status JSON missing last-good availability"
@@ -579,5 +664,161 @@ if ud_run "$ud/conf" zh_CN.UTF-8 migrate --to zh_CN.UTF-8 >/dev/null 2>&1; then
     fail "migrate accepted conflicting non-empty directories"
 fi
 [ "$(cat "$ud/conf/Downloads/a")" = old ] && [ "$(cat "$ud/conf/下载/b")" = new ] || fail "conflict migration altered files"
+
+# --- mote-session-startup provider guards (isolated from installed Mote helpers) ---
+if [ ! -e /usr/bin/mote-wallpaper ] && [ ! -e /usr/bin/mote-userdirs ] && [ ! -e /usr/bin/mote-idle ]; then
+    startup_test="$work/startup"
+    mkdir -p "$startup_test/bin" "$startup_test/home/.config/mako" "$startup_test/run"
+    printf 'background=#000000\n' > "$startup_test/home/.config/mako/config"
+    cat > "$startup_test/bin/systemctl" <<'STUB'
+#!/bin/sh
+printf 'SYSTEMCTL %s\n' "$*" >> "$MOTE_TEST_LOG"
+case "$*" in
+    *"is-active --quiet mako.service"*)
+        [ "${STUB_MAKO_UNIT_ACTIVE:-0}" = 1 ] && exit 0
+        exit 1
+        ;;
+    *" cat "*) exit 1 ;;
+esac
+exit 0
+STUB
+    cat > "$startup_test/bin/dbus-update-activation-environment" <<'STUB'
+#!/bin/sh
+exit 0
+STUB
+    cat > "$startup_test/bin/mako" <<'STUB'
+#!/bin/sh
+printf 'START mako\n' >> "$MOTE_TEST_LOG"
+exit 0
+STUB
+    cat > "$startup_test/bin/fcitx5" <<'STUB'
+#!/bin/sh
+printf 'START fcitx5 %s\n' "$*" >> "$MOTE_TEST_LOG"
+exit 0
+STUB
+    cat > "$startup_test/bin/swayidle" <<'STUB'
+#!/bin/sh
+printf 'START swayidle %s\n' "$*" >> "$MOTE_TEST_LOG"
+exit 0
+STUB
+    cat > "$startup_test/bin/swaylock" <<'STUB'
+#!/bin/sh
+exit 0
+STUB
+    cat > "$startup_test/bin/pgrep" <<'STUB'
+#!/bin/sh
+case "$*" in
+    *" -x mako"*) [ "${STUB_EXISTING_MAKO:-0}" = 1 ] && exit 0 ;;
+    *" -x fcitx5"*) [ "${STUB_EXISTING_FCITX:-0}" = 1 ] && exit 0 ;;
+    *" -x swayidle"*) [ "${STUB_EXISTING_SWAYIDLE:-0}" = 1 ] && exit 0 ;;
+    *polkit-gnome-authentication-agent-1*) [ "${STUB_EXISTING_POLKIT:-0}" = 1 ] && exit 0 ;;
+esac
+exit 1
+STUB
+    chmod +x "$startup_test/bin/"*
+    run_startup() {
+        startup_log=$1
+        shift
+        : > "$startup_log"
+        env -i HOME="$startup_test/home" XDG_CONFIG_HOME="$startup_test/home/.config" \
+            XDG_RUNTIME_DIR="$startup_test/run" \
+            PATH="$startup_test/bin:/usr/bin:/bin" MOTE_TEST_LOG="$startup_log" \
+            "$@" "$root/packages/mote-session/mote-session-startup"
+    }
+    wait_startup_log() {
+        startup_log=$1
+        startup_pattern=$2
+        startup_i=0
+        while [ "$startup_i" -lt 40 ]; do
+            grep -q "$startup_pattern" "$startup_log" 2>/dev/null && return 0
+            startup_i=$((startup_i + 1))
+            sleep 0.05
+        done
+        return 1
+    }
+    run_startup "$startup_test/clean.log"
+    wait_startup_log "$startup_test/clean.log" 'START mako' || fail "startup did not start mako when no provider existed"
+    wait_startup_log "$startup_test/clean.log" 'START fcitx5' || fail "startup did not start fcitx5 when no provider existed"
+    wait_startup_log "$startup_test/clean.log" 'START swayidle' || fail "startup did not start swayidle when no provider existed"
+
+    run_startup "$startup_test/existing.log" STUB_EXISTING_MAKO=1 STUB_EXISTING_FCITX=1 STUB_EXISTING_SWAYIDLE=1
+    sleep 0.2
+    if grep -q 'START mako' "$startup_test/existing.log"; then fail "startup duplicated existing mako"; fi
+    if grep -q 'START fcitx5' "$startup_test/existing.log"; then fail "startup duplicated existing fcitx5"; fi
+    if grep -q 'START swayidle' "$startup_test/existing.log"; then fail "startup duplicated existing swayidle"; fi
+    grep -q 'existing-swayidle' "$startup_test/run/mote-session/startup.log" || fail "startup did not log existing swayidle skip"
+
+    run_startup "$startup_test/unit.log" STUB_MAKO_UNIT_ACTIVE=1
+    sleep 0.2
+    if grep -q 'START mako' "$startup_test/unit.log"; then fail "startup duplicated active mako.service"; fi
+
+    sleep 5 &
+    owner_dummy=$!
+    mkdir -p "$startup_test/run/mote-session"
+    printf 'pid=%s\n' "$owner_dummy" > "$startup_test/run/mote-session/owner"
+    run_startup "$startup_test/nonowner.log" XDG_RUNTIME_DIR="$startup_test/run" MOTE_SESSION_OWNER_PID=999999
+    sleep 0.2
+    if grep -q 'START mako' "$startup_test/nonowner.log"; then fail "non-owner session started mako"; fi
+    if grep -q 'START fcitx5' "$startup_test/nonowner.log"; then fail "non-owner session started fcitx5"; fi
+    grep -q 'non-owner-session' "$startup_test/run/mote-session/refused.log" || fail "non-owner startup was not logged"
+    kill "$owner_dummy" 2>/dev/null || true
+    wait "$owner_dummy" 2>/dev/null || true
+    rm -rf "$startup_test/run"
+fi
+
+# --- D3 option A: one active Mote session owner per user ---
+session_test="$work/session-owner"
+mkdir -p "$session_test/bin" "$session_test/home" "$session_test/run"
+cat > "$session_test/bin/labwc" <<'STUB'
+#!/bin/sh
+printf 'LABWC pid=%s owner=%s args=%s\n' "$$" "${MOTE_SESSION_OWNER_PID:-}" "$*" >> "$MOTE_TEST_LOG"
+trap 'exit 0' TERM INT
+while :; do sleep 0.2; done
+STUB
+chmod +x "$session_test/bin/labwc"
+run_session() {
+    session_log=$1
+    shift
+    env -i HOME="$session_test/home" XDG_RUNTIME_DIR="$session_test/run" \
+        PATH="$session_test/bin:/usr/bin:/bin" MOTE_TEST_LOG="$session_log" \
+        "$@" "$root/packages/mote-session/mote-session"
+}
+run_session "$session_test/first.log" > /dev/null 2>&1 &
+first_job=$!
+i=0
+while [ ! -r "$session_test/run/mote-session/owner" ] && [ "$i" -lt 40 ]; do
+    sleep 0.05
+    i=$((i + 1))
+done
+[ -r "$session_test/run/mote-session/owner" ] || fail "first session did not write owner record"
+owner_pid=$(sed -n 's/^pid=//p' "$session_test/run/mote-session/owner" | tail -n 1)
+i=0
+while [ ! -s "$session_test/first.log" ] && [ "$i" -lt 40 ]; do
+    sleep 0.05
+    i=$((i + 1))
+done
+grep -q "LABWC pid=$owner_pid owner=$owner_pid " "$session_test/first.log" || fail "first session did not pass owner token to labwc"
+if run_session "$session_test/second.log" > "$session_test/second.out" 2> "$session_test/second.err"; then
+    fail "second concurrent Mote session was not refused"
+fi
+grep -q 'another Mote session is already active' "$session_test/second.err" || fail "second session refusal message missing"
+grep -q 'another Mote session is already active' "$session_test/run/mote-session/refused.log" || fail "second session refusal was not logged"
+[ "$(wc -l < "$session_test/first.log" | tr -d ' ')" = 1 ] || fail "second session started a second labwc"
+
+kill "$owner_pid" 2>/dev/null || true
+wait "$first_job" 2>/dev/null || true
+run_session "$session_test/third.log" > /dev/null 2>&1 &
+third_job=$!
+i=0
+while [ ! -s "$session_test/third.log" ] && [ "$i" -lt 40 ]; do
+    sleep 0.05
+    i=$((i + 1))
+done
+[ "$(wc -l < "$session_test/third.log" | tr -d ' ')" = 1 ] || fail "stale session owner was not recovered"
+new_owner_pid=$(sed -n 's/^pid=//p' "$session_test/run/mote-session/owner" | tail -n 1)
+[ "$new_owner_pid" != "$owner_pid" ] || fail "third session did not replace stale owner"
+grep -q "LABWC pid=$new_owner_pid owner=$new_owner_pid " "$session_test/third.log" || fail "third session owner token mismatch"
+kill "$new_owner_pid" 2>/dev/null || true
+wait "$third_job" 2>/dev/null || true
 
 echo "OK: desktop launcher, session shortcuts, wallpaper helper, idle manager, isolated preview, session control and locale checks"

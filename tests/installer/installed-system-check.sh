@@ -61,8 +61,17 @@ fi
 [ -x /usr/bin/mote-preview ] || fail "mote-preview isolated preview missing"
 [ -x /usr/bin/mote-userdirs ] || fail "mote-userdirs missing"
 [ -f /usr/share/mote/config/fcitx5/profile ] || fail "fcitx5 default profile missing"
-[ -f /etc/skel/.config/fcitx5/profile ] || fail "fcitx5 skeleton profile missing"
 grep -q 'DefaultIM=pinyin' /usr/share/mote/config/fcitx5/profile || fail "fcitx5 default profile lacks pinyin"
+[ -f /usr/share/mote/config/fuzzel/fuzzel.ini ] || fail "Mote fuzzel template missing"
+[ -f /usr/share/mote/config/foot/foot.ini ] || fail "Mote foot template missing"
+[ -f /etc/xdg/labwc/rc.xml ] || fail "Mote Labwc defaults missing"
+[ -f /etc/xdg/labwc/menu.xml ] || fail "Mote Labwc menu defaults missing"
+for dup in /etc/skel/.config/fuzzel/fuzzel.ini /etc/skel/.config/foot/foot.ini \
+    /etc/skel/.config/labwc/rc.xml /etc/skel/.config/labwc/menu.xml \
+    /etc/skel/.config/ironbar/config.json /etc/skel/.config/ironbar/style.css \
+    /etc/skel/.config/fcitx5/profile; do
+    [ ! -e "$dup" ] || fail "duplicate Mote default leaked to /etc/skel: $dup"
+done
 grep -q 'load_locale_conf' /usr/bin/mote-session || fail "session wrapper does not load locale.conf"
 grep -q 'mote-userdirs init' /usr/bin/mote-session-startup || fail "session startup does not initialize user directories"
 [ -x /usr/bin/mote-bar ] || fail "mote-bar supervisor missing"
@@ -75,8 +84,6 @@ grep -q 'start mote-idle.service' /usr/bin/mote-session-startup || fail "session
 grep -q '^default_timeout=300' /usr/bin/mote-idle || fail "mote-idle lacks default idle screensaver schedule"
 grep -q 'timeout "$lock_timeout"' /usr/bin/mote-idle || fail "mote-idle lacks configurable lock timeout"
 grep -q '/usr/bin/mote-idle' /usr/bin/mote-session-startup || fail "session startup does not use mote-idle"
-[ -f /etc/skel/.config/fuzzel/fuzzel.ini ] || fail "Mote fuzzel defaults missing"
-[ -f /etc/skel/.config/foot/foot.ini ] || fail "Mote foot defaults missing"
 [ -f /usr/share/themes/Mote/labwc/themerc ] || fail "Mote Labwc theme missing"
 [ -f /boot/EFI/systemd/systemd-bootx64.efi ] || fail "systemd-boot binary missing from ESP"
 [ -f /boot/EFI/BOOT/BOOTX64.EFI ] || fail "EFI fallback loader missing"

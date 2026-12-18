@@ -14,13 +14,14 @@ Commands:
                                   Validate config, replace the single bar owner via
                                   systemd --user, re-apply wallpaper/idle, and save
                                   a last-good snapshot; roll back on bar failure
-  recover [--dry-run] [--json]    Restore the last-good Mote/Ironbar config, keep a
+  recover [--dry-run] [--json]    Restore the last-good desktop config whitelist, keep a
                                   backup of the broken files, and restart the session
   snapshot [--if-missing] [--quiet] [--json]
-                                  Save the current Mote/Ironbar config as last-good
+                                  Save the current desktop config whitelist as last-good
 
 Safety:
-  Only $XDG_CONFIG_HOME/mote and $XDG_CONFIG_HOME/ironbar are backed up/restored.
+  Only the user config whitelist (mote, ironbar, labwc, fuzzel, foot, mako, fcitx5)
+  under $XDG_CONFIG_HOME is backed up/restored.
   No sudo, no package changes, no compositor/auth changes. Mote records state in
   $XDG_STATE_HOME/mote/session and $XDG_RUNTIME_DIR/mote-session.
 EOF
@@ -67,6 +68,8 @@ runtime_state_dir="$runtime_dir/mote-session"
 bar_state="$runtime_state_dir/bar.state"
 bar_unit=mote-bar.service
 idle_unit=mote-idle.service
+snapshot_dirs="mote ironbar labwc fuzzel foot mako fcitx5"
+snapshot_format=2
 last_backup=
 
 state_value() {
@@ -84,6 +87,42 @@ snapshot_timestamp() {
     sed -n 's/^timestamp=//p' "$last_good/manifest" | tail -n 1
 }
 
+manifest_value() {
+    manifest_file=$1
+    manifest_key=$2
+    [ -r "$manifest_file" ] || return 0
+    sed -n "s/^${manifest_key}=//p" "$manifest_file" | tail -n 1
+}
+
+snapshot_dir_present() {
+    snapshot_src=$1
+    snapshot_dir=$2
+    fmt=$(manifest_value "$snapshot_src/manifest" format)
+    if [ "$fmt" = "$snapshot_format" ]; then
+        [ "$(manifest_value "$snapshot_src/manifest" "${snapshot_dir}_present")" = 1 ]
+    else
+        case "$snapshot_dir" in
+            mote|ironbar)
+                [ "$(manifest_value "$snapshot_src/manifest" "${snapshot_dir}_present")" = 1 ] \
+                    || [ -d "$snapshot_src/$snapshot_dir" ]
+                ;;
+            *) return 0 ;;
+        esac
+    fi
+}
+
+snapshot_dir_handled() {
+    snapshot_src=$1
+    snapshot_dir=$2
+    if [ "$(manifest_value "$snapshot_src/manifest" format)" = "$snapshot_format" ]; then
+        return 0
+    fi
+    case "$snapshot_dir" in
+        mote|ironbar) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 has_systemd_user() {
     command -v systemctl >/dev/null 2>&1 || return 1
     systemctl --user show-environment >/dev/null 2>&1
@@ -96,10 +135,22 @@ unit_exists() {
 
 validate_config() {
     if command -v mote-config >/dev/null 2>&1; then
-        mote-config validate >/dev/null 2>&1
-    else
-        return 0
+        mote-config validate >/dev/null 2>&1 || return 1
     fi
+    if [ -r "$config_home/ironbar/config.json" ] && command -v ironbar >/dev/null 2>&1; then
+        if [ -r "$config_home/ironbar/style.css" ]; then
+            ironbar --validate-config -c "$config_home/ironbar/config.json" -t "$config_home/ironbar/style.css" >/dev/null 2>&1 || return 1
+        else
+            ironbar --validate-config -c "$config_home/ironbar/config.json" >/dev/null 2>&1 || return 1
+        fi
+    fi
+    if [ -r "$config_home/foot/foot.ini" ] && command -v foot >/dev/null 2>&1; then
+        foot --check-config --config="$config_home/foot/foot.ini" >/dev/null 2>&1 || return 1
+    fi
+    if [ -r "$config_home/fuzzel/fuzzel.ini" ] && command -v fuzzel >/dev/null 2>&1; then
+        fuzzel --check-config --config="$config_home/fuzzel/fuzzel.ini" >/dev/null 2>&1 || return 1
+    fi
+    return 0
 }
 
 create_snapshot() {
@@ -114,22 +165,20 @@ create_snapshot() {
     rm -rf "$tmp"
     mkdir -p "$tmp"
     chmod 700 "$tmp"
-    had_mote=0
-    if [ -d "$config_home/mote" ]; then
-        cp -R "$config_home/mote" "$tmp/mote"
-        had_mote=1
-    fi
-    had_ironbar=0
-    if [ -d "$config_home/ironbar" ]; then
-        cp -R "$config_home/ironbar" "$tmp/ironbar"
-        had_ironbar=1
-    fi
     {
+        printf 'format=%s\n' "$snapshot_format"
         printf 'timestamp=%s\n' "$(date +%s)"
         printf 'source=%s\n' "$snapshot_source"
-        printf 'mote_present=%s\n' "$had_mote"
-        printf 'ironbar_present=%s\n' "$had_ironbar"
+        printf 'dirs=%s\n' "$snapshot_dirs"
     } > "$tmp/manifest"
+    for snapshot_dir in $snapshot_dirs; do
+        had=0
+        if [ -d "$config_home/$snapshot_dir" ]; then
+            cp -R "$config_home/$snapshot_dir" "$tmp/$snapshot_dir"
+            had=1
+        fi
+        printf '%s_present=%s\n' "$snapshot_dir" "$had" >> "$tmp/manifest"
+    done
     chmod -R go-rwx "$tmp" 2>/dev/null || true
     old="$state_dir/last-good.old.$$"
     rm -rf "$old"
@@ -148,28 +197,28 @@ restore_config_from() {
     backup="$backups_dir/${restore_label}-${stamp}"
     mkdir -p "$backup"
     chmod 700 "$backups_dir" "$backup"
-    backup_had_mote=0
-    if [ -d "$config_home/mote" ]; then
-        cp -R "$config_home/mote" "$backup/mote" || return 1
-        backup_had_mote=1
-    fi
-    backup_had_ironbar=0
-    if [ -d "$config_home/ironbar" ]; then
-        cp -R "$config_home/ironbar" "$backup/ironbar" || return 1
-        backup_had_ironbar=1
-    fi
     {
+        printf 'format=%s\n' "$snapshot_format"
         printf 'timestamp=%s\n' "$(date +%s)"
         printf 'source=before-%s\n' "$restore_label"
-        printf 'mote_present=%s\n' "$backup_had_mote"
-        printf 'ironbar_present=%s\n' "$backup_had_ironbar"
+        printf 'dirs=%s\n' "$snapshot_dirs"
     } > "$backup/manifest"
+    for restore_dir in $snapshot_dirs; do
+        backup_had=0
+        if [ -d "$config_home/$restore_dir" ]; then
+            cp -R "$config_home/$restore_dir" "$backup/$restore_dir" || return 1
+            backup_had=1
+        fi
+        printf '%s_present=%s\n' "$restore_dir" "$backup_had" >> "$backup/manifest"
+    done
     chmod -R go-rwx "$backup" 2>/dev/null || true
     last_backup=$backup
 
-    restore_one() {
-        restore_dir_name=$1
-        if [ -d "$restore_src/$restore_dir_name" ]; then
+    for restore_dir_name in $snapshot_dirs; do
+        if ! snapshot_dir_handled "$restore_src" "$restore_dir_name"; then
+            continue
+        fi
+        if snapshot_dir_present "$restore_src" "$restore_dir_name"; then
             rm -rf "$config_home/$restore_dir_name"
             mkdir -p "$config_home"
             cp -R "$restore_src/$restore_dir_name" "$config_home/$restore_dir_name" || return 1
@@ -177,11 +226,7 @@ restore_config_from() {
         else
             rm -rf "$config_home/$restore_dir_name"
         fi
-        return 0
-    }
-
-    restore_one mote || return 1
-    restore_one ironbar || return 1
+    done
     return 0
 }
 
@@ -331,8 +376,9 @@ cmd_status() {
     fi
 
     validation=unknown
-    if command -v mote-config >/dev/null 2>&1; then
-        if mote-config validate >/dev/null 2>&1; then
+    if command -v mote-config >/dev/null 2>&1 || command -v ironbar >/dev/null 2>&1 \
+        || command -v foot >/dev/null 2>&1 || command -v fuzzel >/dev/null 2>&1; then
+        if validate_config; then
             validation=ok
         else
             validation=failed
@@ -349,11 +395,21 @@ cmd_status() {
     bar_count=$(session_ironbar_pids | wc -l | tr -d ' ')
     duplicate=false
     [ "${bar_count:-0}" -gt 1 ] && duplicate=true
+    owner_file="$runtime_state_dir/owner"
+    owner_pid=$(manifest_value "$owner_file" pid)
+    owner_session=$(manifest_value "$owner_file" session_id)
+    owner_active=false
+    if [ -n "$owner_pid" ] && kill -0 "$owner_pid" 2>/dev/null; then
+        owner_active=true
+    fi
 
     if [ "$want_json" = 1 ]; then
-        printf '{"session":{"wayland_display":"%s","runtime_dir":"%s"},"bar":{"owner":"%s","unit_active":"%s","mode":"%s","pid":"%s","reason":"%s","updated":"%s"},"idle":{"unit_active":"%s"},"wallpaper":{"state":"%s","pid":"%s"},"config":{"validation":"%s"},"last_good":{"timestamp":"%s","available":%s},"session_ironbar_processes":%s,"duplicate_bar":%s}\n' \
+        printf '{"session":{"wayland_display":"%s","runtime_dir":"%s","owner_pid":"%s","owner_active":%s,"owner_session_id":"%s"},"bar":{"owner":"%s","unit_active":"%s","mode":"%s","pid":"%s","reason":"%s","updated":"%s"},"idle":{"unit_active":"%s"},"wallpaper":{"state":"%s","pid":"%s"},"config":{"validation":"%s"},"last_good":{"timestamp":"%s","available":%s},"session_ironbar_processes":%s,"duplicate_bar":%s}\n' \
             "$(json_escape "${WAYLAND_DISPLAY:-}")" \
             "$(json_escape "$runtime_dir")" \
+            "$(json_escape "$owner_pid")" \
+            "$owner_active" \
+            "$(json_escape "$owner_session")" \
             "$bar_unit" \
             "$bar_active" \
             "$(json_escape "$mode")" \
@@ -369,7 +425,8 @@ cmd_status() {
             "${bar_count:-0}" \
             "$duplicate"
     else
-        printf 'session: wayland=%s runtime=%s\n' "${WAYLAND_DISPLAY:-unset}" "$runtime_dir"
+        printf 'session: wayland=%s runtime=%s owner=%s active=%s session_id=%s\n' \
+            "${WAYLAND_DISPLAY:-unset}" "$runtime_dir" "${owner_pid:-none}" "$owner_active" "${owner_session:-none}"
         printf 'bar: unit=%s active=%s mode=%s pid=%s reason=%s\n' "$bar_unit" "$bar_active" "${mode:-none}" "${pid:-none}" "${reason:-none}"
         printf 'idle: unit=%s active=%s\n' "$idle_unit" "$idle_active"
         printf 'wallpaper: state=%s pid=%s\n' "$wallpaper_state" "${wallpaper_pid:-none}"
@@ -424,7 +481,7 @@ cmd_apply() {
         shift
     done
 
-    validate_config || fail "config validation failed; run mote-config validate"
+    validate_config || fail "config validation failed; check mote-config and whitelisted foot/fuzzel/ironbar configs"
     has_systemd_user || fail "systemd --user is not available in this session"
 
     stop_legacy_and_stray_bars

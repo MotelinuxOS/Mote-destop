@@ -2,6 +2,8 @@
 
 状态：2026-12-18 · Arch VM（labwc 0.20.3-2、foot 1.28.0-2、fcitx5 5.1.25-1、xdg-user-dirs 0.20-1、noto-fonts-cjk 20240730-1）实测。截图来自一次性 VM 的 headless labwc + foot + grim，不是完整 ISO/GUI 安装验收，也不作为性能数据。
 
+> 2026-12-19 Phase 2 说明：当前包不再把默认配置双写到 `/etc/skel`。fcitx5 模板只安装到 `/usr/share/mote/config/fcitx5/profile`，由 `mote-session-startup` 在首次 Mote 会话补齐用户 profile；下文“从 `/etc/skel` 获得 profile”的记录属于当时的实现与 VM 证据。
+
 ## 复现的问题
 
 修复前在 VM 内确认了三处缺失：
@@ -16,7 +18,7 @@
 
 - `packages/mote-session/mote-session`：启动 labwc 前解析 `/etc/locale.conf` 的 `LANG`/`LANGUAGE`/`LC_*` 并导出，保证会话、终端、GTK/Qt 应用与 `xdg-user-dirs` 都拿到系统 locale。
 - `packages/mote-session/mote-session-startup`：把 `LANG`/`LANGUAGE`/`LC_*` 导入 systemd user manager 与 D-Bus 激活环境；运行 `mote-userdirs init --quiet`；启动 fcitx5 前补齐 profile（缺失时创建；中文 locale 下若发现只有默认 `keyboard-us` 的自动生成 profile，先保留 `profile.before-mote` 再写入拼音 profile，已有自定义 profile 不覆盖）。
-- `packages/mote-session/fcitx5-profile`：安装到 `/usr/share/mote/config/fcitx5/profile` 与 `/etc/skel/.config/fcitx5/profile`，包含 `keyboard-us` + `pinyin`，`DefaultIM=pinyin`。
+- `packages/mote-session/fcitx5-profile`：模板安装到 `/usr/share/mote/config/fcitx5/profile`（Phase 2 前还复制到 `/etc/skel/.config/fcitx5/profile`），包含 `keyboard-us` + `pinyin`，`DefaultIM=pinyin`。
 - `packages/mote-session/mote-userdirs`：按 locale 初始化/查询/迁移/回滚 XDG 用户目录：
   - `init` 仅在 `user-dirs.dirs` 缺失时按当前 locale 创建目录与配置；已有目录树永不自动改名。
   - `migrate --to zh_CN.UTF-8|en_US.UTF-8` 必须先通过无冲突检查；`--dry-run` 只出计划；移动前备份配置，保留旧路径为兼容软链接（可 `--no-symlink`）；移除目标为空目录或处理空旧目录；迁移过程失败自动逆转已完成动作。
@@ -59,7 +61,7 @@ VM 现场额外验证：`mote-session` 子环境出现 `LANG=zh_CN.UTF-8`；`/et
 | 内容 | 性质 | 标记 / 复核条件 |
 | --- | --- | --- |
 | `mote-session` 加载 `/etc/locale.conf` 并导出 `LANG/LC_*`；`mote-session-startup` 导入 systemd/D-Bus | Mote 会话契约，永久修复 | 无兼容条件；若未来 PAM/greetd 稳定提供 locale，也保留显式加载作为会话边界 |
-| 安装器在 `locale-gen` 后调用 `mote-userdirs init --quiet`；`/etc/skel` + 启动时补种 fcitx5 拼音 profile | Mote 安装/桌面基线，永久修复 | 正常新装即使第一轮启动失败也会由 `/etc/skel` 或 `mote-session-startup` 补齐 |
+| 安装器在 `locale-gen` 后调用 `mote-userdirs init --quiet`；启动时从 `/usr/share/mote/config/fcitx5/profile` 补种拼音 profile | Mote 安装/桌面基线，永久修复 | 正常新装由 `mote-session-startup` 补齐（Phase 2 起不再双写 `/etc/skel`） |
 | 安装器缺少 `/usr/bin/mote-userdirs` 时回退 `xdg-user-dirs-update --force` | 旧离线镜像兼容补丁 | `MOTE-COMPAT(old-offline-image)`，位于 `components/mote-installer/src/exec.rs`；下一次重建 ISO/离线根镜像包含 `mote-userdirs` 后删除 |
 | 中文 locale 下把仅含自动生成 `keyboard-us` 的 fcitx5 profile 替换为拼音 profile（先备份 `profile.before-mote`） | 上游默认 profile 格式相关的启发式 | `MOTE-COMPAT(fcitx5-default-profile)`，位于 `packages/mote-session/mote-session-startup`；fcitx5 升级后检查自动生成 profile 是否仍只有 `DefaultIM=keyboard-us` + 单输入法；若上游默认已带拼音，删除该分支 |
 | `mote-userdirs` 内置中文/英文目录名回退表 | `xdg-user-dirs-update`/locale 不可用时的离线兜底 | `MOTE-COMPAT(xdg-user-dirs-translations)`，位于 `packages/mote-session/mote-userdirs`；常规路径使用上游翻译生成，升级 `xdg-user-dirs` 后核对新增/改名目录 |

@@ -31,4 +31,66 @@ if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "/run/user/$(id -u)/bus" ]; th
     DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus"
     export DBUS_SESSION_BUS_ADDRESS
 fi
+
+# D3 option A: one active Mote session owner per user. A second session is
+# refused before starting labwc; stale owners (dead pid) are recovered.
+runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+owner_dir="$runtime_dir/mote-session"
+owner_file="$owner_dir/owner"
+owner_lock="$owner_dir/owner.lock"
+mkdir -p "$owner_dir"
+chmod 700 "$owner_dir" 2>/dev/null || true
+
+owner_alive() {
+    owner_pid=$1
+    kill -0 "$owner_pid" 2>/dev/null
+}
+
+refuse_session() {
+    reason=$1
+    printf 'mote-session: %s\n' "$reason" >&2
+    {
+        printf '%s pid=%s session_id=%s reason=%s\n' \
+            "$(date +%s)" "$$" "${XDG_SESSION_ID:-}" "$reason"
+    } >> "$owner_dir/refused.log" 2>/dev/null || true
+    chmod 600 "$owner_dir/refused.log" 2>/dev/null || true
+    exit 1
+}
+
+acquired=0
+attempts=0
+while [ "$acquired" = 0 ] && [ "$attempts" -lt 3 ]; do
+    attempts=$((attempts + 1))
+    if mkdir "$owner_lock" 2>/dev/null; then
+        acquired=1
+        break
+    fi
+    existing_pid=$(sed -n 's/^pid=//p' "$owner_file" 2>/dev/null | tail -n 1)
+    if [ -z "$existing_pid" ]; then
+        i=0
+        while [ "$i" -lt 10 ] && [ -z "$existing_pid" ]; do
+            sleep 0.05
+            existing_pid=$(sed -n 's/^pid=//p' "$owner_file" 2>/dev/null | tail -n 1)
+            i=$((i + 1))
+        done
+    fi
+    if [ -n "$existing_pid" ] && owner_alive "$existing_pid"; then
+        refuse_session "another Mote session is already active (pid $existing_pid); refusing second session"
+    fi
+    rm -rf "$owner_lock" 2>/dev/null || true
+    rm -f "$owner_file" 2>/dev/null || true
+done
+[ "$acquired" = 1 ] || refuse_session "could not acquire the Mote session owner lock"
+
+{
+    printf 'pid=%s\n' "$$"
+    printf 'started=%s\n' "$(date +%s)"
+    printf 'session_id=%s\n' "${XDG_SESSION_ID:-}"
+    printf 'desktop=mote\n'
+    printf 'runtime_dir=%s\n' "$runtime_dir"
+} > "$owner_file.tmp.$$"
+mv -f "$owner_file.tmp.$$" "$owner_file"
+printf '%s\n' "$$" > "$owner_lock/pid"
+export MOTE_SESSION_OWNER_PID=$$
+
 exec labwc --startup /usr/bin/mote-session-startup
