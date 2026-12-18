@@ -34,7 +34,7 @@ mkdir -p "$OUT"
 memory="$OUT/memory.tsv"
 processes="$OUT/processes.tsv"
 summary="$OUT/summary.txt"
-printf 'elapsed_s\tmemtotal_kib\tmemavailable_kib\ttarget_pss_kib\ttarget_count\tuser_pss_kib\tuser_count\n' > "$memory"
+printf 'elapsed_s\tmemtotal_kib\tmemavailable_kib\ttarget_pss_kib\ttarget_count\tuser_pss_kib\tuser_count\tunreadable_pss\n' > "$memory"
 printf 'elapsed_s\tpid\tppid\tcomm\tcomponent\tpss_kib\trss_kib\tvol_ctxt\tnonvol_ctxt\tcpu_ticks\tstarttime\n' > "$processes"
 
 component_for() {
@@ -58,7 +58,7 @@ snapshot() {
     local tmp="$OUT/.snapshot.$$"
     : > "$tmp"
     local dir pid comm status comm_file pss rss vol nonvol ppid utime stime starttime uid_val
-    local user_pss=0 user_count=0 target_pss=0 target_count=0
+    local user_pss=0 user_count=0 target_pss=0 target_count=0 unreadable_pss=0
     local key val _ line rest
     local -a fields
     for dir in "$PROC_ROOT"/[0-9]*; do
@@ -81,12 +81,16 @@ snapshot() {
             IFS= read -r comm < "$dir/comm" || comm=""
         fi
         pss=0
+        pss_ok=0
         if [ "${uid_val:-}" = "$current_uid" ]; then
             if [ -r "$dir/smaps_rollup" ]; then
-                while read -r key val _; do
+                pss=""
+                { while read -r key val _; do
                     if [ "$key" = "Pss:" ]; then pss=$val; break; fi
-                done < "$dir/smaps_rollup" 2>/dev/null || pss=0
+                done < "$dir/smaps_rollup"; } 2>/dev/null || pss=""
+                if [ -n "$pss" ]; then pss_ok=1; else pss=0; fi
             fi
+            if [ "$pss_ok" -eq 0 ]; then unreadable_pss=$((unreadable_pss + 1)); fi
             user_pss=$((user_pss + ${pss:-0}))
             user_count=$((user_count + 1))
         fi
@@ -114,9 +118,9 @@ snapshot() {
             MemAvailable:) memavail=$val ;;
         esac
     done < "$PROC_ROOT/meminfo"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
         "$elapsed" "$memtotal" "$memavail" "$target_pss" "$target_count" \
-        "$user_pss" "$user_count" >> "$memory"
+        "$user_pss" "$user_count" "$unreadable_pss" >> "$memory"
     rm -f "$tmp"
 }
 
@@ -140,7 +144,7 @@ end=$(date +%s)
         NR == 1 { next }
         {
             if (!seen || $4 > peak) peak = $4;
-            last = $4; last_avail = $3; last_user = $6; last_user_count = $7;
+            last = $4; last_avail = $3; last_user = $6; last_user_count = $7; last_unreadable = $8;
             if (!$2) next;
             if (!mem_seen || $3 < min_avail) min_avail = $3;
             mem_seen = 1; seen = 1;
@@ -151,6 +155,7 @@ end=$(date +%s)
             printf "min_memavailable_mib=%.2f\n", min_avail / 1024;
             printf "settled_user_pss_mib=%.2f\n", last_user / 1024;
             printf "settled_user_process_count=%d\n", last_user_count;
+            printf "settled_unreadable_pss_processes=%d\n", last_unreadable;
         }
     ' "$memory"
     echo
