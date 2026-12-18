@@ -40,6 +40,8 @@ if grep -q 'etc/skel\|etc/xdg/fuzzel\|etc/xdg/foot' packages/mote-session/PKGBUI
 grep -q 'seed_user_config /usr/share/mote/config/foot/foot.ini' packages/mote-session/mote-session-startup || fail "session startup does not seed foot default"
 grep -q 'seed_user_config /usr/share/mote/config/fuzzel/fuzzel.ini' packages/mote-session/mote-session-startup || fail "session startup does not seed fuzzel default"
 grep -q 'swayidle -w' packages/mote-session/mote-session-startup || fail "session startup does not start swayidle"
+grep -q 'LC_ALL=C.UTF-8 fuzzel --check-config' packages/mote-session/mote-session-control || fail "mote-session-control does not validate fuzzel under UTF-8 locale"
+grep -q 'ironbar_style=/usr/share/mote/config/ironbar/style.css' packages/mote-session/mote-session-control || fail "mote-session-control lacks system ironbar style validation fallback"
 grep -q 'has_process swayidle' packages/mote-session/mote-session-startup || fail "session startup lacks existing swayidle guard"
 grep -q 'existing-swayidle' packages/mote-session/mote-session-startup || fail "session startup does not log existing swayidle skip"
 grep -q 'pgrep.*swayidle' packages/mote-session/mote-idle || fail "mote-idle lacks existing swayidle guard"

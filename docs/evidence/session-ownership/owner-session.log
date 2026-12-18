@@ -1,0 +1,26 @@
+Warning: Permanently added '[127.0.0.1]:2299' (ED25519) to the list of known hosts.
+job1=10241
+owner_pid=10241
+  10241 labwc           labwc --startup /usr/bin/mote-session-startup
+labwc_count=1
+====STATUS
+{"session":{"wayland_display":"","runtime_dir":"/run/user/1000","owner_pid":"10241","owner_active":true,"owner_session_id":"14"},"bar":{"owner":"mote-bar.service","unit_active":"active","mode":"normal","pid":"10426","reason":"normal","updated":"1797621089"},"idle":{"unit_active":"active"},"wallpaper":{"state":"running","pid":"10382"},"config":{"validation":"ok"},"last_good":{"timestamp":"1797621090","available":true},"session_ironbar_processes":0,"duplicate_bar":false}
+====UNITS
+active
+active
+====BARSTATE
+mode=normal
+provider=ironbar
+pid=10426
+unit=mote-bar.service
+updated=1797621089
+reason=normal
+====SECOND
+second_rc=1
+mote-session: another Mote session is already active (pid 10241); refusing second session
+====KILL1
+labwc_after_kill=0
+====THIRD_START
+new_owner_pid=10658
+third_labwc_count=1
+SESSION_OWNER_PASS

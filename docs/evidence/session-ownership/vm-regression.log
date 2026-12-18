@@ -1,0 +1,50 @@
+Warning: Permanently added '[127.0.0.1]:2299' (ED25519) to the list of known hosts.
+== environment ==
+7.3.8-arch1-1
+systemd 262.2-1
+labwc 0.20.3-2
+ironbar 0.19.1-2
+foot 1.28.0-2
+fuzzel 1.15.0-5
+mako 1.11.0-1
+fcitx5 5.1.25-1
+swayidle 1.9.1-1
+swaylock 1.8.6-1
+mote-session 0.1.0-3
+== start headless Mote session ==
+owner_pid=12740 wayland=wayland-0 labwc_count=1
+mode=normal
+provider=ironbar
+pid=12973
+unit=mote-bar.service
+updated=1797621271
+reason=normal
+{"session":{"wayland_display":"wayland-0","runtime_dir":"/run/user/1000","owner_pid":"12740","owner_active":true,"owner_session_id":"24"},"bar":{"owner":"mote-bar.service","unit_active":"active","mode":"normal","pid":"12973","reason":"normal","updated":"1797621271"},"idle":{"unit_active":"active"},"wallpaper":{"state":"running","pid":"12928"},"config":{"validation":"ok"},"last_good":{"timestamp":"1797621235","available":true},"session_ironbar_processes":1,"duplicate_bar":false}
+== provider counts ==
+mako=1
+fcitx5=1
+swayidle=1
+ironbar=1
+labwc=1
+polkit=1
+== whitelist snapshot ==
+{"ok":true,"snapshot":"/home/builder/.local/state/mote/session/last-good"}
+format=2 mote_present=1 ironbar_present=1 labwc_present=1 fuzzel_present=1 foot_present=1 mako_present=1 fcitx5_present=1 
+== corrupt + recover ==
+dry-run: would restore /home/builder/.local/state/mote/session/last-good (timestamp 1797621273), backing up current config first
+{"ok":true,"bar_ok":true,"wallpaper":"applied","idle":"applied","restored_from":"/home/builder/.local/state/mote/session/last-good","snapshot_timestamp":"1797621273","previous_config_backup":"/home/builder/.local/state/mote/session/backups/recover-20261218-191434-13175"}
+all-whitelist-restored
+{"session":{"wayland_display":"wayland-0","runtime_dir":"/run/user/1000","owner_pid":"12740","owner_active":true,"owner_session_id":"24"},"bar":{"owner":"mote-bar.service","unit_active":"active","mode":"normal","pid":"13323","reason":"normal","updated":"1797621277"},"idle":{"unit_active":"active"},"wallpaper":{"state":"running","pid":"13404"},"config":{"validation":"ok"},"last_good":{"timestamp":"1797621273","available":true},"session_ironbar_processes":1,"duplicate_bar":false}
+== reject invalid configs ==
+{"ok":true,"bar_owner":"mote-bar.service","bar_mode":"normal","wallpaper":"applied","idle":"applied","rolled_back":false,"last_backup":"","snapshot":"1797621284","error":""}
+== idle/startup duplicate guards ==
+mote-idle: swayidle is already running (pid 13703); not starting another
+idle_rc=0 swayidle=1->1
+providers=1 1 1 1  -> 1 1 1 1 
+1797621270 pid=12821 reason=existing-fcitx5
+1797621285 pid=13778 reason=existing-mako
+1797621286 pid=13778 reason=existing-polkit-gnome
+1797621286 pid=13778 reason=existing-fcitx5
+1797621286 pid=13778 reason=existing-swayidle
+== cleanup ==
+VM_CLEAN_REGRESSION_PASS

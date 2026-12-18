@@ -138,17 +138,23 @@ validate_config() {
         mote-config validate >/dev/null 2>&1 || return 1
     fi
     if [ -r "$config_home/ironbar/config.json" ] && command -v ironbar >/dev/null 2>&1; then
+        ironbar_style=
         if [ -r "$config_home/ironbar/style.css" ]; then
-            ironbar --validate-config -c "$config_home/ironbar/config.json" -t "$config_home/ironbar/style.css" >/dev/null 2>&1 || return 1
+            ironbar_style="$config_home/ironbar/style.css"
+        elif [ -r /usr/share/mote/config/ironbar/style.css ]; then
+            ironbar_style=/usr/share/mote/config/ironbar/style.css
+        fi
+        if [ -n "$ironbar_style" ]; then
+            ironbar --validate-config -c "$config_home/ironbar/config.json" -t "$ironbar_style" >/dev/null 2>&1 || return 1
         else
             ironbar --validate-config -c "$config_home/ironbar/config.json" >/dev/null 2>&1 || return 1
         fi
     fi
     if [ -r "$config_home/foot/foot.ini" ] && command -v foot >/dev/null 2>&1; then
-        foot --check-config --config="$config_home/foot/foot.ini" >/dev/null 2>&1 || return 1
+        LC_ALL=C.UTF-8 foot --check-config --config="$config_home/foot/foot.ini" >/dev/null 2>&1 || return 1
     fi
     if [ -r "$config_home/fuzzel/fuzzel.ini" ] && command -v fuzzel >/dev/null 2>&1; then
-        fuzzel --check-config --config="$config_home/fuzzel/fuzzel.ini" >/dev/null 2>&1 || return 1
+        LC_ALL=C.UTF-8 fuzzel --check-config --config="$config_home/fuzzel/fuzzel.ini" >/dev/null 2>&1 || return 1
     fi
     return 0
 }

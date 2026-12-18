@@ -1,0 +1,101 @@
+Warning: Permanently added '[127.0.0.1]:2299' (ED25519) to the list of known hosts.
+rebuilt: mote-session-0.1.0-3-any.pkg.tar.zst
+====PACMAN
+Total Installed Size:  3.18 MiB
+Net Upgrade Size:      0.00 MiB
+
+:: Proceed with installation? [Y/n] 
+checking keyring...
+checking package integrity...
+loading package files...
+checking for file conflicts...
+checking available disk space...
+:: Processing package changes...
+upgrading mote-session...
+warning: /etc/xdg/labwc/rc.xml installed as /etc/xdg/labwc/rc.xml.pacnew
+:: Running post-transaction hooks...
+(1/2) Reloading user manager configuration...
+(2/2) Arming ConditionNeedsUpdate...
+====SYSTEM_RC
+<?xml version="1.0"?>
+<labwc_config>
+  <theme>
+    <name>Mote</name>
+    <cornerRadius>0</cornerRadius>
+    <font name="Mote Display" size="10" />
+  </theme>
+  <keyboard>
+    <default />
+    <keybind key="W-Return">
+      <action name="Execute" command="xdg-terminal-exec" />
+    </keybind>
+    <keybind key="W-space">
+      <action name="Execute" command="mote-open-launcher" />
+    </keybind>
+    <keybind key="W-q">
+      <action name="Close" />
+    </keybind>
+    <keybind key="Print">
+      <action name="Execute" command="mote-screenshot region" />
+    </keybind>
+    <keybind key="W-Print">
+      <action name="Execute" command="mote-screenshot full" />
+    </keybind>
+  </keyboard>
+  <mouse>
+    <default />
+  </mouse>
+</labwc_config>
+
+<!-- local-system-edit -->
+====PACNEW
+total 12
+-rw-r--r-- 1 root root 535 Dec 18 19:10 menu.xml
+-rw-r--r-- 1 root root 771 Dec 18 19:10 rc.xml
+-rw-r--r-- 1 root root 766 Dec 18 19:10 rc.xml.pacnew
+<?xml version="1.0"?>
+<labwc_config>
+  <theme>
+    <name>Mote</name>
+    <cornerRadius>0</cornerRadius>
+    <font name="Mote Display" size="10" />
+  </theme>
+  <keyboard>
+    <default />
+    <keybind key="W-Return">
+      <action name="Execute" command="xdg-terminal-exec" />
+    </keybind>
+    <keybind key="W-space">
+      <action name="Execute" command="mote-open-launcher" />
+    </keybind>
+    <keybind key="W-q">
+      <action name="Close" />
+    </keybind>
+    <keybind key="Print">
+      <action name="Execute" command="mote-screenshot region" />
+    </keybind>
+    <keybind key="W-Print">
+      <action name="Execute" command="mote-screenshot full" />
+    </keybind>
+  </keyboard>
+  <mouse>
+    <default />
+  </mouse>
+</labwc_config>
+
+<!-- upgrade-test -->
+====USER
+# user-foot-marker
+[main]
+font=monospace:size=12
+# user-fuzzel-marker
+font=sans:size=13
+[Groups/0]
+Name=Default
+# user-fcitx-marker
+<!-- user-labwc-marker -->
+====SKEL
+/etc/skel/.bash_logout
+/etc/skel/.bash_profile
+/etc/skel/.bashrc
+PACNEW_PRESERVATION_PASS

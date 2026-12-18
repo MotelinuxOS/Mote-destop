@@ -1,0 +1,17 @@
+# macOS / OS metadata
+.DS_Store
+._*
+.AppleDouble
+.LSOverride
+.Spotlight-V100
+.Trashes
+.fseventsd
+Thumbs.db
+Desktop.ini
+
+# Python / editor / build junk
+__pycache__/
+*.py[cod]
+*.swp
+*.swo
+*~

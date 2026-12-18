@@ -1,6 +1,6 @@
 # ADR 0011 · 桌面组件可替换性、会话并存与用户配置所有权
 
-状态：**提案 / 已开始分阶段落地（2026-12-19）：Phase 1 已落地 last-good/recover 白名单、mako/polkit-gnome/fcitx5/swayidle 重复 provider 检测、D3 方案 A 单活动 Mote 会话 owner；Phase 2 已收敛 Labwc/Fuzzel/Foot/Ironbar/Fcitx5 默认配置到单一模板并移除 `/etc/skel` 双写（Fuzzel/Foot/Fcitx5 首次会话补种用户配置，不覆盖 Arch 官方包拥有的 `/etc/xdg`）；未拆分包、未实现档案导入**。承接 [issue #1](https://github.com/MotelinuxOS/mote-desktop/issues/1)，补充 [ADR 0001](0001-arch-baseline.md)、[ADR 0002](0002-desktop-installer.md)、[ADR 0004](0004-update-ownership-and-wml-update.md) 与 [Grid 桌面规范](../grid-desktop.md)。编号说明：issue #1 草案拟用 0009，但 0009 已被 [仓库配置自愈](0009-repo-config-resilience.md) 使用、0010 已被 [镜像选择](0010-mirror-selection.md) 使用，故本文使用 0011。issue #2 是 `[mote]` 国内镜像，与本 ADR 无关；issue #4 是 Labwc/Niri 双会话实现线，本 ADR 只规定它必须遵守的合同，不重复其实现。
+状态：**提案 / 已开始分阶段落地（2026-12-19）：Phase 1 已落地 last-good/recover 白名单、mako/polkit-gnome/fcitx5/swayidle 重复 provider 检测、D3 方案 A 单活动 Mote 会话 owner；Phase 2 已收敛 Labwc/Fuzzel/Foot/Ironbar/Fcitx5 默认配置到单一模板并移除 `/etc/skel` 双写；Arch VM 回归已通过（`.pacnew` 保留、headless Labwc 单 owner/拒绝第二会话、完整白名单 recover、真实校验拒绝与重复 provider）；未拆分包、未实现档案导入**。承接 [issue #1](https://github.com/MotelinuxOS/mote-desktop/issues/1)，补充 [ADR 0001](0001-arch-baseline.md)、[ADR 0002](0002-desktop-installer.md)、[ADR 0004](0004-update-ownership-and-wml-update.md) 与 [Grid 桌面规范](../grid-desktop.md)。编号说明：issue #1 草案拟用 0009，但 0009 已被 [仓库配置自愈](0009-repo-config-resilience.md) 使用、0010 已被 [镜像选择](0010-mirror-selection.md) 使用，故本文使用 0011。issue #2 是 `[mote]` 国内镜像，与本 ADR 无关；issue #4 是 Labwc/Niri 双会话实现线，本 ADR 只规定它必须遵守的合同，不重复其实现。VM 证据见 [session-ownership](../evidence/session-ownership/README.md)。
 
 ## 1. 背景与边界
 
@@ -134,12 +134,12 @@ pacman 仍是唯一包数据库、签名和滚动更新入口；不新增 `[mote
 | --- | --- | --- | --- |
 | D-ARCH-01 基础独立性 | 仅基础系统，不装桌面 meta/session | 可启动、网络/控制台可用；依赖树无桌面组件 | 待测；当前 `mote-session` 49 硬依赖、meta 59 |
 | D-ARCH-02 组件替换 | 卸载默认面板/启动器/终端/通知，换替代组件 | 基础会话不依赖被移除组件；卸载不强删共享依赖；选择器明确 | 待设计；当前硬耦合 |
-| D-ARCH-03 会话并存 | 安装第二套会话，greetd 选择登录/顺序切换；并发项单独标记 | 标准目录可见；各会话独立启动/清理；并发策略符合 D3 决定 | 部分：issue #4；方案 A（单活动 Mote owner/拒绝并发）已实现；B 并发实例为 BLOCKED |
+| D-ARCH-03 会话并存 | 安装第二套会话，greetd 选择登录/顺序切换；并发项单独标记 | 标准目录可见；各会话独立启动/清理；并发策略符合 D3 决定 | 部分：issue #4；方案 A（单活动 Mote owner/拒绝并发）已实现并在 headless Labwc VM 验证；B 并发实例为 BLOCKED |
 | D-ARCH-04 仅运行已选组件 | 安装多个面板/通知/输入法，只启用一个 | 每角色仅一个 provider；无未启用常驻；进程/systemd 证据 | bar + mako/polkit/fcitx5/swayidle 重复启动检测已实现（stub/static）；显式 profile 选择待设计 |
-| D-ARCH-05 配置所有权 | 用户改配置后升级组件/系统 | 用户配置保留；系统默认不静默覆盖；`.pacnew`/backup 符合矩阵 | Phase 2 已收敛默认位置、移除 skel 双写（静态/stub）；`.pacnew`/升级 VM 回归待跑 |
-| D-ARCH-06 损坏配置回退 | 写坏配置/只读目录/冲突默认 | 拒绝覆盖、无半写入、可恢复到 last-good | 白名单 last-good/recover + ironbar/foot/fuzzel/mote-config 校验已实现（stub）；全角色 VM 回归待补 |
+| D-ARCH-05 配置所有权 | 用户改配置后升级组件/系统 | 用户配置保留；系统默认不静默覆盖；`.pacnew`/backup 符合矩阵 | Phase 2 已收敛默认位置、移除 skel 双写；Arch VM 验证本地 `/etc/xdg/labwc/rc.xml` 保留并生成 `.pacnew`、用户配置保留 |
+| D-ARCH-06 损坏配置回退 | 写坏配置/只读目录/冲突默认 | 拒绝覆盖、无半写入、可恢复到 last-good | 白名单 last-good/recover + ironbar/foot/fuzzel/mote-config 校验已实现；Arch VM 验证 7 项恢复、备份和坏配置拒绝 |
 | D-ARCH-07 档案导入 | 导入第三方 dotfiles（冲突、非 UTF-8、符号链接、脚本） | 先差异、默认不执行、备份可回滚、危险路径拒绝 | 未实现（待 D7） |
-| D-ARCH-08 所有权矩阵 | 逐角色检查 instance/owner/注销清理 | 每角色唯一 owner、重复启动检测、失败清晰 | bar/wallpaper/idle/mako/polkit/fcitx5/swayidle 有检测；单活动 Mote owner 已实现；并发隔离（方案 B）为 BLOCKED |
+| D-ARCH-08 所有权矩阵 | 逐角色检查 instance/owner/注销清理 | 每角色唯一 owner、重复启动检测、失败清晰 | bar/wallpaper/idle/mako/polkit/fcitx5/swayidle 有检测；单活动 Mote owner 已实现并在 VM 验证真实计数均为 1；并发隔离（方案 B）为 BLOCKED |
 | D-ARCH-09 无新守护进程 | 检查 systemd/timer/进程/唤醒 | 无新增常驻/轮询；基线 PSS/CPU 不回退 | 设计约束；后续 PR 必测 |
 | D-ARCH-10 Arch 机制回归 | 签名/仓库/`pacman -Syu`/离线安装/救援 | 仍只用官方源+签名 `[mote]`；现有验收不回退 | 每个 PR 必跑现有测试 |
 
@@ -148,8 +148,8 @@ pacman 仍是唯一包数据库、签名和滚动更新入口；不新增 `[mote
 不要把收益押在一次性的大规模拆包上。按“用户马上能感知、复用现有 `mote-bar.service`/`mote-idle.service`/`mote-session-control`/`mote-userdirs`、不新增守护进程”的原则，建议把发布顺序调整为：
 
 1. **Phase 0（本文件）**：只读审计 + ADR 决策；不改 PKGBUILD、会话脚本、ISO 或安装器。保留现有 bar 单 owner/fallback/last-good 能力作为局部先例，不扩展范围。
-2. **Phase 1（高收益竖切：单 owner + 恢复）**：先把 `mote-session-startup` 对 mako/polkit-gnome/fcitx5/swayidle 的“找到可执行文件就裸启动”改为角色 provider 检测/单 owner（复用 `mote-idle.service`/`mako.service` 等 systemd 单元）；把 `mote-session-control` 的 last-good 扩展到明确白名单配置目录并支持完整 `recover`；确定并发会话策略（D3）并与 issue #4 协调。目标是立即解决“多个美化/组件并存时重复进程”和“改坏后不知道如何恢复”，补 D-ARCH-04/06/08。**当前已落地：last-good/recover 白名单（mote/ironbar/labwc/fuzzel/foot/mako/fcitx5，format=2 兼容旧快照）、mako/polkit-gnome/fcitx5/swayidle 重复启动检查与 `mote-idle` 自保护、D3 方案 A 的单活动 Mote 会话 owner 锁与拒绝并发会话/非 owner startup 跳过；Arch VM 回归待补。**
-3. **Phase 2（配置收敛）**：确认每个上游应用的权威默认路径，消除 `/etc/skel` 与 `/etc/xdg`/`/usr/share/mote/config` 双写；保留 `.pacnew`/用户配置保留策略；补 D-ARCH-05 与升级/只读/损坏测试。**当前已落地：`labwc` 只装 `/etc/xdg/labwc` 且进 `backup=`；`mako/ironbar/fuzzel/foot/fcitx5` 只保留 `/usr/share/mote/config` 模板/fallback，`fuzzel/foot/fcitx5` 由启动补种到用户配置；移除 `/etc/skel` 双写且不覆盖 Arch 官方包拥有的 `/etc/xdg/{fuzzel,foot}`；更新安装/镜像检查；升级 `.pacnew` VM 回归待补。**
+2. **Phase 1（高收益竖切：单 owner + 恢复）**：先把 `mote-session-startup` 对 mako/polkit-gnome/fcitx5/swayidle 的“找到可执行文件就裸启动”改为角色 provider 检测/单 owner（复用 `mote-idle.service`/`mako.service` 等 systemd 单元）；把 `mote-session-control` 的 last-good 扩展到明确白名单配置目录并支持完整 `recover`；确定并发会话策略（D3）并与 issue #4 协调。目标是立即解决“多个美化/组件并存时重复进程”和“改坏后不知道如何恢复”，补 D-ARCH-04/06/08。**当前已落地：last-good/recover 白名单（mote/ironbar/labwc/fuzzel/foot/mako/fcitx5，format=2 兼容旧快照）、mako/polkit-gnome/fcitx5/swayidle 重复启动检查与 `mote-idle` 自保护、D3 方案 A 的单活动 Mote 会话 owner 锁与拒绝并发会话/非 owner startup 跳过；Arch VM 回归已通过（见 [session-ownership](../evidence/session-ownership/README.md)）。**
+3. **Phase 2（配置收敛）**：确认每个上游应用的权威默认路径，消除 `/etc/skel` 与 `/etc/xdg`/`/usr/share/mote/config` 双写；保留 `.pacnew`/用户配置保留策略；补 D-ARCH-05 与升级/只读/损坏测试。**当前已落地：`labwc` 只装 `/etc/xdg/labwc` 且进 `backup=`；`mako/ironbar/fuzzel/foot/fcitx5` 只保留 `/usr/share/mote/config` 模板/fallback，`fuzzel/foot/fcitx5` 由启动补种到用户配置；移除 `/etc/skel` 双写且不覆盖 Arch 官方包拥有的 `/etc/xdg/{fuzzel,foot}`；更新安装/镜像检查；Arch VM 验证 `.pacnew`/用户配置保留与模板补种（见 [session-ownership](../evidence/session-ownership/README.md)）。**
 4. **Phase 3（依赖/能力拆分）**：生成完整依赖图，拆 `mote-session` 核心与默认 meta 依赖，移除 `target-packages` 重复桌面项，接入并行工作已确定的虚拟命名/能力登记；为 D-ARCH-01/02 加静态检查 + 一次性 VM。该阶段影响 ISO/离线安装/滚动更新，放在当前验收通过后做。
 5. **Phase 4（档案导入）**：实现 D7 的 plan/diff/apply/rollback 与安全拒绝；补 D-ARCH-07；单独 PR，可回滚。
 
