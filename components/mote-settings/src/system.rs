@@ -71,6 +71,18 @@ pub fn performance(preview: bool) -> (Rows, Option<f64>) {
         usage.map(|(u, t)| u as f64 / t as f64),
     )
 }
+fn json_string_field(src: &str, key: &str) -> Option<String> {
+    let needle = format!("\n  \"{key}\": \"");
+    let start = src.find(&needle)? + needle.len();
+    let rest = &src[start..];
+    let end = rest.find('"')?;
+    Some(rest[..end].to_string())
+}
+
+fn short_commit(value: &str) -> String {
+    value.chars().take(12).collect()
+}
+
 pub fn about(preview: bool) -> Rows {
     let (os, kernel, session, arch) = if preview {
         (
@@ -94,13 +106,32 @@ pub fn about(preview: bool) -> Rows {
             env::consts::ARCH.into(),
         )
     };
-    vec![
+    let mut rows = vec![
         ("发行版".into(), os),
         ("内核".into(), kernel),
         ("架构".into(), arch),
         ("会话".into(), session),
         ("Mote Settings".into(), env!("CARGO_PKG_VERSION").into()),
-    ]
+    ];
+    if !preview {
+        let receipt = text("/usr/share/mote/build-receipt.json");
+        if let Some(version) = json_string_field(&receipt, "version") {
+            rows.push(("构建版本".into(), version));
+            let desktop = json_string_field(&receipt, "desktop_commit").unwrap_or_default();
+            let catalog = json_string_field(&receipt, "catalog_commit").unwrap_or_default();
+            if !desktop.is_empty() || !catalog.is_empty() {
+                rows.push((
+                    "构建来源".into(),
+                    format!(
+                        "desktop {} · catalog {}",
+                        short_commit(&desktop),
+                        short_commit(&catalog)
+                    ),
+                ));
+            }
+        }
+    }
+    rows
 }
 fn shortcuts(xml: &str) -> Result<Rows, roxmltree::Error> {
     let doc = roxmltree::Document::parse(xml)?;
