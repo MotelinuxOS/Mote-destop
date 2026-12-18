@@ -61,29 +61,37 @@ impl Item {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
+    let mut args = std::env::args().skip(1);
+    let name = args.next().unwrap_or_else(|| "org.mote.FakeTray".into());
+    let label = args.next().unwrap_or_else(|| "Fake Tray".into());
+    let hold = args
+        .next()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(2)
+        .max(1);
     let conn = Connection::session()?;
     let shared = Shared {
-        title: Arc::new(Mutex::new("Fake Tray One".into())),
+        title: Arc::new(Mutex::new(format!("{label} One"))),
     };
     conn.object_server()
         .at("/StatusNotifierItem", Item(shared.clone()))?;
-    conn.request_name("org.mote.FakeTray")?;
+    conn.request_name(name.as_str())?;
     let watcher = Proxy::new(
         &conn,
         "org.kde.StatusNotifierWatcher",
         "/StatusNotifierWatcher",
         "org.kde.StatusNotifierWatcher",
     )?;
-    watcher.call_method("RegisterStatusNotifierItem", &("org.mote.FakeTray",))?;
-    println!("registered");
-    thread::sleep(Duration::from_secs(2));
-    *shared.title.lock().unwrap() = "Fake Tray Two".into();
+    watcher.call_method("RegisterStatusNotifierItem", &(name.as_str(),))?;
+    println!("registered={name}");
+    thread::sleep(Duration::from_secs(hold));
+    *shared.title.lock().unwrap() = format!("{label} Two");
     let emitter = SignalEmitter::new(conn.inner(), "/StatusNotifierItem")?;
     zbus::block_on(Item::new_title(emitter.clone()))?;
-    println!("new-title");
-    thread::sleep(Duration::from_secs(2));
+    println!("new-title={name}");
+    thread::sleep(Duration::from_secs(hold));
     zbus::block_on(Item::new_icon(emitter))?;
-    println!("new-icon");
-    thread::sleep(Duration::from_secs(2));
+    println!("new-icon={name}");
+    thread::sleep(Duration::from_secs(hold));
     Ok(())
 }

@@ -80,6 +80,9 @@ impl IconCache {
     fn retain(&mut self, addresses: &HashSet<String>) {
         self.entries.retain(|address, _| addresses.contains(address));
     }
+    fn remove(&mut self, address: &str) {
+        self.entries.remove(address);
+    }
 }
 fn same_items(a: &[Item], b: &[Item]) -> bool {
     a.len() == b.len()
@@ -95,44 +98,86 @@ fn same_items(a: &[Item], b: &[Item]) -> bool {
 }
 enum Event {
     Refresh,
+    Item { sender: String, path: String },
     Ended,
+}
+
+fn address_parts(address: &str) -> Option<(&str, &str)> {
+    let index = address.find('/')?;
+    let (bus, path) = address.split_at(index);
+    (!bus.is_empty() && path.starts_with('/')).then_some((bus, path))
+}
+
+fn unique_owner(conn: &Connection, bus: &str) -> Option<String> {
+    if bus.starts_with(':') {
+        return Some(bus.to_owned());
+    }
+    let dbus = Proxy::new(
+        conn,
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+    )
+    .ok()?;
+    let reply = dbus.call_method("GetNameOwner", &(bus,)).ok()?;
+    reply.body().deserialize::<String>().ok()
+}
+
+fn load_item(
+    conn: &Connection,
+    address: &str,
+    cache: &mut IconCache,
+) -> zbus::Result<Option<Item>> {
+    let item = proxy(conn, address)?;
+    if item
+        .get_property::<String>("Status")
+        .is_ok_and(|v| v == "Passive")
+    {
+        return Ok(None);
+    }
+    let title = item
+        .get_property::<String>("Title")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| address.to_owned());
+    let icon = item
+        .get_property::<Vec<Pixmap>>("IconPixmap")
+        .ok()
+        .and_then(|images| cache.get(address, images));
+    Ok(Some(Item {
+        address: address.to_owned(),
+        title,
+        icon,
+    }))
 }
 
 fn load_items(
     conn: &Connection,
     watcher: &Proxy<'_>,
     cache: &mut IconCache,
+    owners: &mut HashMap<(String, String), String>,
 ) -> zbus::Result<Vec<Item>> {
     let addresses: Vec<String> = watcher.get_property("RegisteredStatusNotifierItems")?;
     let mut items = vec![];
     let mut seen = HashSet::new();
+    let mut next_owners = HashMap::new();
     for address in addresses.into_iter().take(16) {
-        let Ok(item) = proxy(conn, &address) else {
+        if let Some((bus, path)) = address_parts(&address)
+            && let Some(owner) = unique_owner(conn, bus)
+        {
+            next_owners.insert((owner, path.to_owned()), address.clone());
+        }
+        let Ok(maybe_item) = load_item(conn, &address, cache) else {
             continue;
         };
-        if item
-            .get_property::<String>("Status")
-            .is_ok_and(|v| v == "Passive")
-        {
+        let Some(item) = maybe_item else {
             continue;
-        }
-        seen.insert(address.clone());
-        let title = item
-            .get_property::<String>("Title")
-            .ok()
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| address.clone());
-        let icon = item
-            .get_property::<Vec<Pixmap>>("IconPixmap")
-            .ok()
-            .and_then(|images| cache.get(&address, images));
-        items.push(Item {
-            address: address.clone(),
-            title,
-            icon,
-        });
+        };
+        seen.insert(address);
+        items.push(item);
     }
     cache.retain(&seen);
+    *owners = next_owners;
     Ok(items)
 }
 
@@ -177,8 +222,18 @@ fn spawn_item_events(tx: Sender<Event>) {
         let Ok(mut messages) = MessageIterator::for_match_rule(rule, &conn, Some(64)) else {
             return;
         };
-        while let Some(Ok(_)) = messages.next() {
-            if tx.send(Event::Refresh).is_err() {
+        while let Some(Ok(message)) = messages.next() {
+            let header = message.header();
+            let (Some(sender), Some(path)) = (header.sender(), header.path()) else {
+                continue;
+            };
+            if tx
+                .send(Event::Item {
+                    sender: sender.to_string(),
+                    path: path.to_string(),
+                })
+                .is_err()
+            {
                 break;
             }
         }
@@ -200,21 +255,53 @@ fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<()> {
     spawn_watcher_events(event_tx.clone());
     spawn_item_events(event_tx);
     let mut cache = IconCache::default();
+    let mut owners = HashMap::new();
+    let mut items: Vec<Item> = Vec::new();
     let mut last_items: Option<Vec<Item>> = None;
+    let mut need_full = true;
+    let mut dirty = true;
     loop {
-        let items = load_items(&conn, &watcher, &mut cache)?;
-        let changed = last_items
-            .as_deref()
-            .is_none_or(|last| !same_items(last, &items));
-        if changed {
-            if tx.send(Notice::Tray(items.clone())).is_err() {
-                break;
+        if need_full {
+            items = load_items(&conn, &watcher, &mut cache, &mut owners)?;
+            need_full = false;
+            dirty = true;
+        }
+        if dirty {
+            let changed = last_items
+                .as_deref()
+                .is_none_or(|last| !same_items(last, &items));
+            if changed {
+                if tx.send(Notice::Tray(items.clone())).is_err() {
+                    break;
+                }
+                last_items = Some(items.clone());
+                wake.wake();
             }
-            last_items = Some(items);
-            wake.wake();
+            dirty = false;
         }
         match event_rx.recv() {
-            Ok(Event::Refresh) => {}
+            Ok(Event::Refresh) => need_full = true,
+            Ok(Event::Item { sender, path }) => {
+                let Some(address) = owners.get(&(sender, path)).cloned() else {
+                    continue;
+                };
+                match load_item(&conn, &address, &mut cache) {
+                    Ok(Some(item)) => {
+                        if let Some(existing) = items.iter_mut().find(|i| i.address == address) {
+                            *existing = item;
+                        } else {
+                            items.push(item);
+                        }
+                        dirty = true;
+                    }
+                    Ok(None) => {
+                        items.retain(|item| item.address != address);
+                        cache.remove(&address);
+                        dirty = true;
+                    }
+                    Err(_) => {}
+                }
+            }
             _ => break,
         }
     }
