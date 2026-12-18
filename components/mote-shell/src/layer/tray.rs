@@ -152,6 +152,7 @@ fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<()> {
 }
 pub(super) fn start(tx: Sender<Notice>, wake: Waker) {
     std::thread::spawn(move || {
+        let _watcher = super::watcher::ensure();
         if let Err(e) = watch(tx, wake) {
             eprintln!("Optional tray unavailable: {e}");
         }

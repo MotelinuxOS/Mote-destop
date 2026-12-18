@@ -65,6 +65,12 @@
 - `src/system.rs`：亮度读取优先直接读 `/sys/class/backlight/*/brightness` 与 `max_brightness`（无 fork、四舍五入百分比），无设备/非法值时回退原有 `brightnessctl`；新增临时目录单元测试覆盖 75%、1/3 四舍五入、max=0、缺目录。
 - 验证：`cargo test --locked --offline` 12 passed / 2 ignored；`CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=x86_64-linux-gnu-gcc cargo build --locked --release --offline --target x86_64-unknown-linux-gnu` 成功（17MB 二进制）；未联网下载。
 
+## 2.5 自带 StatusNotifierWatcher（2026-12-18 已落地并实测）
+
+- 新增 `src/layer/watcher.rs`：`mote-shell --panel` 启动托盘线程时先尝试用 `DoNotQueue` 请求标准 `org.kde.StatusNotifierWatcher` 名字（已有 watcher 时立即退让）；成功后提供 `RegisteredStatusNotifierItems`、`IsStatusNotifierHostRegistered`、`ProtocolVersion`、`RegisterStatusNotifierItem`、`RegisterStatusNotifierHost` 及注册信号，地址规范化拒绝控制字符/空白。
+- 在旧预览 Live VM 实测：停止 Ironbar 后 `mote-shell --panel` 成为 `StatusNotifierWatcher` 拥有者，host 注册为 true，Live 中已有 tray item `:1.35/StatusNotifierItem` 成功注册；20 秒采样 mote-shell PSS 约 **12.17 MiB**（比无 watcher 初测多约 0.6 MiB），自身 0 voluntary/nonvoluntary 唤醒、1 CPU tick；日志无错误。细节见 [native-watcher.md](evidence/session-metrics-preview-live/native-watcher.md)。
+- 待补：监听 `NameOwnerChanged` 清理退出 item、item 级 `NewIcon/NewTitle/NewStatus` 增量信号、DBusMenu/右键与多 item 上限压力验证。
+
 ## 3. 验证计划与判定门槛（未测前不宣称取代 Ironbar）
 
 1. **功能对等**：菜单/启动器、工作区增删与激活、时钟、托盘注册/退出/图标变化、控制中心打开/关闭、重复启动保护、无 watcher/晚启动 watcher；验证关闭控制中心后内存/连接释放。

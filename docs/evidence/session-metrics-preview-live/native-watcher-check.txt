@@ -1,0 +1,33 @@
+==NAME
+PID=1186
+PIDFD=yes
+PPID=1173
+TTY=pts/0
+UID=1000
+EUID=1000
+SUID=1000
+FSUID=1000
+OwnerUID=1000
+GID=1000
+EGID=1000
+SGID=1000
+FSGID=1000
+SupplementaryGIDs=1000 1000
+Comm=mote-shell
+Exe=/tmp/mote-shell
+CommandLine=/tmp/mote-shell --panel
+CGroup=/user.slice/user-1000.slice/session-1.scope
+Unit=session-1.scope
+Slice=user-1000.slice
+UserUnit=n/a
+UserSlice=-.slice
+Session=1
+AuditLoginUID=1000
+AuditSessionID=1
+==PROPS
+i 0
+b true
+as 1 ":1.35/StatusNotifierItem"
+==PROC
+    PID    PPID   RSS COMMAND
+   1186    1173 18332 mote-shell

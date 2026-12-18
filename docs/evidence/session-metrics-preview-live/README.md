@@ -42,4 +42,4 @@
 1. **不是最终 / 正式成绩**：旧预览 ISO、Live 会话（带安装程序）、QEMU TCG 慢速模拟；需要在新的 CI ISO + 已安装桌面和 HP t628 真机复测。
 2. **5 个进程的 PSS 不可读**（脚本以非特权用户读取 `smaps_rollup` 时遇到 `Permission denied`，包括父进程/非 dumpable 进程）：目标 PSS 总和与用户 PSS 总和均**未包含**这些进程，尤其 labwc 的实际 PSS 缺失；因此不能据此判断是否达到 300–400 MiB 目标。
 3. PSS 总和只是同口径相对比较，不等于整机物理内存绝对值；整机可用内存看 `MemAvailable`。
-4. Ironbar 占目标组件的大头（约 190 MiB PSS），且空闲唤醒最高，是 issue #3 后续优先排查对象；配置 A/B 见 [ab-ironbar-configs.md](ab-ironbar-configs.md)；原生 `mote-shell --panel` 初测见 [native-panel.md](native-panel.md)（约 11.6 MiB PSS，无 tray 项）。本证据不改变任何产品承诺。
+4. Ironbar 占目标组件的大头（约 190 MiB PSS），且空闲唤醒最高，是 issue #3 后续优先排查对象；配置 A/B 见 [ab-ironbar-configs.md](ab-ironbar-configs.md)；原生 `mote-shell --panel` 初测见 [native-panel.md](native-panel.md)（约 11.6 MiB PSS，无 tray 项）；自带标准 watcher 复测见 [native-watcher.md](native-watcher.md)（约 12.2 MiB PSS，成功持有 StatusNotifierWatcher 并注册 1 个 tray item）。本证据不改变任何产品承诺。

@@ -1,0 +1,28 @@
+Mote session metrics (issue #3)
+proc_root=/proc duration_s=20 interval_s=5 samples=5 elapsed_s=25
+uid=1000 host=mote-live kernel=7.3.9-arch1-1
+
+peak_target_pss_mib=84.22
+settled_target_pss_mib=84.22
+min_memavailable_mib=2367.92
+settled_user_pss_mib=149.51
+settled_user_process_count=29
+settled_unreadable_pss_processes=5
+
+Last-sample component counts (comm/component/pss_kib):
+audio	pipewire	count=1	pss_kib=4110
+audio	pipewire-pulse	count=1	pss_kib=2096
+audio	wireplumber	count=1	pss_kib=9335
+compositor	labwc	count=1	pss_kib=0
+desktop_shell	mote-installer	count=1	pss_kib=24624
+desktop_shell	mote-session-st	count=1	pss_kib=0
+desktop_shell	mote-shell	count=1	pss_kib=12456
+input_method	fcitx5	count=1	pss_kib=21953
+permission_agent	polkit-gnome-au	count=1	pss_kib=11665
+
+Duplicate comms in last sample (same comm more than once):
+
+Nonzero context-switch / CPU deltas across sampling window:
+pid=693 comm=mote-installer component=desktop_shell vol_delta=0 nonvol_delta=0 cpu_ticks_delta=2
+pid=708 comm=polkit-gnome-au component=permission_agent vol_delta=1 nonvol_delta=0 cpu_ticks_delta=0
+pid=1186 comm=mote-shell component=desktop_shell vol_delta=0 nonvol_delta=0 cpu_ticks_delta=1

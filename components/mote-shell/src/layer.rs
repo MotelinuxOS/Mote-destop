@@ -1,5 +1,6 @@
 //! Wayland panel and transient control hosts. CPUI owns widgets; SCTK owns the surface and SHM buffers.
 mod tray;
+mod watcher;
 mod workspace;
 use crate::{
     Center, H, W,
