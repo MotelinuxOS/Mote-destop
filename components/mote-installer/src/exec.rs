@@ -480,6 +480,69 @@ fn link_mote_os_release(mount_root: &Path) -> Result<(), String> {
     )
 }
 
+fn validate_mote_repo_conf(text: &str) -> Result<String, String> {
+    let mut in_mote = false;
+    let mut sig = false;
+    let mut server = None;
+    let mut out = String::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if trimmed == "[mote]" {
+            if in_mote {
+                return Err("Mote 仓库配置包含重复的 [mote] 段".into());
+            }
+            in_mote = true;
+            out.push_str("[mote]\n");
+            continue;
+        }
+        if !in_mote {
+            return Err("Mote 仓库配置只能包含 [mote] 段".into());
+        }
+        if let Some(value) = trimmed.strip_prefix("SigLevel = ") {
+            if sig {
+                return Err("Mote 仓库配置包含重复的 SigLevel".into());
+            }
+            if value != "Required DatabaseOptional" && value != "Optional TrustAll" {
+                return Err(format!("不支持的 Mote 仓库 SigLevel：{value}"));
+            }
+            sig = true;
+            out.push_str(&format!("SigLevel = {value}\n"));
+            continue;
+        }
+        if let Some(value) = trimmed.strip_prefix("Server = ") {
+            if server.is_some() {
+                return Err("Mote 仓库配置包含重复的 Server".into());
+            }
+            if value.is_empty()
+                || value.chars().any(char::is_whitespace)
+                || !(value.starts_with("https://") || value.starts_with("http://"))
+            {
+                return Err("Mote 仓库 Server 必须是 http(s) URL，禁止 file://".into());
+            }
+            server = Some(value.to_string());
+            out.push_str(&format!("Server = {value}\n"));
+            continue;
+        }
+        return Err(format!("不支持的 Mote 仓库配置项：{trimmed}"));
+    }
+    if !in_mote || !sig || server.is_none() {
+        return Err("Mote 仓库配置缺少 [mote]、SigLevel 或 Server".into());
+    }
+    Ok(out)
+}
+
+fn read_mote_repo_conf(mount_root: &Path) -> Result<Option<String>, String> {
+    let path = at_root(mount_root, "/usr/share/mote/repo.conf");
+    match fs::read_to_string(&path) {
+        Ok(text) => Ok(Some(validate_mote_repo_conf(&text)?)),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(format!("无法读取 /usr/share/mote/repo.conf：{err}")),
+    }
+}
+
 fn run_tool(program: &str, args: &[String]) -> Result<String, String> {
     let output = Command::new(program)
         .args(args)
@@ -940,10 +1003,11 @@ fn install_payload(
         &format!("/usr/share/zoneinfo/{}", plan.timezone),
     )
     .map_err(|e| wf("configure", e))?;
+    let repo_conf = read_mote_repo_conf(mount_root).map_err(|e| wf("configure", e))?;
     write_target(
         mount_root,
         "/etc/pacman.conf",
-        &boot::pacman_conf_official(),
+        &boot::pacman_conf(repo_conf.as_deref()),
         0o644,
     )
     .map_err(|e| wf("configure", e))?;
@@ -1433,5 +1497,29 @@ mod tests {
         std::os::unix::fs::symlink("../custom/os-release", &etc).unwrap();
         assert!(validate_os_release_existing(&etc).is_err());
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn mote_repo_conf_only_accepts_http_or_https_mote_section() {
+        let ok = validate_mote_repo_conf(
+            "[mote]\nSigLevel = Required DatabaseOptional\nServer = https://example.invalid/x86_64\n",
+        )
+        .unwrap();
+        assert!(ok.contains("[mote]"));
+        assert!(
+            validate_mote_repo_conf(
+                "[mote]\nSigLevel = Optional TrustAll\nServer = http://192.0.2.10:8000/x86_64\n"
+            )
+            .is_ok()
+        );
+        for bad in [
+            "[mote]\nSigLevel = Required DatabaseOptional\nServer = file:///srv/repo\n",
+            "[mote]\nSigLevel = Required DatabaseOptional\n",
+            "[other]\nSigLevel = Required DatabaseOptional\nServer = https://example.invalid\n",
+            "[mote]\nSigLevel = Never\nServer = https://example.invalid\n",
+            "[mote]\nSigLevel = Required DatabaseOptional\nServer = https://example.invalid\nServer = https://two.invalid\n",
+        ] {
+            assert!(validate_mote_repo_conf(bad).is_err(), "{bad}");
+        }
     }
 }

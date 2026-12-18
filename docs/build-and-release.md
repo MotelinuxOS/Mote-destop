@@ -79,7 +79,7 @@ mkarchiso -v -w /tmp/mote-archiso-work -o /path/to/out images/archiso/mote
 | --- | --- | --- |
 | 登录与服务 | `getty@tty1` 自动登录（安装/救援用）drop-in；`pacman-init.service` + tmpfs 上 `/etc/pacman.d/gnupg`；`choose-mirror.service`（可选）；`journald` 易失存储 drop-in | `greetd.service` 启用与 `/etc/greetd/config.toml`；`systemd-networkd`/`resolved`/`timesyncd` 配置与 enable；用户创建与 `wheel`/`sudo` 组 |
 | 配置来源 | live-only `mote-installer` 包（图形向导 + 特权执行器，见 [组件说明](../components/mote-installer/README.md)）、Live greetd/镜像列表/polkit 规则与 live-only 提示 | `/etc/xdg/labwc/`、`/etc/skel/` 默认配置、`mote-session`、`mote-desktop` 均由标准包安装；**不得**从 live 根目录拷贝用户/桌面点文件到目标系统 |
-| 包仓库 | live 的 `/etc/pacman.conf` 可包含本地 `[mote]`（`file://`）；不写入目标系统 | 目标系统 `pacman.conf` 只有官方仓库；D3 后再按需加入静态 `[mote]` HTTPS 仓库（仅 Mote 包） |
+| 包仓库 | live 的 `/etc/pacman.conf` 可包含本地 `[mote]`（`file://`）；不写入目标系统 | 目标系统默认仅官方仓库；预览构建可通过 `MOTE_REPO_URL` 注入目标 `/usr/share/mote/repo.conf`，由安装器写入 `[mote]`（开发预览 `Optional TrustAll`，发布需 `mote-keyring` + `Required`）；详见 [first-experience](system/first-experience.md) |
 | 构建期钩子 | 构建用 pacman hook 在 `airootfs` 内自删除（参考 CatOS 的 `zzzz99-remove-custom-hooks-from-airootfs.hook` 思路，按 Mote 实际重写） | 不使用 live hook |
 
 验证方法：`bsdtar -tf` 查 ISO 内不应出现的文件；VM 安装后检查目标系统 `/etc/pacman.conf`、`/etc/systemd/system`、`/home/<user>/.config` 不含 live-only 文件；`pacman -Q` 中 Mote 包与清单一致。
@@ -132,6 +132,7 @@ mkarchiso -v -w /tmp/mote-archiso-work -o /path/to/out images/archiso/mote
   - `archlinux-keyring` 提供官方包签名信任链（由 `base` 依赖），随 `pacman -Syu` 更新；
   - 发布产物附 SHA256 与来源提交/构建日志；保留撤回/已知问题说明。
 - 版本策略：Mote 包遵循 `pkgver`/`pkgrel`；ISO 用日期版本（`YYYY.MM.DD`，参考 Archiso releng `iso_version` 的 `%Y.%m.%d` 与 `SOURCE_DATE_EPOCH` 约定）。Mote 包滚动更新，需在 CI 中针对当前 Arch 官方仓库最新状态重建测试。
+- 镜像分发（提案，未配置）：GitHub 保持主源，GitCode 作只读镜像；源码、产物与 `[mote]` 仓库的镜像边界、校验和用户更新路径见 [ADR 0005](decisions/0005-gitcode-mirror.md) 与 [发行镜像与用户更新](release-mirror.md)。
 
 ## 4. 安装器、硬件适配与首次启动
 
@@ -199,7 +200,7 @@ mkarchiso -v -w /tmp/mote-archiso-work -o /path/to/out images/archiso/mote
 ## 6. 更新、恢复与故障处理
 
 - **系统更新**：标准 `pacman -Syu`，源是用户 `/etc/pacman.d/mirrorlist` 中的 Arch 官方镜像；Mote 不提供独立系统更新服务、不代替 Arch 发布安全更新。滚动更新风险通过 §5.1 的更新冒烟和 `performance-budget.md` §2.6 的回归流程管理。
-- **Mote 组件更新**：D3 之前随新 ISO/本地包更新；D3 后如启用静态 `[mote]` 仓库，用户 `pacman -Syu` 会同时更新 Mote 自建包（仍只含 Mote 包）。
+- **Mote 组件更新**：D3 之前随新 ISO/本地包更新；启用静态 `[mote]` 仓库后，用户 `pacman -Syu` 会同时更新 Mote 自建包（仍只含 Mote 包）。预览先走的构建/发布/更新路径见 [first-experience](system/first-experience.md)。
 - **本地恢复能力**：
   - ISO 提供救援入口（如 systemd 启动参数 `systemd.unit=rescue.target` 或单独 boot entry）；
   - 保留本地 pacman 缓存（尤其内核与关键包）用于手动降级：`pacman -U /var/cache/pacman/pkg/<old>.pkg.tar.zst`；

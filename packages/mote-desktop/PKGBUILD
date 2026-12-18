@@ -9,6 +9,7 @@ depends=(
     'mote-session'
     'mote-branding'
     'mote-software'
+    'mote-settings'
     'fastfetch'
     'labwc'
     'ironbar'
@@ -45,6 +46,19 @@ depends=(
     'fontconfig'
     'noto-fonts'
     'noto-fonts-cjk'
+    'swaylock'
+    'swayidle'
+    'brightnessctl'
+    'power-profiles-daemon'
+    'iwd'
+    'impala'
+    'pacman-contrib'
+    'arch-audit'
+    'fcitx5'
+    'fcitx5-chinese-addons'
+    'fcitx5-gtk'
+    'fcitx5-qt'
+    'fcitx5-configtool'
 )
 source=()
 sha256sums=()

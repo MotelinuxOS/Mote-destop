@@ -3,6 +3,10 @@ set -eu
 export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
 export XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-mote}"
 export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-labwc}"
+export GTK_IM_MODULE="${GTK_IM_MODULE:-fcitx}"
+export QT_IM_MODULE="${QT_IM_MODULE:-fcitx}"
+export XMODIFIERS="${XMODIFIERS:-@im=fcitx}"
+export SDL_IM_MODULE="${SDL_IM_MODULE:-fcitx}"
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "/run/user/$(id -u)/bus" ]; then
     DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus"
     export DBUS_SESSION_BUS_ADDRESS

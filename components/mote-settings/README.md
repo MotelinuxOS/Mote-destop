@@ -7,7 +7,7 @@ Rust + CPUI 0.4.0，按需运行，不要求常驻服务。与启动器共用相
 - 预览：`cargo run --locked -- --preview`。非 Linux 系统强制使用预览数据，应用和撤销仅影响内存。
 - 实机：Linux 构建需要 GIO 和 pkg-config，中文显示需 CJK 字体。构建后将 mote-settings 放入 PATH；可选安装 integration/mote-settings.desktop 到标准 applications 目录。不要在已有用户环境中做批量验证。
 - 修改下拉框只暂存选择；「撤销更改」放弃未提交的选择。「应用」逐项更新当前用户关联并回读检查，失败项单独报告，不回滚其他已成功项。HTTP 与 HTTPS 可分别设置，文件夹使用 inode/directory，不接管 FileManager1 或桌面 Portal。
-- 顶栏启动器选择保存在 `$XDG_CONFIG_HOME/mote/launcher`（默认 `~/.config/mote/launcher`）。只列出可执行的 Mote Launcher、Fuzzel 和自动选择。显式 MOTE_LAUNCHER 覆盖偏好；面板在下次点击时重新读取。不会改 Labwc 快捷键或卸载应用。
+- 顶栏启动器选择保存在 `$XDG_CONFIG_HOME/mote/launcher`（默认 `~/.config/mote/launcher`）。只列出可执行的 Mote Launcher、Fuzzel 和自动选择；自动模式优先 Fuzzel，`mote-launcher` 为可选回退。显式 MOTE_LAUNCHER 覆盖偏好；面板在下次点击时重新读取。不会改 Labwc 快捷键或卸载应用。
 - 在隔离的 Arch Wayland 会话验证：记录原关联、切换并实际打开文件和链接、注销重登、手动恢复原值。检查启动器缺失、配置目录只读、环境变量覆盖和 GIO 回读不一致。
 
 ## 页面与权限

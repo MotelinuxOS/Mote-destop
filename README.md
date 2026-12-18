@@ -8,12 +8,14 @@ Mote 的目标是交付可安装、可更新、可恢复的完整 Linux 发行�
 
 - [Mote Grid 离线交互桌面](design/Mote-Grid.html) · [桌面设计规范、原生组件移交与验收](docs/grid-desktop.md)
 - [发行版总体架构与实施计划](docs/distribution-architecture.md) · 原生 Arch 衍生模式下的 D0–D5 路线
+- [首次可体验预览版与最小滚动更新](docs/system/first-experience.md) · 先做出可安装、可 `pacman -Syu` 更新的最小预览
 - [ADR 0001：Arch 基线决策](docs/decisions/0001-arch-baseline.md) · 决策、已核实事实与待确认问题
 - [ADR 0002：可替换桌面与图形安装](docs/decisions/0002-desktop-installer.md) · [桌面和安装向导概念预览](design/index.html)
 - [Arch 软件包清单](docs/arch-package-manifest.md) · 最小系统/桌面/可选包（官方包名已核实）
 - [系统服务](docs/system-services.md) · 最小 system/user 服务、启动链路与 Portal 路由
 - [性能指标与基准方法](docs/performance-budget.md) · 可复现测量与待填预算表
 - [构建、安装、更新与恢复](docs/build-and-release.md) · Archiso profile、GitHub Actions、安装器与 D1 清单
+- [ADR 0005：GitHub 主源、GitCode 只读镜像与用户更新](docs/decisions/0005-gitcode-mirror.md) · [发行镜像与用户更新操作手册](docs/release-mirror.md)（提案，未配置）
 - [Flea CPUI 迁移与验收计划](docs/cpui-frontend-parity-checklist.md) · 独立推进，不阻塞底座验证
 - [Mote 品牌包与 Fastfetch](branding/README.md) · 预览、打包与发行版接入
 - [Mote 设置中心](components/mote-settings/README.md) · [启动器](components/mote-launcher/README.md) · [顶栏与控制中心](components/mote-shell/README.md) · [安装程序与特权执行器](components/mote-installer/README.md) · [Mote Catalog 与软件中心](../mote-catalog/README.md)

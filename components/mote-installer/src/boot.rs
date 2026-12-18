@@ -63,6 +63,18 @@ pub fn pacman_conf_official() -> String {
     "[options]\nHoldPkg     = pacman glibc\nArchitecture = auto\nParallelDownloads = 5\nSigLevel    = Required DatabaseOptional\nLocalFileSigLevel = Optional\n\n[core]\nInclude = /etc/pacman.d/mirrorlist\n\n[extra]\nInclude = /etc/pacman.d/mirrorlist\n".into()
 }
 
+pub fn pacman_conf(repo_block: Option<&str>) -> String {
+    let mut conf = pacman_conf_official();
+    if let Some(block) = repo_block {
+        if !block.is_empty() {
+            conf.push('\n');
+            conf.push_str(block.trim_end());
+            conf.push('\n');
+        }
+    }
+    conf
+}
+
 pub fn mkinitcpio_with_microcode(conf: &str) -> Result<String, String> {
     let mut found = false;
     let mut out = String::new();
@@ -155,5 +167,16 @@ mod tests {
         assert!(pacman.contains("[extra]"));
         assert!(!pacman.contains("[mote]"));
         assert!(!pacman.contains("file://"));
+    }
+
+    #[test]
+    fn pacman_conf_appends_mote_repo_only_when_configured() {
+        assert!(!pacman_conf(None).contains("[mote]"));
+        let c = pacman_conf(Some(
+            "[mote]\nSigLevel = Required DatabaseOptional\nServer = https://example.invalid/x86_64\n",
+        ));
+        assert_eq!(c.matches("[mote]").count(), 1);
+        assert!(c.contains("Server = https://example.invalid/x86_64"));
+        assert!(!c.contains("file://"));
     }
 }

@@ -16,13 +16,19 @@ fi
 grep -qx 'gnupg' images/archiso/mote/packages.x86_64 || fail "live profile does not include gpgv/gnupg for offline manifest verification"
 grep -qx 'squashfs-tools' images/archiso/mote/packages.x86_64 || fail "live profile does not include unsquashfs"
 [ -f images/archiso/mote/target-packages.x86_64 ] || fail "missing clean target package list"
-for pkg in base linux mkinitcpio e2fsprogs sudo mote-branding fastfetch mote-desktop mote-session mote-software mote-launcher mote-settings thunar; do
+for pkg in base linux mkinitcpio e2fsprogs sudo mote-branding fastfetch mote-desktop mote-session mote-software mote-settings thunar swaylock swayidle brightnessctl power-profiles-daemon iwd impala pacman-contrib arch-audit fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt fcitx5-configtool; do
     grep -qx "$pkg" images/archiso/mote/target-packages.x86_64 || fail "target package list missing $pkg"
 done
+if grep -qx 'mote-launcher' images/archiso/mote/target-packages.x86_64; then
+    fail "optional mote-launcher leaked into default target package list"
+fi
 if grep -Eq '^(mote-installer|archiso|mkinitcpio-archiso|archinstall)$' images/archiso/mote/target-packages.x86_64; then
     fail "live-only package leaked into target package list"
 fi
 grep -q 'build-offline-source.sh' scripts/build-iso.sh || fail "build-iso does not build offline source"
+grep -q 'MOTE_REPO_URL' scripts/build-offline-source.sh || fail "build-offline-source lacks rolling Mote repository configuration"
+grep -q 'repo.conf' scripts/build-offline-source.sh || fail "build-offline-source does not stage target repo.conf"
+grep -q 'validate_mote_repo_conf' components/mote-installer/src/exec.rs || fail "installer does not validate target Mote repository configuration"
 grep -q '/opt/mote/source' scripts/build-iso.sh || fail "build-iso does not stage offline source"
 grep -q '/usr/share/mote/offline-keyring.gpg' scripts/build-iso.sh || fail "build-iso does not stage trusted offline keyring"
 grep -q 'LIVE_SOURCE_DIR: &str = "/opt/mote/source"' components/mote-installer/src/source.rs || fail "installer source dir constant drift"

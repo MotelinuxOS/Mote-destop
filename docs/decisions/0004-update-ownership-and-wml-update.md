@@ -19,7 +19,7 @@
    - 若未来确有非打包组件的自更新，使用 HTTPS + SHA-256 + Ed25519 分离签名 manifest，显式 Check/Apply；它与 pacman 的 PGP 仓库签名分开核对，不可混用。引入 wmlUpdate 前核对 Apache-2.0 与 Mote 许可、署名和分发义务。
 4. **软件中心（`mote-software`）**：保持原生 pacman 前端，不维护第二套包数据库。只接受 `catalog.toml` 白名单中的目录 ID 与包名/来源（`core`/`extra`/`mote`）；安装 `pkexec /usr/bin/pacman -S --noconfirm --needed <repo/pkg...>`，卸载 `pacman -R --noconfirm <packages...>`；不执行 `-Sy`、不改写 `pacman.conf`、不调用 AUR helper，不拼接用户输入为命令；`pending` 条目不安装，仓库不可用/离线时显示原因且不假装成功。
 5. **仓库来源与环境条件**：
-   - Live 的 `file:///opt/mote/repo/x86_64` 仅用于 Live，不写入目标系统；目标 `pacman.conf` 保持仅官方仓库，直到 D3 启用仅含 Mote 包的签名静态 `[mote]` HTTPS 仓库。
+   - Live 的 `file:///opt/mote/repo/x86_64` 仅用于 Live，不写入目标系统；目标默认只用官方仓库；预览构建可通过构建期 `MOTE_REPO_URL` 注入目标 `[mote]` 配置（开发镜像 `Optional TrustAll`，发布需签名与 `mote-keyring` + `Required DatabaseOptional`），见 [first-experience](../system/first-experience.md)。
    - 启用 `[mote]` 时使用 `repo-add --sign` 签包与数据库、`SigLevel = Required DatabaseOptional`，公钥经 `mote-keyring` 分发；发布流程禁用 `Never`/`TrustAll`；旧索引与关联包保持可取以支持回退。
    - 离线/弱网：保留上次成功结果并标注过期时间；离线下可查看已装与卸载本地包，安装/更新须依赖可用仓库或显式离线介质；不后台重试。
    - AUR/Flatpak/第三方源不默认启用；AUR 是源码 PKGBUILD 而非二进制仓库，安装后在 pacman 数据库中以本地包存在但无官方更新源保证，需要非特权构建、人工审阅 PKGBUILD 与显式授权；不得静默替代官方或 `[mote]` 仓库。

@@ -5,6 +5,7 @@ pkgdesc="Mote application launcher"
 arch=('x86_64')
 url="https://github.com/mote-linux/Mote-destop"
 license=('LicenseRef-Mote-1.0')
+options=('!lto')
 depends=('glibc' 'gcc-libs' 'glib2' 'fontconfig' 'libxkbcommon' 'hicolor-icon-theme')
 makedepends=('rust' 'git')
 source=()

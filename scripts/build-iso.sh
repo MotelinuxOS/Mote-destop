@@ -20,7 +20,7 @@ while [ $# -gt 0 ]; do
         --build-packages) BUILD_PACKAGES=1; shift ;;
         -h|--help)
             echo "Usage: $0 [--build-packages]"
-            echo "  Env: OUT_DIR WORK_DIR REPO_DIR OFFLINE_OUT TARGET_PACKAGES MOTE_UNSIGNED_DEV=1 (dev only) SOURCE_DATE_EPOCH"
+            echo "  Env: OUT_DIR WORK_DIR REPO_DIR OFFLINE_OUT TARGET_PACKAGES MOTE_UNSIGNED_DEV=1 (dev only) MOTE_REPO_URL MOTE_REPO_SIGLEVEL SOURCE_DATE_EPOCH"
             exit 0 ;;
         *) echo "build-iso: unknown option $1" >&2; exit 1 ;;
     esac

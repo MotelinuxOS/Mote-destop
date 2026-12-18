@@ -24,8 +24,15 @@ pacman -Qo /usr/lib/os-release >/dev/null || fail "/usr/lib/os-release package o
 
 
 grep -q '^SigLevel *= *Required' /etc/pacman.conf || fail "target pacman.conf uses weak SigLevel"
-if grep -Eq '^\s*\[mote\]|file://' /etc/pacman.conf; then
-    fail "live-only repository leaked into target pacman.conf"
+if [ -f /usr/share/mote/repo.conf ]; then
+    grep -q '^\[mote\]' /etc/pacman.conf || fail "target pacman.conf missing [mote] repository section"
+    grep -Eq '^Server = https?://' /usr/share/mote/repo.conf || fail "target Mote repository server is not http(s)"
+    grep -Eq '^Server = https?://' /etc/pacman.conf || fail "target pacman.conf missing Mote repository server"
+    if grep -q 'file://' /etc/pacman.conf; then fail "file:// repository leaked into target pacman.conf"; fi
+else
+    if grep -Eq '^\s*\[mote\]|file://' /etc/pacman.conf; then
+        fail "live-only repository leaked into target pacman.conf"
+    fi
 fi
 grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://' /etc/pacman.d/mirrorlist || fail "target mirrorlist has no active HTTPS mirror"
 
@@ -73,7 +80,9 @@ grep -Eq '^[0-9a-f]{32}$' /etc/machine-id || fail "/etc/machine-id is not a fres
 for offline_leftover in /opt/mote/source /opt/mote/repo /usr/share/mote/offline-keyring.gpg; do
     [ ! -e "$offline_leftover" ] || fail "live-only offline source leaked into target: $offline_leftover"
 done
-pacman -Q mote-launcher mote-settings >/dev/null || fail "Mote Launcher/Settings packages missing"
+pacman -Q fuzzel thunar mote-settings >/dev/null || fail "default desktop packages missing"
+pacman -Q swaylock swayidle brightnessctl power-profiles-daemon iwd impala pacman-contrib arch-audit fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt fcitx5-configtool >/dev/null || fail "selected desktop packages missing"
+if pacman -Q mote-launcher >/dev/null 2>&1; then fail "optional mote-launcher leaked into default target"; fi
 [ -x /usr/bin/mote-open-launcher ] || fail "single launcher entry missing"
 grep -q 'command="mote-open-launcher"' /etc/xdg/labwc/rc.xml || fail "W-space does not use single launcher entry"
 grep -q 'command="xdg-terminal-exec"' /etc/xdg/labwc/rc.xml || fail "W-Return does not use xdg-terminal-exec"

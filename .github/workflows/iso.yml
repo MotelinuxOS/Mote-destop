@@ -43,6 +43,8 @@ jobs:
       - name: Build ISO
         env:
           MOTE_UNSIGNED_DEV: '1'
+          MOTE_REPO_URL: ${{ vars.MOTE_REPO_URL }}
+          MOTE_REPO_SIGLEVEL: ${{ vars.MOTE_REPO_SIGLEVEL }}
         run: |
           scripts/build-iso.sh
 

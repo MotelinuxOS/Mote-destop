@@ -14,7 +14,7 @@ VERSION=""
 usage() {
     cat <<'USAGE'
 Usage: build-offline-source.sh --pacman-conf FILE --packages FILE --work DIR --out DIR --version VERSION
-Environment: MOTE_SIGN_KEY=<gpg-key-id> (release), MOTE_UNSIGNED_DEV=1 (dev only)
+Environment: MOTE_SIGN_KEY=<gpg-key-id> (release), MOTE_UNSIGNED_DEV=1 (dev only), MOTE_REPO_URL=http(s)://... (optional rolling [mote] repo), MOTE_REPO_SIGLEVEL=...
 USAGE
 }
 die() { echo "build-offline-source: error: $*" >&2; exit 1; }
@@ -53,6 +53,33 @@ mkdir -p "$TARGET_ROOT"
 
 echo "==> pacstrap clean target root (${#TARGET_PACKAGES[@]} packages)"
 pacstrap -C "$PACMAN_CONF" -K "$TARGET_ROOT" "${TARGET_PACKAGES[@]}"
+
+if [ -n "${MOTE_REPO_URL:-}" ]; then
+    case "$MOTE_REPO_URL" in
+        https://*|http://*) ;;
+        *) die "MOTE_REPO_URL must start with https:// or http:// (file:// is not allowed)" ;;
+    esac
+    case "$MOTE_REPO_URL" in
+        *[[:space:]]*) die "MOTE_REPO_URL must not contain whitespace" ;;
+    esac
+    repo_siglevel=${MOTE_REPO_SIGLEVEL:-}
+    if [ -z "$repo_siglevel" ]; then
+        if [ "${MOTE_UNSIGNED_DEV:-0}" = "1" ]; then
+            repo_siglevel="Optional TrustAll"
+        else
+            repo_siglevel="Required DatabaseOptional"
+        fi
+    fi
+    case "$repo_siglevel" in
+        "Required DatabaseOptional"|"Optional TrustAll") ;;
+        *) die "unsupported MOTE_REPO_SIGLEVEL: $repo_siglevel" ;;
+    esac
+    mkdir -p "$TARGET_ROOT/usr/share/mote"
+    printf '[mote]\nSigLevel = %s\nServer = %s\n' "$repo_siglevel" "$MOTE_REPO_URL" \
+        > "$TARGET_ROOT/usr/share/mote/repo.conf"
+    chmod 0644 "$TARGET_ROOT/usr/share/mote/repo.conf"
+    echo "==> target rolling [mote] repo configured: $MOTE_REPO_URL ($repo_siglevel)"
+fi
 
 # Remove build-machine or transient state; installation generates fresh identities.
 rm -f "$TARGET_ROOT/etc/machine-id" \

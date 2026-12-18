@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs as a labwc startup child: WAYLAND_DISPLAY and XDG_CURRENT_DESKTOP are available here.
-vars="WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP DISPLAY"
+vars="WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP DISPLAY GTK_IM_MODULE QT_IM_MODULE XMODIFIERS SDL_IM_MODULE"
 if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     vars="$vars DBUS_SESSION_BUS_ADDRESS"
 fi
@@ -16,4 +16,14 @@ systemctl --user --no-block start pipewire.service pipewire-pulse.service wirepl
 
 if [ -x /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 ]; then
     /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 >/dev/null 2>&1 &
+fi
+
+if command -v fcitx5 >/dev/null 2>&1; then
+    fcitx5 -d >/dev/null 2>&1 &
+fi
+
+if command -v swayidle >/dev/null 2>&1 && command -v swaylock >/dev/null 2>&1; then
+    swayidle -w \
+        timeout 600 'swaylock -f -c 101015' \
+        before-sleep 'swaylock -f -c 101015' >/dev/null 2>&1 &
 fi

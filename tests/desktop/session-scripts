@@ -13,6 +13,11 @@ grep -q 'command="xdg-terminal-exec"' packages/mote-session/menu.xml || fail "me
 if grep -Eq 'command="(fuzzel|foot)"' packages/mote-session/rc.xml packages/mote-session/menu.xml; then
     fail "default shortcuts/menu still hardcode fuzzel/foot"
 fi
+grep -q 'GTK_IM_MODULE=.*fcitx' packages/mote-session/mote-session || fail "session does not export fcitx5 GTK_IM_MODULE"
+grep -q 'XMODIFIERS=.*@im=fcitx' packages/mote-session/mote-session || fail "session does not export fcitx5 XMODIFIERS"
+grep -q 'fcitx5 -d' packages/mote-session/mote-session-startup || fail "session startup does not start fcitx5"
+grep -q 'swayidle -w' packages/mote-session/mote-session-startup || fail "session startup does not start swayidle"
+grep -q 'swaylock -f -c 101015' packages/mote-session/mote-session-startup || fail "session startup does not lock via swaylock"
 
 # Verify PKGBUILD source checksums include the new wrapper.
 if command -v sha256sum >/dev/null; then
@@ -30,7 +35,7 @@ fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/bin" "$work/bin-fuzzel" "$work/bin-empty" "$work/home/.config/mote"
+mkdir -p "$work/bin" "$work/bin-fuzzel" "$work/bin-mote-launcher" "$work/bin-empty" "$work/home/.config/mote"
 tr_bin=$(command -v tr)
 ln -s "$tr_bin" "$work/bin-empty/tr"
 for name in fuzzel mote-launcher; do
@@ -43,6 +48,8 @@ STUB
 done
 cp "$work/bin/fuzzel" "$work/bin-fuzzel/fuzzel"
 chmod +x "$work/bin-fuzzel/fuzzel"
+cp "$work/bin/mote-launcher" "$work/bin-mote-launcher/mote-launcher"
+chmod +x "$work/bin-mote-launcher/mote-launcher"
 
 last_log=""
 run() {
@@ -59,22 +66,22 @@ run() {
 last() { tr -d '\n' < "$last_log"; }
 expect_rc() { [ "$(cat "$work/rc")" = "$1" ] || fail "${2}: expected exit $1, got $(cat "$work/rc")"; }
 
-# 1. default: prefer mote-launcher when both exist
-run "$work/log1" "$work/bin" ; expect_rc 0 "auto" ; [ "$(last)" = "mote-launcher" ] || fail "auto did not prefer mote-launcher"
-# 2. auto fallback: only fuzzel exists
-run "$work/log2" "$work/bin-fuzzel" ; expect_rc 0 "fallback" ; [ "$(last)" = "fuzzel" ] || fail "auto did not fall back to fuzzel"
+# 1. default: prefer fuzzel when both exist
+run "$work/log1" "$work/bin" ; expect_rc 0 "auto" ; [ "$(last)" = "fuzzel" ] || fail "auto did not prefer fuzzel"
+# 2. auto fallback: only mote-launcher exists
+run "$work/log2" "$work/bin-mote-launcher" ; expect_rc 0 "fallback" ; [ "$(last)" = "mote-launcher" ] || fail "auto did not fall back to mote-launcher"
 # 3. saved preference overrides auto
-printf 'fuzzel\n' > "$work/home/.config/mote/launcher"
-run "$work/log3" "$work/bin" ; expect_rc 0 "saved" ; [ "$(last)" = "fuzzel" ] || fail "saved fuzzel preference ignored"
+printf 'mote-launcher\n' > "$work/home/.config/mote/launcher"
+run "$work/log3" "$work/bin" ; expect_rc 0 "saved" ; [ "$(last)" = "mote-launcher" ] || fail "saved mote-launcher preference ignored"
 # 4. whitespace in saved file is trimmed
 printf '  fuzzel  \n' > "$work/home/.config/mote/launcher"
 run "$work/log4" "$work/bin" ; expect_rc 0 "trim" ; [ "$(last)" = "fuzzel" ] || fail "saved preference was not trimmed"
 # 5. unknown saved value is ignored, auto used
 printf 'wofi\n' > "$work/home/.config/mote/launcher"
-run "$work/log5" "$work/bin" ; expect_rc 0 "invalid" ; [ "$(last)" = "mote-launcher" ] || fail "invalid saved preference was used"
+run "$work/log5" "$work/bin" ; expect_rc 0 "invalid" ; [ "$(last)" = "fuzzel" ] || fail "invalid saved preference was used"
 # 6. env overrides saved file
-printf 'mote-launcher\n' > "$work/home/.config/mote/launcher"
-run "$work/log6" "$work/bin" MOTE_LAUNCHER=fuzzel ; expect_rc 0 "env" ; [ "$(last)" = "fuzzel" ] || fail "MOTE_LAUNCHER did not override saved file"
+printf 'fuzzel\n' > "$work/home/.config/mote/launcher"
+run "$work/log6" "$work/bin" MOTE_LAUNCHER=mote-launcher ; expect_rc 0 "env" ; [ "$(last)" = "mote-launcher" ] || fail "MOTE_LAUNCHER did not override saved file"
 # 7. explicit missing launcher fails and does not fall back
 rm -f "$work/home/.config/mote/launcher"
 run "$work/log7" "$work/bin" MOTE_LAUNCHER=does-not-exist

@@ -1,8 +1,8 @@
 #!/bin/sh
 # Single application-launcher entry for Labwc shortcuts/menus/panel.
 # Order: MOTE_LAUNCHER -> $XDG_CONFIG_HOME/mote/launcher (fuzzel|mote-launcher) -> auto.
-# Auto only falls back to fuzzel when mote-launcher is not found. Never runs a second
-# launcher after an explicit choice fails or the user cancels it.
+# Auto prefers fuzzel, then falls back to mote-launcher if fuzzel is absent.
+# Explicit choice failures/cancels never trigger a second launcher.
 set -eu
 
 if [ -n "${MOTE_LAUNCHER:-}" ]; then
@@ -24,11 +24,11 @@ if [ -n "$config_home" ] && [ -r "$config_home/mote/launcher" ]; then
     esac
 fi
 
-if command -v mote-launcher >/dev/null 2>&1; then
-    exec mote-launcher
-fi
 if command -v fuzzel >/dev/null 2>&1; then
     exec fuzzel
 fi
-printf '%s\n' "mote-open-launcher: no launcher available (install mote-launcher or fuzzel)" >&2
+if command -v mote-launcher >/dev/null 2>&1; then
+    exec mote-launcher
+fi
+printf '%s\n' "mote-open-launcher: no launcher available (install fuzzel or mote-launcher)" >&2
 exit 127

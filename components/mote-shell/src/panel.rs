@@ -13,8 +13,10 @@ pub fn launch_with<T>(
     if let Some(exe) = preference.filter(|s| !s.is_empty()) {
         return start(&exe);
     }
-    match start(std::ffi::OsStr::new("mote-launcher")) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => start(std::ffi::OsStr::new("fuzzel")),
+    match start(std::ffi::OsStr::new("fuzzel")) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            start(std::ffi::OsStr::new("mote-launcher"))
+        }
         result => result,
     }
 }
@@ -315,14 +317,14 @@ mod tests {
         let mut calls = Vec::new();
         launch_with(None, |exe| {
             calls.push(exe.to_string_lossy().into_owned());
-            if exe == "mote-launcher" {
+            if exe == "fuzzel" {
                 Err(ErrorKind::NotFound.into())
             } else {
                 Ok(())
             }
         })
         .unwrap();
-        assert_eq!(calls, ["mote-launcher", "fuzzel"]);
+        assert_eq!(calls, ["fuzzel", "mote-launcher"]);
         let mut count = 0;
         let out = launch_with(Some("custom".into()), |exe| {
             assert_eq!(exe, "custom");
@@ -332,7 +334,7 @@ mod tests {
         assert!(out.is_err());
         assert_eq!(count, 1);
         let status = launch_with(None, |exe| {
-            assert_eq!(exe, "mote-launcher");
+            assert_eq!(exe, "fuzzel");
             Ok(1)
         })
         .unwrap();

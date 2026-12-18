@@ -21,6 +21,10 @@ if ! command -v makepkg >/dev/null; then
     echo 'Requires an Arch Linux builder with makepkg. For local checks run tests/branding.' >&2
     exit 1
 fi
+sign_args=()
+if [[ -n ${MOTE_SIGN_KEY:-} ]]; then
+    sign_args=(--sign --key "$MOTE_SIGN_KEY")
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp packages/mote-branding/PKGBUILD branding/icons/mote-logo{,-symbolic,-white}.svg branding/fastfetch/{logo.txt,small.txt,ascii.txt,config.jsonc} \
@@ -29,4 +33,4 @@ cp packages/mote-branding/PKGBUILD branding/icons/mote-logo{,-symbolic,-white}.s
 mkdir -p dist
 export PKGDEST="$root/dist"
 cd "$work"
-makepkg --cleanbuild "$@"
+makepkg --cleanbuild "$@" "${sign_args[@]}"
