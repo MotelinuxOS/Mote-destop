@@ -1,0 +1,75 @@
+# Mote 自有原生顶栏研究（issue #3 / 路线 3）
+
+> 状态：研究记录，2026-12-18。目标是评估 `components/mote-shell --panel` 作为 **Mote 自有、可独立替换** 的顶栏，不 fork、不打补丁 Ironbar；未测性能结论前不替换默认顶栏。Ironbar 配置 A/B 见 [证据](evidence/session-metrics-preview-live/ab-ironbar-configs.md)：旧预览 Live 中 Ironbar 本体最小配置约 142.8 MiB PSS，开启 tray 约 208.35 MiB PSS，tray 单独约 60.7 MiB。
+
+## 1. 现有实现事实（代码读取）
+
+### 1.1 渲染与事件循环（`main.rs`、`layer.rs`、`panel.rs`）
+
+- 顶栏基于 CPUI + SCTK Layer Shell：一个顶部锚定的 layer surface，高 40 逻辑像素，`exclusive_zone=40`，键盘交互 `None`；图形由 CPUI `Offscreen` 渲染后拷入 SHM buffer。
+- 面板进程只在以下情况重绘：Wayland configure / pointer / keyboard、托盘通知、用户操作、下一次整分钟边界（`until_next_minute`，无秒级定时器、无周期轮询）。
+- `Action::Control` 在同一进程内启动线程调用 `run(false, false)` 打开独立 Wayland 连接的控制中心弹层；关闭弹层后线程与独立连接、`Offscreen` 资源释放；顶栏进程保留。
+- 单实例靠抽象 Unix socket 实现；无 PID 文件/信号；重复启动 `--panel` 会报错；没有后台常驻守护进程。
+- 当前顶栏只显示：Mote/menu 启动器按钮、工作区（`ext-workspace-v1`）、时钟（分钟跳变）、托盘（最多 16 项按宽度截断）、Control Center 按钮；**还没有电池、音量、亮度等状态项**。
+
+### 1.2 托盘读取（`src/layer/tray.rs`）
+
+当前实现通过阻塞 zbus 线程访问已有的 `org.kde.StatusNotifierWatcher`：
+
+- 请求 `org.kde.StatusNotifierHost-<pid>` 名字并调用 `RegisterStatusNotifierHost`；
+- 监听 watcher 的 `receive_all_signals()`；
+- **每次收到 watcher 任意信号**都重新读取 `RegisteredStatusNotifierItems`，并对最多 16 项逐项读取 `Status`、`Title`、`IconPixmap`，然后通过 mpsc 把整个 `Vec<Item>` 发给 UI 线程并唤醒重绘；
+- `IconPixmap` 只接受 1..=256 像素、长度等于 `w*h*4` 的图像，选取最接近 32px 的一项后逐像素旋转字节并 `Bitmap::from_rgba`；
+- 只读 watcher 的信号，**不订阅每个 item 自己的 `NewIcon` / `NewTitle` / `NewStatus` 信号**；
+- 没有 watcher 时线程打印错误退出，不会重连，也不会自己提供 watcher。
+
+### 1.3 系统状态读取（`src/system.rs`、`src/devices.rs`）
+
+- 控制中心打开/刷新时在后台线程中**顺序**执行 5 个外部工具：`wpctl`、`brightnessctl`、`nmcli`、`bluetoothctl`、`powerprofilesctl`。
+- 每次调用都经过 `/usr/bin/timeout -k 1 3`（连接操作 11 秒）包装，即每次读取产生 `timeout` + 工具两个进程；最坏情况单次刷新可串行等待约 15 秒。
+- `perform()` 执行动作后又完整调用一次 `read()` 回读验证，设备页又顺序调用 `nmcli`/`bluetoothctl`。
+- `nmcli`/NetworkManager 与 Mote 既定的 `systemd-networkd + iwd` 网络栈冲突；文档已要求纯 iwd 下不可用，但代码仍会尝试 `nmcli`。
+- 读取结果只在用户打开/刷新控制中心或操作时更新；面板本身不读这些状态。
+
+## 2. 可落地的突破点
+
+### 2.1 托盘：从“全量重载”改为事件驱动增量更新（最高优先级）
+
+1. **按项订阅信号**：为每个已注册 item 建立订阅（`NewIcon`/`NewTitle`/`NewStatus`），只更新对应项；watcher 信号只处理注册/注销，避免任何 tray 信号触发全部属性读取与全量图标拷贝。
+2. **图标缓存与尺寸上限**：按 `address + 原始像素 hash` 缓存已转换的 `Bitmap`，只在图标 hash 变化时重建；选中显示尺寸（按 scale 目标约 16–24px，最大 64px）后再转换，避免反复分配 256×256 RGBA 与无故保留大图；移除 item 时释放缓存。
+3. **合并突发通知**：短窗口内合并多次刷新，单次 UI 重绘；空列表/无变化不唤醒渲染。
+4. **watcher 所有权**：要真正替换 Ironbar，必须解决“谁来提供 `org.kde.StatusNotifierWatcher`”。建议在 `mote-shell --panel` 进程内实现标准 watcher（注册/注销 item、`RegisteredStatusNotifierItems`、`StatusNotifierHostRegistered` 等标准成员），事件驱动、无常驻守护进程；若已有其他 watcher 则退让不争抢。此项需要用真实 tray 应用（含同步注册、延迟启动、退出、图标更新）验证，属于标准 D-Bus 接口，不是私有协议。
+5. **生命周期**：watcher 晚出现、item 服务消失、重名/重复注册、最多 16 项截断时都要可恢复，不留下僵尸线程/缓存；`--panel` 退出时释放 D-Bus 名字。
+
+### 2.2 系统状态读取：直接内核/标准接口，减少 fork 与串行阻塞
+
+1. **亮度读取直接 sysfs**：读取 `/sys/class/backlight/*/brightness` 与 `max_brightness`（只读无 fork）；写入优先评估 `systemd-logind` 的标准 D-Bus 亮度接口（权限由 logind 检查），否则保留 `brightnessctl` 仅用于写入。需在 Arch 实测权限与设备名。
+2. **电池直接 sysfs 或 UPower 标准信号**：读取 `/sys/class/power_supply/BAT*/capacity`、`status`、`energy_now/full` 或 `charge_now/full`；事件更新优先用 UPower D-Bus `PropertiesChanged`（若目标镜像包含 UPower），无 UPower 时可在顶栏已有整分钟时钟唤醒时顺带刷新，不额外增加定时唤醒。
+3. **D-Bus 标准服务替代 CLI 读取**（复用现有 zbus 依赖）：BlueZ `org.bluez`（Powered/Adapter1）、power-profiles-daemon `net.hadess.PowerProfiles`（ActiveProfile + PropertiesChanged）可按需读属性并订阅变更；避免 `bluetoothctl`/`powerprofilesctl` 与 `/usr/bin/timeout` 进程。
+4. **移除 `nmcli`/NetworkManager 路径**：Mote 默认网络栈是 `systemd-networkd + iwd`，控制中心不应尝试 `nmcli`；Wi-Fi 入口按既有决定交给 `impala`/上游工具，面板不维护网络配置页。
+5. **音量**：PipeWire 无统一 D-Bus 属性接口，保留 `wpctl` 按需读写（控制中心打开/操作时调用即可）；不在顶栏做周期查询；如需顶栏音量指示，再评估事件流（`pactl subscribe` 子进程或 libpulse，不属于无依赖方案）。
+6. **取消串行超时堆积**：若仍保留外部 CLI，读取应并行且不包 `/usr/bin/timeout`（用受控子进程 + 超时回收）；更推荐上述直接读取/D-Bus 路径，控制中心刷新时间从“最多 15 秒串行”降到事件/毫秒级。
+
+### 2.3 顶栏功能补齐与资源控制
+
+- 电池/音量/亮度如要进入顶栏，按“事件驱动 + 最小缓存 + 仅变化时重绘”实现；不要为每一项启动独立轮询线程。
+- 保持单进程单顶栏；Control Center 仍按需创建/释放独立 Wayland 连接与 `Offscreen`；面板空闲时只保留整分钟 wake。
+- 顶栏 SHM/Offscreen 尺寸跟随当前输出宽度；`SlotPool` 当前按控制中心 `408×414×4` 初始化，后续可移到按需创建，减少面板进程的固定分配。
+- 需要新增 `mote-shell` 的 Arch 打包与 `mote-bar` provider 选择（默认仍 Ironbar，通过标准会话/配置切换，可随时删除回退）；不修改 Ironbar 包。
+
+## 3. 验证计划与判定门槛（未测前不宣称取代 Ironbar）
+
+1. **功能对等**：菜单/启动器、工作区增删与激活、时钟、托盘注册/退出/图标变化、控制中心打开/关闭、重复启动保护、无 watcher/晚启动 watcher；验证关闭控制中心后内存/连接释放。
+2. **资源对比**（同一 Labwc 会话、相同字体/CSS、是否包含 tray 分别统计）：`mote-shell --panel` 与 Ironbar 的 60 秒 idle PSS、用户进程组 PSS、CPU ticks、voluntary/nonvoluntary 唤醒；托盘应用进程两边同样计入。
+3. **读取路径**：控制中心打开/刷新最长响应、fork 次数、无 D-Bus/缺服务/权限拒绝时的降级；无周期轮询（60 秒内除分钟跳变外无额外唤醒）。
+4. **生命周期**：重复启动、面板异常退出、控制中心弹层关闭、tray item 异常退出、会话注销后无残留进程/名字/临时文件。
+5. 只有资源显著低于 Ironbar 基线（当前旧预览实测最小 ~143 MiB PSS，含 tray ~208 MiB）且功能无缺口，才考虑在后续版本作为可选 provider 验证并切换默认；否则保留 Ironbar 默认与配置层降级。
+
+## 4. 一次只验证一个点的实验清单
+
+- [ ] 在本地已有 Live ISO/Arch VM 上运行 `mote-shell --panel`（不拉新镜像），先测空配置 idle PSS/唤醒；
+- [ ] 实现/验证按项订阅 + 图标缓存，比较 tray 静止与高频更新下唤醒/PSS；
+- [ ] 验证面板内标准 `StatusNotifierWatcher` 与真实 tray 应用互操作；
+- [ ] 用 sysfs 直接读取替代亮度/电池 CLI 读取，比较控制中心耗时与进程数；
+- [ ] 去掉 `nmcli` 路径后的纯 iwd 提示与降级；
+- [ ] 补齐打包前/后，在同一 Labwc 会话做 Ironbar vs mote-shell 对照并记录原始 TSV/截图。

@@ -1,6 +1,6 @@
 # Mote Shell · Panel & Control Center
 
-默认只打开控制中心。原生 CPUI 顶栏为可选实验模式，未替换 Ironbar。CPUI 与 cpui-test 使用同一 0.4.0 源码提交 ac063fe8，依赖由 Cargo.lock 固定。未修改 Flea 或会话启动配置。
+默认只打开控制中心。原生 CPUI 顶栏为可选实验模式，未替换 Ironbar；实现分析与原生化改进点见 [Mote 自有原生顶栏研究](../../docs/mote-shell-native-bar-research.md)。CPUI 与 cpui-test 使用同一 0.4.0 源码提交 ac063fe8，依赖由 Cargo.lock 固定。未修改 Flea 或会话启动配置。
 
 - 预览：`cargo run --locked -- --preview`。非 Linux 默认也是预览，控件只改变进程内示例值。
 - Arch 实机：`cargo run --locked`。用户操作会影响当前会话。Esc 退出。预览图见 [macOS 测试渲染](tests/snapshots/macos/control.png)。
