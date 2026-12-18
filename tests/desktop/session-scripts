@@ -165,10 +165,20 @@ run_wp() {
     wp_log=$log
 }
 wp_pid() { tr -d '\n' < "$wp/run/mote-wallpaper.pid"; }
+alive() {
+    local pid=$1
+    kill -0 "$pid" 2>/dev/null || return 1
+    if command -v ps >/dev/null 2>&1; then
+        local state
+        state=$(ps -p "$pid" -o stat= 2>/dev/null | tr -d '[:space:]')
+        case "$state" in Z*) return 1 ;; esac
+    fi
+    return 0
+}
 wait_gone() {
     local pid=$1 i=0
-    while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 20 ]; do sleep 0.1; i=$((i + 1)); done
-    ! kill -0 "$pid" 2>/dev/null
+    while alive "$pid" && [ "$i" -lt 20 ]; do sleep 0.1; i=$((i + 1)); done
+    ! alive "$pid"
 }
 wait_log() {
     local log=$1 pattern=$2 i=0
@@ -185,7 +195,7 @@ run_wp log1 apply
 [ "$(cat "$wp/rc")" = 0 ] || fail "mote-wallpaper apply failed on defaults: $(cat "$wp/stderr")"
 wait_log "$wp_log" "-i $wp/default.png -m fill -c #101015" || fail "mote-wallpaper default args wrong"
 first_pid=$(wp_pid)
-kill -0 "$first_pid" 2>/dev/null || fail "mote-wallpaper did not keep swaybg running"
+alive "$first_pid" || fail "mote-wallpaper did not keep swaybg running"
 
 # Configured image/mode/color replaces only the previous swaybg.
 printf 'image=%s\nmode=fit\ncolor=#AABBCC\n' "$wp/custom.png" > "$wp/config/mote/wallpaper"
@@ -195,7 +205,7 @@ wait_log "$wp_log" "-i $wp/custom.png -m fit -c #aabbcc" || fail "mote-wallpaper
 second_pid=$(wp_pid)
 [ "$second_pid" != "$first_pid" ] || fail "mote-wallpaper did not replace the old swaybg"
 wait_gone "$first_pid" || fail "mote-wallpaper left the old swaybg running"
-kill -0 "$second_pid" 2>/dev/null || fail "new swaybg is not running"
+alive "$second_pid" || fail "new swaybg is not running"
 
 # Invalid mode fails before stopping the current process.
 printf 'image=%s\nmode=bogus\n' "$wp/custom.png" > "$wp/config/mote/wallpaper"
@@ -203,7 +213,7 @@ run_wp log3 apply
 [ "$(cat "$wp/rc")" != 0 ] || fail "invalid wallpaper.mode unexpectedly succeeded"
 [ ! -s "$wp/log3" ] || fail "invalid config started swaybg"
 [ "$(wp_pid)" = "$second_pid" ] || fail "invalid config replaced the pid file"
-kill -0 "$second_pid" 2>/dev/null || fail "invalid config stopped the existing swaybg"
+alive "$second_pid" || fail "invalid config stopped the existing swaybg"
 
 # stop terminates the helper's swaybg and removes the pid file.
 run_wp log4 stop
