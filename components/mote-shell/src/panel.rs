@@ -62,6 +62,7 @@ pub enum Action {
     Activate(u32),
     Control,
     Tray(String),
+    TrayMenu(String),
 }
 
 #[derive(Clone)]
@@ -210,14 +211,16 @@ impl App for Panel {
                                     .ghost()
                                     .icon_only()
                                     .tooltip(&item.title);
-                                if (if let Some(icon) = &item.icon {
+                                let response = (if let Some(icon) = &item.icon {
                                     b.icon(icon)
                                 } else {
                                     b.icon(Icon::Layers)
                                 })
-                                .clicked()
-                                {
+                                .response();
+                                if response.clicked() {
                                     self.action = Some(Action::Tray(item.address.clone()));
+                                } else if response.secondary_clicked() {
+                                    self.action = Some(Action::TrayMenu(item.address.clone()));
                                 }
                             });
                         }

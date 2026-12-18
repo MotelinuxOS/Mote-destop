@@ -479,6 +479,18 @@ pub(super) fn activate(address: String, tx: Sender<Notice>, wake: Waker) {
         }
     });
 }
+
+pub(super) fn context_menu(address: String, tx: Sender<Notice>, wake: Waker) {
+    std::thread::spawn(move || {
+        if session()
+            .and_then(|conn| proxy(&conn, &address)?.call_method("ContextMenu", &(0i32, 0i32)))
+            .is_err()
+        {
+            let _ = tx.send(Notice::Failed("Tray menu failed"));
+            wake.wake();
+        }
+    });
+}
 #[cfg(test)]
 mod tests {
     use super::*;

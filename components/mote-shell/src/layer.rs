@@ -294,6 +294,7 @@ impl Host {
                 }
                 Action::Launch => {}
                 Action::Tray(address) => tray::activate(address, tx, wake),
+                Action::TrayMenu(address) => tray::context_menu(address, tx, wake),
             }
         }
         Ok(())
@@ -413,6 +414,7 @@ impl PointerHandler for Host {
                     input.released = true;
                     input.down = false
                 }
+                PointerEventKind::Press { button: 0x111, .. } => input.secondary = true,
                 PointerEventKind::Axis { vertical, .. } => input.scroll -= vertical.absolute as f32,
                 _ => {}
             }

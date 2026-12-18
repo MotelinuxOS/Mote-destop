@@ -57,7 +57,7 @@
 2. **watcher 重连与监督（已落地）**：托盘线程失败/事件流结束不再退出，按 500ms→1s→2s→4s→5s 封顶退避重试；每次重试先 `watcher::ensure()`（原 watcher 消失后可接管 `org.kde.StatusNotifierWatcher`），重连后全量加载覆盖旧快照；仅当 UI 通道关闭时线程停止。仍是事件/失败驱动，空闲无轮询。
 3. **更细的速率控制**：为单个 address 设置更新配额/退避，防止单个恶意 app 高频残影影响其他 item；合并窗口后只在状态实际变化时读/画（已有 diff）。
 4. **内存细节**：`SlotPool` 当前按 `W*H*4`（约 675 KiB）初始化，可改为按面板/弹层实际大小按需分配；`mote-shell` 基线已约 11.6–13.2 MiB PSS，远低于 Ironbar（约 143–208 MiB），但应持续保持不引入新常驻分配。
-5. **DBusMenu/右键菜单**：若实现，菜单树必须有深度/节点数/文本长度/更新频率上限与超时，且只在用户打开时拉取；不能把第三方菜单树直接常驻内存。
+5. **DBusMenu/右键菜单**：当前已把右键（secondary click）接到 SNI 标准 `ContextMenu(0,0)` 调用；完整 `com.canonical.dbusmenu` 菜单树拉取/渲染仍是后续项，实现时必须有深度/节点数/文本长度/更新频率上限与超时，且只在用户打开时拉取，不能把第三方菜单树直接常驻内存。
 6. **打包与 provider**：把 `mote-shell` 加入可选包/`mote-bar` provider 选择，先用配置开关/显式启动，不悄悄替换默认 Ironbar；systemd user unit 限定最小权限，不加常驻守护进程。
 7. **真实环境复测**：在已安装 Mote/HP t628 上测 idle PSS、唤醒、首帧/延迟、多 tray 应用与 DBusMenu 互操作，补齐 16 项以上压力与长时间会话（锁屏/重登/切换）生命周期。
 

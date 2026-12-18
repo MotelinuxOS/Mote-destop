@@ -78,7 +78,8 @@
 - 事件合并与最终状态校准（2026-12-18）：50ms 合并窗口 + 300ms 静默后一次全量对账；同一 15 项 `NewTitle` 压力窗口从 630ms CPU / 26+11 次切换降到 290ms CPU / 5+2 次切换（PSS ~12.85 MiB），见 [tray-stress.md](evidence/session-metrics-preview-live/tray-stress.md)。
 - 极端风暴验证（2026-12-18）：3 个 item 各 1000 次 `NewTitle`（共 3000 次）15 秒窗口内 PSS 稳定约 12.85 MiB，CPU 约 1040ms（6.93% 单核，TCG）、切换 10/7，结束后清理回 1 项且日志为空；有界队列满时丢弃可合并事件并靠最终对账修正；见 [tray-burst.md](evidence/session-metrics-preview-live/tray-burst.md)。
 - watcher 重连（2026-12-18）：托盘线程改为失败/流结束后 500ms→5s 指数退避重试，并重新尝试持有标准 watcher；UI 关闭才停止，空闲无轮询。
-- 待补：截图验证标题/图标视觉更新、DBusMenu/右键、真实 tray 应用验证。
+- 右键入口（2026-12-18）：SCTK `button 0x111` 转 CPUI secondary click，托盘按钮右键调用 SNI 标准 `ContextMenu(0,0)` 方法（失败提示 Tray menu failed）；完整 `com.canonical.dbusmenu` 菜单拉取/渲染仍为待补（需要菜单树深度/节点/文本上限与超时）。
+- 待补：截图验证标题/图标视觉更新、完整 DBusMenu/右键菜单、真实 tray 应用验证。
 
 ## 3. 验证计划与判定门槛（未测前不宣称取代 Ironbar）
 
