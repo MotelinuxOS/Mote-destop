@@ -3,7 +3,7 @@ pkgver=0.1.0
 pkgrel=1
 pkgdesc="Mote Linux desktop baseline (meta package)"
 arch=('any')
-url="https://github.com/mote-linux/Mote-destop"
+url="https://github.com/MotelinuxOS/Mote-destop"
 license=('LicenseRef-Mote-1.0')
 depends=(
     'mote-session'
@@ -46,6 +46,7 @@ depends=(
     'fontconfig'
     'noto-fonts'
     'noto-fonts-cjk'
+    'ttf-nerd-fonts-symbols'
     'swaylock'
     'swayidle'
     'brightnessctl'

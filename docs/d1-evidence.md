@@ -71,5 +71,5 @@ scripts/qemu-test.sh stop --state-dir <dir>
 - ADR 0003 离线链路已实现并有测试：`source.rs` 清单/摘要/绑定校验、`transaction.rs` 伪写入器零写入测试、plan v3（offline 默认/online 显式）、`scripts/build-offline-source.sh`（干净目标根 → SquashFS → GPG 签名清单）、`exec.rs` 使用 `unsquashfs` 离线部署与 gpgv 验签；`tests/installer/static.sh` 与 `cargo test --locked` 通过（43 库测试 + 5 GUI/状态测试）。
 - 修复 Rust 打包问题：Arch makepkg 把 `-flto=auto` 注入 CFLAGS/LDFLAGS 导致 `ring` 链接缺符号；`mote-installer`/`mote-software` PKGBUILD 加 `options=('!lto')`；另修复 `mote-software` 暂存目录与 makepkg `$srcdir` 冲突（`$startdir/catalog/`）。
 - 测试仓库：`MotelinuxOS/Mote-destop`（public）、`MotelinuxOS/mote-catalog`（public）；GitHub Actions `iso.yml` 仅构建 ISO 所需包（`MOTE_ONLY_PACKAGES`）并产出未签名开发 ISO artifact。最新运行见 GitHub Actions（本次记录时仍在构建中，结果未回填；未签名产物不用于发布）。
-- 签名安全方案见 `docs/decisions/0005-release-signing.md`：开发用一次性测试密钥并标记 `DEV_UNSIGNED`；正式发布需离线保管的发布 GPG 私钥，通过受保护 Environment secret 注入发布 job，仓库/ISO 只含公钥。
+- 签名安全方案见 `docs/decisions/0006-release-signing.md`：开发用一次性测试密钥并标记 `DEV_UNSIGNED`；正式发布需离线保管的发布 GPG 私钥，通过受保护 Environment secret 注入发布 job，仓库/ISO 只含公钥。
 - 仍需在一次性 UEFI VM 完成 ADR 0003 的离线安装/拔盘冷启动/无网/损坏源等验收；本机 QEMU TCG 可运行但较慢。

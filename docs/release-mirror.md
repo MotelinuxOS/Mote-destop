@@ -1,6 +1,6 @@
 # 发行镜像与用户更新（GitHub 主源 + GitCode 镜像）
 
-> 状态：**提案与操作手册，未配置、未实测**（2026-12-18）。决策与理由见 [ADR 0005](decisions/0005-gitcode-mirror.md)。系统更新、签名和 `[mote]` 仓库约束仍以 [ADR 0001](decisions/0001-arch-baseline.md)、[ADR 0004](decisions/0004-update-ownership-and-wml-update.md)、[build-and-release.md](build-and-release.md) 为准。
+> 状态：**部分落地**（2026-12-18）：GitCode 组织与公开仓库首次导入、`mote-releases` 已建立；自动 Pull 同步未开启且存在引用漂移，见 §2/§6。决策与理由见 [ADR 0005](decisions/0005-gitcode-mirror.md)；离线签名方案见 [ADR 0006](decisions/0006-release-signing.md)。系统更新、签名和 `[mote]` 仓库约束仍以 [ADR 0001](decisions/0001-arch-baseline.md)、[ADR 0004](decisions/0004-update-ownership-and-wml-update.md)、[build-and-release.md](build-and-release.md) 为准。
 
 ## 1. 角色划分
 
@@ -15,9 +15,9 @@
 
 ## 2. 源码镜像
 
-公开仓库当前清单：`MotelinuxOS.github.io`、`mote-design`、`mote-catalog`、`mote-branding`、`mote-cursors`、`.github`。私有仓库 `Mote-destop`、`mote-ci` 不镜像。
+公开仓库当前清单：`Mote-destop`、`MotelinuxOS.github.io`、`mote-design`、`mote-catalog`、`mote-branding`、`mote-cursors`、`.github`。仅 `mote-ci` 私有、不镜像。
 
-当前状态（2026-12-18）：GitCode 组织 `MotelinuxOS` 已存在；上述 6 个公开仓库已在组织下创建并通过 GitHub `import_url` 完成首次导入，首轮 `main` SHA 与 GitHub 一致；公开分发仓库 `MotelinuxOS/mote-releases` 已创建并初始化 README。自动同步开关尚未开启（接口查询 `mirroring_enabled=false`、`force=false`）。
+当前状态（2026-12-18 复核）：GitCode 组织 `MotelinuxOS` 已存在；上述 7 个公开仓库均已在 GitCode 建立并完成首次导入（`Mote-destop` 为后补；`mote-releases` 也已在 GitCode 建立，GitHub 同名仓库已创建）。`repo_remote_mirror` 查询显示**所有仓库 `mirroring_enabled=false`、`force=false`**，自动同步尚未开启。`scripts/mirror-verify.sh` 测得漂移：`Mote-destop`（GitHub `ca629345` / GitCode `68dbf42e`）、`mote-catalog`（`158d930f` / `c7c3ebc5`）、`mote-design`（`4d94eb0a` / `36b1772f`）、`MotelinuxOS.github.io`（`cccf8e8e` / `7727814d`）；`mote-branding`、`mote-cursors`、`.github` 一致。漂移需在开启 Pull 前重同步，或提供 `GITCODE_TOKEN` 走 Actions 推送。
 
 ### 方式 A（首选）：GitCode 原生 Pull 镜像
 
@@ -25,21 +25,34 @@
 
 1. 在 GitCode 仓库「项目设置 → 仓库镜像 → Pull」核对地址为 `https://github.com/MotelinuxOS/<repo>.git`（导入时已写入），开启镜像与覆盖分叉分支（pull-f），保存。
 2. 仓库首页/README 标注：本仓库为 GitHub 的只读镜像，提交与问题请到 GitHub。
-3. 每次发布后核对分支与标签引用：
+3. 每次发布后核对分支与标签引用（优先使用脚本 `scripts/mirror-verify.sh`，退出码非 0 表示不一致）：
 
 ```bash
-for repo in mote-catalog mote-branding mote-design mote-cursors .github; do
+scripts/mirror-verify.sh
+# 或逐个仓库：
+for repo in Mote-destop mote-catalog mote-branding mote-design mote-cursors MotelinuxOS.github.io .github; do
     gh_sha=$(git ls-remote "https://github.com/MotelinuxOS/$repo.git" refs/heads/main | cut -f1)
     gc_sha=$(git ls-remote "https://gitcode.com/MotelinuxOS/$repo.git" refs/heads/main | cut -f1)
     [ "$gh_sha" = "$gc_sha" ] || echo "MIRROR DRIFT: $repo github=$gh_sha gitcode=$gc_sha"
 done
 ```
 
-GitCode 具体命名空间与地址以实际创建的为准（上面的 `MotelinuxOS` 是目标值，需先确认）。
-
 ### 方式 B（备选）：GitHub Actions 推送
 
 原生 Pull 镜像不可用或需要统一控制时，在 GitHub Actions 中用 `GITCODE_TOKEN` 推送到 GitCode，并以同样的 SHA 比对做验收。令牌只存 GitHub Actions Secrets 受保护环境，不入库。
+
+### 本地从 GitCode 镜像构建
+
+GitCode 镜像只读、不运行 GitHub Actions；需要本地构建时，从 GitHub 或 GitCode 任一侧克隆两个仓库并保持同级目录（`build-packages.sh` 需要 `../mote-catalog`）：
+
+```bash
+mkdir mote && cd mote
+git clone https://gitcode.com/MotelinuxOS/Mote-destop.git
+git clone https://gitcode.com/MotelinuxOS/mote-catalog.git
+cd Mote-destop && scripts/build-packages.sh && MOTE_UNSIGNED_DEV=1 scripts/build-iso.sh
+```
+
+GitCode 只作为字节一致的只读副本；提交仍走 GitHub。
 
 ## 3. 发行产物同步
 
@@ -75,15 +88,16 @@ gitcode release upload <tag> <files...> -R MotelinuxOS/mote-releases
 - 撤回时先更新 GitHub 发布说明与撤回公告，再同步 GitCode 说明；涉及签名密钥泄漏时按 `docs/system/operations.md` M2 暂停发布、公告指纹并重建信任。
 - 删除网页 ≠ 已安装用户回滚；已安装系统按 `docs/system/acceptance.md` §4 给出处置步骤。
 
-### 3.4 验证脚本（待实现）
+### 3.4 验证脚本
 
-同步后生成一份回拉校验清单，至少包含：
+已实现 `scripts/mirror-verify.sh`：
 
-```text
-tag | filename | sha256(github) | sha256(gitcode) | sig_ok | result
+```bash
+scripts/mirror-verify.sh                      # 对比 GitHub/GitCode 分支与标签引用
+scripts/mirror-verify.sh --tag <tag> --file <iso> --file SHA256SUMS  # 对比 Release 附件 SHA-256
 ```
 
-任一行的 `result` 非 PASS，CI/发布记录判为镜像未同步。
+输出每行 `仓库/文件名 | 结果(OK/DRIFT/MISSING/FAIL) | 详情`；任一不一致退出码非 0，CI/发布记录据此判镜像未同步。
 
 ## 4. `[mote]` 仓库镜像的验证门槛
 
@@ -112,11 +126,11 @@ Server = https://<主源地址>/x86_64
 
 ## 6. 当前阻塞项与需要的条件
 
-已完成：GitCode 组织 `MotelinuxOS`、6 个公开源码镜像仓库（首次导入且 SHA 一致）、公开分发仓库 `MotelinuxOS/mote-releases`、Release 附件上传/匿名下载流程验证。
+已完成：GitCode 组织 `MotelinuxOS`、7 个公开源码仓库（含后补的 `Mote-destop`）首次导入、GitHub/GitCode 的 `MotelinuxOS/mote-releases`、Release 附件上传/匿名下载流程验证、`scripts/mirror-verify.sh` 镜像校验脚本。
 
 仍需要：
 
-1. **开启 Pull 自动镜像**：GitCode 无公开设置 API，需要在网页对 6 个仓库逐个开启「项目设置 → 仓库镜像 → Pull」，并打开覆盖分叉分支；或提供 `GITCODE_TOKEN` 存 GitHub Actions Secret，改走 Actions 推送镜像。
-2. **GitHub 发布流水线接入**：当前 `iso.yml` 仅产出 unsigned dev artifact；需先完成签名发布 job，再在其后调用 `gitcode release create/upload` 并回拉校验。
+1. **开启 Pull 自动镜像并修复漂移**：GitCode 无公开设置 API，需要在网页对公开仓库逐个开启「项目设置 → 仓库镜像 → Pull」并打开覆盖分叉分支，先处理 `Mote-destop`/`mote-catalog`/`mote-design`/`MotelinuxOS.github.io` 的当前漂移；或提供 `GITCODE_TOKEN` 存 GitHub Actions Secret，改走 Actions 推送镜像。
+2. **GitHub 发布流水线接入**：当前 `iso.yml` 仅产出 unsigned dev artifact；需先完成签名发布 job，再在其后调用 `gitcode release create/upload`、回拉校验（可用 `scripts/mirror-verify.sh --tag ...`）并记录结果。
 3. **GitCode 确认/实测**：Release 附件单文件与总配额（真实 ISO 大小）、匿名下载限流、raw 分支路径为何 403「暂不支持预览」；`[mote]` 仓库镜像需另行解决承载方式（目前保留 GitHub Pages 主源）。
-4. **`Mote-destop` 保持私有** 的确认；若公开再加入源码镜像。
+4. `Mote-destop` 已按确认公开并加入镜像；`mote-ci` 保持私有不镜像。

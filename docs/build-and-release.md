@@ -132,7 +132,7 @@ mkarchiso -v -w /tmp/mote-archiso-work -o /path/to/out images/archiso/mote
   - `archlinux-keyring` 提供官方包签名信任链（由 `base` 依赖），随 `pacman -Syu` 更新；
   - 发布产物附 SHA256 与来源提交/构建日志；保留撤回/已知问题说明。
 - 版本策略：Mote 包遵循 `pkgver`/`pkgrel`；ISO 用日期版本（`YYYY.MM.DD`，参考 Archiso releng `iso_version` 的 `%Y.%m.%d` 与 `SOURCE_DATE_EPOCH` 约定）。Mote 包滚动更新，需在 CI 中针对当前 Arch 官方仓库最新状态重建测试。
-- 镜像分发（提案，未配置）：GitHub 保持主源，GitCode 作只读镜像；源码、产物与 `[mote]` 仓库的镜像边界、校验和用户更新路径见 [ADR 0005](decisions/0005-gitcode-mirror.md) 与 [发行镜像与用户更新](release-mirror.md)。
+- 镜像分发（部分落地）：GitHub 保持主源，GitCode 作只读镜像（公开仓库已首次导入，自动 Pull 未开启，校验见 `scripts/mirror-verify.sh`）；源码、产物与 `[mote]` 仓库的镜像边界、校验和用户更新路径见 [ADR 0005](decisions/0005-gitcode-mirror.md) 与 [发行镜像与用户更新](release-mirror.md)。
 
 ## 4. 安装器、硬件适配与首次启动
 
@@ -181,7 +181,7 @@ mkarchiso -v -w /tmp/mote-archiso-work -o /path/to/out images/archiso/mote
   - 运行 `scripts/verify-iso.sh`（必须通过）；
   - 上传 ISO、SHA256、`arch/pkglist.x86_64.txt`、构建日志为 artifact；
   - `workflow_dispatch` 手动构建；tag 时才创建 GitHub Release 并附产物；不自动推送镜像站（无自建镜像）。
-- `.github/workflows/update-check.yml`（后续）：定时在 VM/容器中对最新 Arch 官方仓库做安装/升级冒烟；结果写状态页/Issue；**不自动发布系统更新**（Arch 更新由用户 `pacman -Syu` 拉取，Mote 无独立系统更新渠道）。
+- `.github/workflows/update-check.yml`：每日定时（及手动触发）在 Arch 容器刷新官方仓库后运行 `scripts/check-dependencies.sh`（校验 live/target 包清单、各 PKGBUILD 的 `depends`/`makedepends` 与 catalog 中 `core`/`extra` 包在当前 Arch 仓库可解析），并做一次无签名全量 `scripts/build-packages.sh` 构建冒烟；失败时自动创建或更新 `[update-check]` issue。完整 VM 安装/升级冒烟仍需支持 KVM 的环境（后续）。结果写 artifact/Issue；**不自动发布系统更新**（Arch 更新由用户 `pacman -Syu` 拉取，Mote 无独立系统更新渠道）。
 - CI 限制需实测：GitHub 托管 Linux runner 能否运行 KVM QEMU；若不能，CI 只做静态校验与包构建，QEMU 全流程在支持 KVM 的测试机/self-hosted runner 运行并录入证据。
 
 ### 5.2 本地/QEMU 测试脚本（`scripts/qemu-test.sh`）
