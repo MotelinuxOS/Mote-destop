@@ -26,7 +26,7 @@
    # <<< Mote repository
    ```
 
-   缺失 `[mote]` 时只是暂时收不到 Mote 包更新，官方 pacman 仍可运行；不会拖垮整机包管理。安装器当前写入的未标记内联 `[mote]` 作为 `legacy-inline` 兼容接受，并在修复时迁移为标记块。
+   缺失 `[mote]` 时只是暂时收不到 Mote 包更新，官方 pacman 仍可运行；不会拖垮整机包管理。安装器已改为直接写入上述标记块；旧版安装介质写入的未标记内联 `[mote]` 作为 `legacy-inline` 兼容接受，并在修复时迁移为标记块。
 
 2. **统一管理入口**：`mote-settings` 包内的 `mote-system-config repo status|repair`（Rust 模块 `components/mote-settings/src/repo.rs`）。
    - `status [--json]`：只读检查，报告 `ok` / `legacy-inline` / `missing` / `duplicate` / `invalid`、是否可用、是否安全、Server、SigLevel、问题与警告；不修改文件，不要求 root。

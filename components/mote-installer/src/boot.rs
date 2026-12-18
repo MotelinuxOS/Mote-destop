@@ -24,7 +24,7 @@ pub fn entry_linux(root_uuid: &str, fallback: bool) -> Result<String, String> {
         "Mote Linux"
     };
     Ok(format!(
-        "title   {title}\nlinux   /vmlinuz-linux\ninitrd  {initrd}\noptions root=UUID={root_uuid} rw quiet\n"
+        "title   {title}\nlinux   /vmlinuz-linux\ninitrd  {initrd}\noptions root=UUID={root_uuid} rw quiet splash\n"
     ))
 }
 
@@ -63,12 +63,20 @@ pub fn pacman_conf_official() -> String {
     "[options]\nHoldPkg     = pacman glibc\nArchitecture = auto\nParallelDownloads = 5\nSigLevel    = Required DatabaseOptional\nLocalFileSigLevel = Optional\n\n[core]\nInclude = /etc/pacman.d/mirrorlist\n\n[extra]\nInclude = /etc/pacman.d/mirrorlist\n".into()
 }
 
+pub const MOTE_BLOCK_BEGIN: &str = "# >>> Mote repository (managed by mote-system-config)";
+pub const MOTE_BLOCK_END: &str = "# <<< Mote repository";
+
 pub fn pacman_conf(repo_block: Option<&str>) -> String {
     let mut conf = pacman_conf_official();
     if let Some(block) = repo_block {
+        let block = block.trim();
         if !block.is_empty() {
             conf.push('\n');
-            conf.push_str(block.trim_end());
+            conf.push_str(MOTE_BLOCK_BEGIN);
+            conf.push('\n');
+            conf.push_str(block);
+            conf.push('\n');
+            conf.push_str(MOTE_BLOCK_END);
             conf.push('\n');
         }
     }
@@ -96,6 +104,17 @@ pub fn mkinitcpio_with_microcode(conf: &str) -> Result<String, String> {
                     hooks.insert(0, "microcode");
                 }
             }
+            if !hooks.contains(&"plymouth") {
+                if let Some(pos) = hooks.iter().position(|h| *h == "microcode") {
+                    hooks.insert(pos + 1, "plymouth");
+                } else if let Some(pos) = hooks.iter().position(|h| *h == "systemd") {
+                    hooks.insert(pos + 1, "plymouth");
+                } else if let Some(pos) = hooks.iter().position(|h| *h == "udev") {
+                    hooks.insert(pos + 1, "plymouth");
+                } else {
+                    hooks.insert(0, "plymouth");
+                }
+            }
             out.push_str(&format!("HOOKS=({})\n", hooks.join(" ")));
         } else {
             out.push_str(line);
@@ -117,7 +136,9 @@ mod tests {
         let main = entry_linux("1234abcd-0000-0000-0000-0123456789ab", false).unwrap();
         assert!(main.contains("linux   /vmlinuz-linux"));
         assert!(main.contains("initrd  /initramfs-linux.img"));
-        assert!(main.contains("options root=UUID=1234abcd-0000-0000-0000-0123456789ab rw quiet"));
+        assert!(
+            main.contains("options root=UUID=1234abcd-0000-0000-0000-0123456789ab rw quiet splash")
+        );
         let fallback = entry_linux("1234abcd-0000-0000-0000-0123456789ab", true).unwrap();
         assert!(fallback.contains("/initramfs-linux-fallback.img"));
         assert!(fallback.contains("(fallback)"));
@@ -134,13 +155,13 @@ mod tests {
     }
 
     #[test]
-    fn microcode_hook_is_inserted_before_autodetect() {
+    fn microcode_and_plymouth_hooks_are_inserted_before_autodetect() {
         let conf = "MODULES=(ext4)\nHOOKS=(base udev autodetect modconf block filesystems fsck)\n";
         let out = mkinitcpio_with_microcode(conf).unwrap();
-        assert!(
-            out.contains("HOOKS=(base udev microcode autodetect modconf block filesystems fsck)")
-        );
-        let already = "HOOKS=(base udev microcode autodetect block)\n";
+        assert!(out.contains(
+            "HOOKS=(base udev microcode plymouth autodetect modconf block filesystems fsck)"
+        ));
+        let already = "HOOKS=(base udev microcode plymouth autodetect block)\n";
         assert_eq!(mkinitcpio_with_microcode(already).unwrap(), already);
         assert!(mkinitcpio_with_microcode("MODULES=()\n").is_err());
     }
@@ -176,6 +197,8 @@ mod tests {
             "[mote]\nSigLevel = Required DatabaseOptional\nServer = https://example.invalid/x86_64\n",
         ));
         assert_eq!(c.matches("[mote]").count(), 1);
+        assert_eq!(c.matches(MOTE_BLOCK_BEGIN).count(), 1);
+        assert_eq!(c.matches(MOTE_BLOCK_END).count(), 1);
         assert!(c.contains("Server = https://example.invalid/x86_64"));
         assert!(!c.contains("file://"));
     }

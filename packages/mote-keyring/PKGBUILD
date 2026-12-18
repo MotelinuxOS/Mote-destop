@@ -1,0 +1,26 @@
+pkgname=mote-keyring
+pkgver=1
+pkgrel=1
+pkgdesc="Mote Linux release signing keyring"
+arch=('any')
+url="https://github.com/MotelinuxOS/mote-desktop"
+license=('LicenseRef-Mote-1.0')
+depends=('pacman')
+install=mote-keyring.install
+source=('mote-keyring.asc' 'mote-trusted' 'mote-revoked')
+sha256sums=(
+    'eacd8d2f8cdc2394826ca9547ca455aff55ac9f2135d64f80d68f62de21c38c0'
+    'e336f3946e36349f8f0c2e0c99ae7c0fcac020361ce1b49b0ae069502c447db5'
+    'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+)
+
+package() {
+    install -Dm644 "$srcdir/mote-keyring.asc" \
+        "$pkgdir/usr/share/pacman/keyrings/mote.gpg"
+    install -Dm644 "$srcdir/mote-trusted" \
+        "$pkgdir/usr/share/pacman/keyrings/mote-trusted"
+    install -Dm644 "$srcdir/mote-revoked" \
+        "$pkgdir/usr/share/pacman/keyrings/mote-revoked"
+    install -Dm644 "$startdir/MOTE-LICENSE.txt" \
+        "$pkgdir/usr/share/licenses/$pkgname/MOTE-LICENSE.txt"
+}
