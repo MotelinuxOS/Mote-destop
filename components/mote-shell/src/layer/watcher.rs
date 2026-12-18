@@ -14,6 +14,8 @@ use zbus::{
 
 const BUS_NAME: &str = "org.kde.StatusNotifierWatcher";
 const OBJECT_PATH: &str = "/StatusNotifierWatcher";
+const MAX_ITEMS: usize = 64;
+const MAX_HOSTS: usize = 8;
 
 #[derive(Default)]
 struct State {
@@ -107,8 +109,19 @@ impl Watcher {
         let inserted = self
             .state
             .lock()
-            .map(|mut s| s.items.insert(address.clone()))
-            .unwrap_or(false);
+            .map(|mut s| {
+                if s.items.contains(&address) {
+                    Ok(false)
+                } else if s.items.len() >= MAX_ITEMS {
+                    Err(zbus::fdo::Error::LimitsExceeded(format!(
+                        "too many StatusNotifierItems (max {MAX_ITEMS})"
+                    )))
+                } else {
+                    s.items.insert(address.clone());
+                    Ok(true)
+                }
+            })
+            .unwrap_or(Ok(false))?;
         if inserted {
             emit_item_registered(emitter, address);
         }
@@ -129,8 +142,19 @@ impl Watcher {
         let inserted = self
             .state
             .lock()
-            .map(|mut s| s.hosts.insert(service.to_owned()))
-            .unwrap_or(false);
+            .map(|mut s| {
+                if s.hosts.contains(service) {
+                    Ok(false)
+                } else if s.hosts.len() >= MAX_HOSTS {
+                    Err(zbus::fdo::Error::LimitsExceeded(format!(
+                        "too many StatusNotifierHosts (max {MAX_HOSTS})"
+                    )))
+                } else {
+                    s.hosts.insert(service.to_owned());
+                    Ok(true)
+                }
+            })
+            .unwrap_or(Ok(false))?;
         if inserted {
             emit_host_registered(emitter);
         }

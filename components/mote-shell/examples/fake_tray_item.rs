@@ -69,6 +69,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         .and_then(|v| v.parse().ok())
         .unwrap_or(2)
         .max(1);
+    let burst = args
+        .next()
+        .and_then(|v| v.parse::<u32>().ok())
+        .unwrap_or(1)
+        .max(1);
     let conn = Connection::session()?;
     let shared = Shared {
         title: Arc::new(Mutex::new(format!("{label} One"))),
@@ -85,10 +90,18 @@ fn main() -> Result<(), Box<dyn Error>> {
     watcher.call_method("RegisterStatusNotifierItem", &(name.as_str(),))?;
     println!("registered={name}");
     thread::sleep(Duration::from_secs(hold));
-    *shared.title.lock().unwrap() = format!("{label} Two");
     let emitter = SignalEmitter::new(conn.inner(), "/StatusNotifierItem")?;
-    zbus::block_on(Item::new_title(emitter.clone()))?;
-    println!("new-title={name}");
+    if burst > 1 {
+        for i in 0..burst {
+            *shared.title.lock().unwrap() = format!("{label} {i}");
+            zbus::block_on(Item::new_title(emitter.clone()))?;
+        }
+        println!("burst={name} count={burst}");
+    } else {
+        *shared.title.lock().unwrap() = format!("{label} Two");
+        zbus::block_on(Item::new_title(emitter.clone()))?;
+        println!("new-title={name}");
+    }
     thread::sleep(Duration::from_secs(hold));
     zbus::block_on(Item::new_icon(emitter))?;
     println!("new-icon={name}");

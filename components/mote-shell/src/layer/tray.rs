@@ -15,6 +15,7 @@ use zbus::{
 
 const ICON_TARGET_PX: i32 = 24;
 const ICON_MAX_PX: i32 = 64;
+const MAX_TITLE_CHARS: usize = 120;
 type Pixmap = (i32, i32, Vec<u8>);
 
 fn session() -> zbus::Result<Connection> {
@@ -123,6 +124,21 @@ fn unique_owner(conn: &Connection, bus: &str) -> Option<String> {
     reply.body().deserialize::<String>().ok()
 }
 
+fn clean_title(address: &str, title: Option<String>) -> String {
+    let cleaned: String = title
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_TITLE_CHARS)
+        .collect();
+    let cleaned = cleaned.trim();
+    if cleaned.is_empty() {
+        address.to_owned()
+    } else {
+        cleaned.to_owned()
+    }
+}
+
 fn load_item(
     conn: &Connection,
     address: &str,
@@ -135,11 +151,7 @@ fn load_item(
     {
         return Ok(None);
     }
-    let title = item
-        .get_property::<String>("Title")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| address.to_owned());
+    let title = clean_title(address, item.get_property::<String>("Title").ok());
     let icon = item
         .get_property::<Vec<Pixmap>>("IconPixmap")
         .ok()
@@ -181,7 +193,7 @@ fn load_items(
     Ok(items)
 }
 
-fn spawn_watcher_events(tx: Sender<Event>) {
+fn spawn_watcher_events(tx: mpsc::SyncSender<Event>) {
     std::thread::spawn(move || {
         let run = || -> zbus::Result<()> {
             let conn = session()?;
@@ -207,7 +219,7 @@ fn spawn_watcher_events(tx: Sender<Event>) {
     });
 }
 
-fn spawn_item_events(tx: Sender<Event>) {
+fn spawn_item_events(tx: mpsc::SyncSender<Event>) {
     std::thread::spawn(move || {
         let Ok(conn) = session() else {
             return;
@@ -227,21 +239,17 @@ fn spawn_item_events(tx: Sender<Event>) {
             let (Some(sender), Some(path)) = (header.sender(), header.path()) else {
                 continue;
             };
-            if tx
-                .send(Event::Item {
-                    sender: sender.to_string(),
-                    path: path.to_string(),
-                })
-                .is_err()
-            {
-                break;
-            }
+            let _ = tx.try_send(Event::Item {
+                sender: sender.to_string(),
+                path: path.to_string(),
+            });
         }
     });
 }
 
 const COALESCE_WINDOW: Duration = Duration::from_millis(50);
 const RECONCILE_QUIET: Duration = Duration::from_millis(300);
+const RECONCILE_MAX: Duration = Duration::from_secs(2);
 
 fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<()> {
     let conn = session()?;
@@ -254,7 +262,7 @@ fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<()> {
     let name = format!("org.kde.StatusNotifierHost-{}", std::process::id());
     conn.request_name(name.as_str())?;
     watcher.call_method("RegisterStatusNotifierHost", &(name.as_str(),))?;
-    let (event_tx, event_rx) = mpsc::channel();
+    let (event_tx, event_rx) = mpsc::sync_channel(64);
     spawn_watcher_events(event_tx.clone());
     spawn_item_events(event_tx);
     let mut cache = IconCache::default();
@@ -266,6 +274,7 @@ fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<()> {
     let mut dirty = true;
     let mut flush_at = Some(Instant::now());
     let mut reconcile_at: Option<Instant> = None;
+    let mut reconcile_deadline: Option<Instant> = None;
     loop {
         let now = Instant::now();
         if need_full || (!pending.is_empty() && flush_at.is_some_and(|due| due <= now)) {
@@ -280,6 +289,7 @@ fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<()> {
                 need_full = false;
                 flush_at = None;
                 reconcile_at = None;
+                reconcile_deadline = None;
                 dirty = true;
             } else {
                 for address in pending.drain() {
@@ -307,13 +317,15 @@ fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<()> {
                 }
             }
         }
-        if reconcile_at.is_some_and(|due| due <= Instant::now())
+        if (reconcile_at.is_some_and(|due| due <= Instant::now())
+            || reconcile_deadline.is_some_and(|due| due <= Instant::now()))
             && !need_full
             && pending.is_empty()
             && flush_at.is_none()
         {
             items = load_items(&conn, &watcher, &mut cache, &mut owners)?;
             reconcile_at = None;
+            reconcile_deadline = None;
             dirty = true;
         }
         if dirty {
@@ -329,7 +341,7 @@ fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<()> {
             }
             dirty = false;
         }
-        let wait_until = [flush_at, reconcile_at]
+        let wait_until = [flush_at, reconcile_at, reconcile_deadline]
             .into_iter()
             .flatten()
             .min();
@@ -364,6 +376,7 @@ fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<()> {
                         pending.insert(address);
                     }
                     reconcile_at = Some(now + RECONCILE_QUIET);
+                    reconcile_deadline.get_or_insert(now + RECONCILE_MAX);
                 }
                 Event::Ended => {
                     ended = true;
@@ -433,6 +446,14 @@ mod tests {
         cache.retain(&HashSet::from(["app/a".to_string()]));
         assert!(cache.entries.contains_key("app/a"));
         assert!(!cache.entries.contains_key("app/b"));
+    }
+
+    #[test]
+    fn titles_are_bounded_and_control_characters_removed() {
+        assert_eq!(clean_title("app/a", None), "app/a");
+        assert_eq!(clean_title("app/a", Some("  Hello\u{7}\nWorld  ".into())), "HelloWorld");
+        let long = "x".repeat(MAX_TITLE_CHARS + 20);
+        assert_eq!(clean_title("app/a", Some(long)).chars().count(), MAX_TITLE_CHARS);
     }
 
     #[test]

@@ -1,0 +1,1 @@
+as 4 ":1.49/StatusNotifierItem" "org.mote.Burst00/StatusNotifierItem" "org.mote.Burst01/StatusNotifierItem" "org.mote.Burst02/StatusNotifierItem"
