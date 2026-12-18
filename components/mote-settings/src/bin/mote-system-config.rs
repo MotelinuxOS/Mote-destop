@@ -1,6 +1,11 @@
 //! Privileged helper for system-level Mote settings.
 //! Invoked via pkexec from mote-config; only supports explicit whitelisted keys.
-use std::{env::args, path::Path, process};
+use std::{
+    env::args,
+    fs,
+    path::{Path, PathBuf},
+    process,
+};
 
 use mote_settings::{
     boot::{self, DEFAULT_ENTRIES_DIR},
@@ -23,11 +28,12 @@ Usage (usually via pkexec from mote-config):
   mote-system-config get boot.splash
   mote-system-config set boot.splash=on|off [--dry-run]
 
-  mote-system-config repo status [--json]
-  mote-system-config repo repair [--dry-run] [--repo-url URL] [--siglevel required|trustall] [--json]
+  mote-system-config repo status [--json] [--root DIR]
+  mote-system-config repo repair [--dry-run] [--repo-url URL] [--siglevel required|trustall] [--json] [--root DIR]
 
 Requires root for changes. Boot splash only edits /boot/loader/entries/mote-linux*.conf.
-Repo repair manages the marked [mote] block in /etc/pacman.conf.
+Repo repair only manages the marked [mote] block in <root>/etc/pacman.conf (plus .mote-backup).
+--root DIR is for Live/rescue repair of a mounted installed root; refused via pkexec.
 "
     );
 }
@@ -132,12 +138,40 @@ fn print_repair(report: &RepairReport, json: bool) {
     }
 }
 
+fn repo_paths(root: Option<&str>) -> Result<(PathBuf, PathBuf), String> {
+    let Some(root) = root else {
+        return Ok((
+            PathBuf::from(repo::PACMAN_CONF),
+            PathBuf::from(repo::SOURCE_CONF),
+        ));
+    };
+    if std::env::var_os("PKEXEC_UID").is_some() {
+        return Err("--root is not allowed through pkexec; run as root in Live/rescue".into());
+    }
+    if euid() != 0 {
+        return Err("--root requires root (use Live/rescue shell)".into());
+    }
+    let path = Path::new(root);
+    let meta = fs::metadata(path)
+        .map_err(|err| format!("无法访问 --root {}：{err}", path.display()))?;
+    if !meta.is_dir() {
+        return Err(format!("--root 必须是目录：{}", path.display()));
+    }
+    let base = fs::canonicalize(path)
+        .map_err(|err| format!("无法解析 --root {}：{err}", path.display()))?;
+    Ok((
+        base.join("etc/pacman.conf"),
+        base.join("usr/share/mote/repo.conf"),
+    ))
+}
+
 fn run() -> Result<(), String> {
     let mut json = false;
     let mut dry_run = false;
     let mut quiet = false;
     let mut repo_url = None;
     let mut siglevel = None;
+    let mut root = None;
     let mut positionals = Vec::new();
     let raw: Vec<String> = args().skip(1).collect();
     let mut index = 0usize;
@@ -146,17 +180,18 @@ fn run() -> Result<(), String> {
             "--json" => json = true,
             "--dry-run" => dry_run = true,
             "--quiet" => quiet = true,
-            "--repo-url" | "--siglevel" => {
+            "--repo-url" | "--siglevel" | "--root" => {
                 let flag = raw[index].as_str();
                 index += 1;
                 let value = raw
                     .get(index)
                     .ok_or_else(|| format!("{flag} 需要一个值"))?
                     .clone();
-                if flag == "--repo-url" {
-                    repo_url = Some(value);
-                } else {
-                    siglevel = Some(value);
+                match flag {
+                    "--repo-url" => repo_url = Some(value),
+                    "--siglevel" => siglevel = Some(value),
+                    "--root" => root = Some(value),
+                    _ => unreachable!(),
                 }
             }
             "-h" | "--help" => {
@@ -178,9 +213,16 @@ fn run() -> Result<(), String> {
         if positionals.len() != 2 {
             return Err("repo requires exactly one of: status, repair".into());
         }
+        let paths = match repo_paths(root.as_deref()) {
+            Ok(paths) => paths,
+            Err(err) => return Err(err),
+        };
         match positionals[1].as_str() {
             "status" => {
-                let report = repo::inspect();
+                if repo_url.is_some() || siglevel.is_some() {
+                    return Err("--repo-url/--siglevel only apply to 'repo repair'".into());
+                }
+                let report = repo::inspect_at(&paths.0, &paths.1);
                 if !quiet {
                     print_status(&report, json);
                 }
@@ -198,7 +240,7 @@ fn run() -> Result<(), String> {
                     siglevel,
                     dry_run,
                 };
-                let report = repo::repair(&options)?;
+                let report = repo::repair_at(&paths.0, &paths.1, &options)?;
                 if !quiet {
                     print_repair(&report, json);
                 }
@@ -207,8 +249,8 @@ fn run() -> Result<(), String> {
             other => Err(format!("unknown repo subcommand: {other}")),
         }
     } else {
-        if repo_url.is_some() || siglevel.is_some() {
-            return Err("--repo-url/--siglevel only apply to 'repo repair'".into());
+        if repo_url.is_some() || siglevel.is_some() || root.is_some() {
+            return Err("--repo-url/--siglevel/--root only apply to 'repo' commands".into());
         }
         let dir = Path::new(DEFAULT_ENTRIES_DIR);
         match positionals[0].as_str() {
