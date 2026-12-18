@@ -24,7 +24,7 @@
 | 通知 | mako（默认依赖） | mako 1.11.0-1（7 depends）、swaync 0.12.7-1、dunst 1.13.2-3 | 保持 mako；不自研通知服务 |
 | 锁屏 / 空闲 / 显示输出 | 尚未定稿 | swaylock 1.8.6-1（5 depends）、gtklock 5.0.1-1（4 depends）、swayidle 1.9.1-1、kanshi 1.9.0-1、wdisplays 1.3.0-1、wlr-randr 0.5.0-1 | 直接复用上游组合；登录/认证不自研，避免假认证界面 |
 | 设置中心 | `mote-settings` CPUI 自研 | labwc-tweaks 0.2.0-1（7 depends，labwc GUI 设置）、nwg-look 1.2.1-1（12 depends）、nwg-displays 0.5.0-1、pavucontrol 6.2-2、blueman 2.4.6-2、nm-connection-editor 1.36.0-2、lxqt-config 2.5.1-1 | `mote-settings` 收缩到外观、默认应用、关于等跨域薄壳；显示/音频/蓝牙/网络等页面优先调用上游工具或独立上游程序。**先定网络栈**：当前会话配置走 `systemd-networkd`+`iwd`，而 `mote-shell` 调 `nmcli`，纯 iwd 下本来就不可用；选一个栈前不加深自研网络界面 |
-| 软件中心 / 更新检查 | `mote-software` CPUI 薄前端 + 原生 pacman | pacman-contrib 1.13.1-1（含 `checkupdates` 等脚本）、arch-audit 0.2.0-5（5 depends）、reflector 2023-5；gnome-software 51.1-1（20 depends）、discover 6.8.4-1（32 depends） | 保留薄 UI，不重写依赖解析；更新/安全只读检查复用 `checkupdates`、`arch-audit`，安装卸载继续 pacman。`gnome-software`/`discover` 可用但偏重/偏 DE；`pamac`/`bauh` 不在官方仓库，不进基线 |
+| 软件中心 / 更新检查 | `mote-software` CPUI 薄前端 + 原生 pacman | pacman-contrib 1.13.1-1（含 `checkupdates` 等脚本）、arch-audit 0.2.0-5（5 depends）、reflector 2023-5；gnome-software 51.1-1（20 depends）、discover 6.8.4-1（32 depends） | 保留薄 UI，不重写依赖解析；更新/安全只读检查复用 `checkupdates`、`arch-audit`，安装卸载继续 pacman。`gnome-software`/`discover` 可用但偏重/偏 DE；`pamac`/`bauh` 不在官方仓库，不进基线。对标 [Shelly](#软件中心对标shelly-与-mote-catalog) 时承认功能广度差距，按下方清单补元数据/事务预览/CLI，不引入 AUR/Flatpak 默认后端 |
 | 文件管理器 | Flea fork（上游 Rust+GPUI，MIT） | Thunar 4.20.11-1（9 depends）、PCManFM 1.4.0-2、Nemo 6.8.6-1、Nautilus 51.2-1、Dolphin 26.12.0-1、yazi 26.9.1-2 | 按 ADR 0002：Flea 通过 CPUI 对照与实测前不默认；目录已推荐 Thunar。不要再新写第三个文件管理器；Flea 只做小范围适配并跟踪上游 |
 | 截图 / 共享 | grim/slurp/wl-clipboard + 薄脚本（已在用） | grim、slurp、wl-clipboard、xdg-desktop-portal-wlr / -gtk | 保持薄脚本；不自研截图后端或 portal |
 | 登录 / 安装器 | greetd + tuigreet；薄安装器按 ADR 0002/0003 | greetd 0.10.3-2、greetd-tuigreet 0.11.2-1、sddm 0.21.0-7；archinstall 作专家备用 | 维持既定决策；不自研登录认证、分区/引导底层（复用 arch-install-scripts、systemd-boot、官方工具） |
@@ -79,6 +79,32 @@
 | Flea fork | 不默认；仅跟踪上游做最小适配，CPUI 对照与 HP t628/Arch 基准通过后再评估是否替代 Thunar |
 | `mote-installer` | 按 ADR 0002/0003 保持 live-only 薄安装器；不进入目标桌面依赖 |
 | CPUI | 只为上述自研薄壳提供 UI；不再扩展成新 toolkit 重写上游面板/启动器/设置/文件管理器 |
+
+### 软件中心对标：Shelly 与 mote-catalog
+
+2026-12-18 查阅 [Shelly-ALPM](https://github.com/Seafoam-Labs/Shelly-ALPM)、[Seafoam Labs 页面](https://www.seafoam-labs.org/shelly-alpm) 与 [AUR: shelly](https://aur.archlinux.org/packages/shelly)。**结论：Shelly 是本领域成熟且优秀的项目，mote-catalog 在功能广度和成熟度上明显不如它；两者定位不同，不应宣传为竞品或宣称超越。**
+
+| 维度 | Shelly（1.3k stars，GPL-3.0，Zig + Vala + GTK4） | mote-catalog（Mote 自研许可，Rust + CPUI） |
+| --- | --- | --- |
+| 目标 | 面向所有 Arch 用户的通用包管理器，替代 pacman 的日常交互 | Mote 发行版的受控软件目录，安装器/软件中心/自建包仓库的单一数据源 |
+| 包操作 | 原生 libalpm/RLPM 后端，搜索/筛选/安装/更新/卸载，仓库同步，事务与降级 | 只做目录白名单 + 调用原生 `pacman -S/-R`；不 `-Sy`、不改 `pacman.conf` |
+| 软件来源 | 官方仓库 + AUR（PKGBUILD 审阅/隔离构建/依赖与 checksum 工具）+ 可选 Flatpak/AppImage/fwupd | 仅官方 `core`/`extra` 与 Mote 签名 `[mote]` 仓库；`pending` 条目强制禁止安装 |
+| 维护体验 | 更新预览、批量升级、缓存清理/purify、多包降级、`--json`/自动化 CLI、通知托盘 | 只读更新检查计划复用 `checkupdates`/`arch-audit`；无 AUR/Flatpak 默认后端、无常驻服务 |
+| 与安装器/离线 | 独立桌面工具，不负责安装介质 | 同一 `catalog.toml` 驱动离线安装器选装与软件中心，选择进入不可变安装方案 |
+| 进入 Mote 基线 | 否：GPL-3.0 许可与依赖体量（GTK4/Zig/Vala、37 个运行时依赖）及 AUR/Flatpak 默认模型不符合 ADR 0001/0004 的轻量与基线边界；是否允许作为可选上游包需单独许可/依赖审查 | 默认随 `mote-desktop` 提供 |
+
+需要向 Shelly 学习、按优先级补齐的能力：
+
+1. **包详情元数据**：版本、仓库、大小、依赖、许可、来源、已装/可装/更新状态（当前只有静态描述与示意预览图）；
+2. **事务计划预览**：将安装/升级/移除什么、下载体积、空间与冲突，确认后再授权；
+3. **更新检查与安全提示**：继续复用 `checkupdates`/`arch-audit` 的只读结果，不自研更新引擎；
+4. **CLI 与 JSON 自动化**：扩展 `motectl`，与软件中心/安装器共用目录与计划校验，不维护第二套包数据库；
+5. **可选扩展架构**：Flatpak/AUR/AppImage/fwupd 如若考虑，只能作为默认不装的可选后端，先经 ADR 评审，不能破坏 ADR 0001/0004 的所有权与来源白名单；
+6. **维护体验**：降级、缓存清理、离线更新等按 D2/D4 验收决定，不在本轮直接引入。
+
+一句话定位：
+
+> Shelly 是面向 Arch 用户的优秀通用包管理器，成熟度和功能广度都比我们强；`mote-catalog` 不竞争通用包管理，而是 Mote 发行版的受控软件目录和安装器/软件中心/签名仓库的单一数据源。功能少是安全边界与资源取舍，但元数据、事务预览和 CLI 体验要向 Shelly 学习。
 
 ### 明确不纳入主线
 
