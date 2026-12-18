@@ -1,6 +1,6 @@
 # 发行镜像与用户更新（GitHub 主源 + GitCode 镜像）
 
-> 状态：**部分落地**（2026-12-18）：GitCode 组织与公开仓库首次导入、`mote-releases` 已建立；自动 Pull 同步未开启且存在引用漂移，见 §2/§6。决策与理由见 [ADR 0005](decisions/0005-gitcode-mirror.md)；离线签名方案见 [ADR 0006](decisions/0006-release-signing.md)。系统更新、签名和 `[mote]` 仓库约束仍以 [ADR 0001](decisions/0001-arch-baseline.md)、[ADR 0004](decisions/0004-update-ownership-and-wml-update.md)、[build-and-release.md](build-and-release.md) 为准。
+> 状态：**部分落地**（2026-12-18）：GitCode 组织与公开仓库首次导入、`mote-releases` 已建立；自动 Pull 同步未开启且存在引用漂移，见 §2/§6。决策与理由见 [ADR 0005](decisions/0005-gitcode-mirror.md)；离线签名方案见 [ADR 0006](decisions/0006-release-signing.md)；各发行版镜像/更新做法与对照见 [发行版镜像与更新机制调研](distribution-mirror-research.md)。系统更新、签名和 `[mote]` 仓库约束仍以 [ADR 0001](decisions/0001-arch-baseline.md)、[ADR 0004](decisions/0004-update-ownership-and-wml-update.md)、[build-and-release.md](build-and-release.md) 为准。
 
 ## 1. 角色划分
 

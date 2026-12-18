@@ -1,0 +1,837 @@
+use mote_settings::boot::{self, DEFAULT_ENTRIES_DIR};
+use mote_style::{Accent, Style};
+use std::{
+    env, fs,
+    io::{self, Write},
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
+    path::{Path, PathBuf},
+    process,
+};
+
+const KEYS: [&str; 5] = [
+    "appearance.mode",
+    "appearance.accent",
+    "appearance.motion",
+    "launcher.program",
+    "boot.splash",
+];
+
+unsafe extern "C" {
+    fn geteuid() -> u32;
+}
+
+fn is_root() -> bool {
+    unsafe { geteuid() == 0 }
+}
+
+fn boot_dir() -> &'static Path {
+    Path::new(DEFAULT_ENTRIES_DIR)
+}
+
+fn boot_splash() -> Result<String, String> {
+    boot::state(boot_dir()).map(|enabled| if enabled { "on" } else { "off" }.to_owned())
+}
+
+fn privileged(key: &str) -> bool {
+    key == "boot.splash"
+}
+
+fn config_home() -> Option<PathBuf> {
+    env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| {
+            env::var_os("HOME")
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .map(|p| p.join(".config"))
+        })
+}
+
+fn appearance_path() -> Result<PathBuf, String> {
+    config_home()
+        .map(|p| p.join("mote/appearance"))
+        .ok_or_else(|| "XDG_CONFIG_HOME/HOME is not set to an absolute path".into())
+}
+
+fn launcher_path() -> Result<PathBuf, String> {
+    config_home()
+        .map(|p| p.join("mote/launcher"))
+        .ok_or_else(|| "XDG_CONFIG_HOME/HOME is not set to an absolute path".into())
+}
+
+fn available(name: &str) -> bool {
+    env::split_paths(&env::var_os("PATH").unwrap_or_default()).any(|p| {
+        p.is_absolute()
+            && p.join(name)
+                .metadata()
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    })
+}
+
+fn accented_keys() -> Vec<&'static str> {
+    Accent::ALL.iter().map(|a| a.key()).collect()
+}
+
+fn mode() -> &'static str {
+    if Style::default().dark {
+        "dark"
+    } else {
+        "light"
+    }
+}
+
+fn default_value(key: &str) -> Result<&'static str, String> {
+    match key {
+        "appearance.mode" => Ok(mode()),
+        "appearance.accent" => Ok(Style::default().accent.key()),
+        "appearance.motion" => Ok(if Style::default().reduced_motion {
+            "reduced"
+        } else {
+            "normal"
+        }),
+        "launcher.program" => Ok("auto"),
+        "boot.splash" => Ok("on"),
+        _ => Err(format!("unknown key: {key}")),
+    }
+}
+
+fn allowed(key: &str) -> Result<Vec<&'static str>, String> {
+    match key {
+        "appearance.mode" => Ok(vec!["light", "dark"]),
+        "appearance.accent" => Ok(accented_keys()),
+        "appearance.motion" => Ok(vec!["normal", "reduced"]),
+        "launcher.program" => Ok(vec!["auto", "fuzzel", "mote-launcher"]),
+        "boot.splash" => Ok(vec!["on", "off"]),
+        _ => Err(format!("unknown key: {key}")),
+    }
+}
+
+fn description(key: &str) -> &'static str {
+    match key {
+        "appearance.mode" => "界面明暗模式（浅色/深色）",
+        "appearance.accent" => "界面强调色",
+        "appearance.motion" => "是否减少动画",
+        "launcher.program" => "面板/快捷键使用的应用启动器",
+        "boot.splash" => "开机 Plymouth 启动画面/动画（需系统授权，重启生效）",
+        _ => "",
+    }
+}
+
+fn reload_hint(key: &str) -> &'static str {
+    match key {
+        "appearance.mode" | "appearance.accent" | "appearance.motion" => "relogin",
+        "launcher.program" => "next-launch",
+        "boot.splash" => "reboot",
+        _ => "none",
+    }
+}
+
+fn read_text(path: &Path) -> Result<Option<String>, String> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("cannot read {}: {e}", path.display())),
+    }
+}
+
+fn line_key(line: &str) -> Option<&str> {
+    let trimmed = line.trim();
+    if trimmed.is_empty() || trimmed.starts_with('#') {
+        return None;
+    }
+    trimmed.split_once('=').map(|(k, _)| k.trim())
+}
+
+fn validate_appearance_text(text: &str) -> Result<(), String> {
+    let accents = accented_keys();
+    for (index, line) in text.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let Some((key, value)) = trimmed.split_once('=') else {
+            return Err(format!("line {}: expected key=value", index + 1));
+        };
+        let key = key.trim();
+        let value = value.trim();
+        match key {
+            "mode" if value == "light" || value == "dark" => {}
+            "mode" => {
+                return Err(format!(
+                    "line {}: appearance.mode must be light or dark, got {value:?}",
+                    index + 1
+                ));
+            }
+            "accent" if accents.contains(&value) => {}
+            "accent" => {
+                return Err(format!(
+                    "line {}: appearance.accent must be one of {}, got {value:?}",
+                    index + 1,
+                    accents.join(", ")
+                ));
+            }
+            "motion" if value == "normal" || value == "reduced" => {}
+            "motion" => {
+                return Err(format!(
+                    "line {}: appearance.motion must be normal or reduced, got {value:?}",
+                    index + 1
+                ));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn launcher_program() -> Result<String, String> {
+    let path = launcher_path()?;
+    let Some(text) = read_text(&path)? else {
+        return Ok("auto".into());
+    };
+    let value = text.trim();
+    if value.is_empty() {
+        return Ok("auto".into());
+    }
+    match value {
+        "auto" | "fuzzel" | "mote-launcher" => Ok(value.into()),
+        other => Err(format!(
+            "launcher.program must be auto, fuzzel or mote-launcher, got {other:?}"
+        )),
+    }
+}
+
+fn current_value(key: &str) -> Result<String, String> {
+    match key {
+        "appearance.mode" => Ok(if Style::load().dark { "dark" } else { "light" }.into()),
+        "appearance.accent" => Ok(Style::load().accent.key().into()),
+        "appearance.motion" => Ok(if Style::load().reduced_motion {
+            "reduced"
+        } else {
+            "normal"
+        }
+        .into()),
+        "launcher.program" => launcher_program(),
+        "boot.splash" => boot_splash(),
+        _ => Err(format!("unknown key: {key}")),
+    }
+}
+
+fn file_for(key: &str) -> Result<PathBuf, String> {
+    match key {
+        "appearance.mode" | "appearance.accent" | "appearance.motion" => appearance_path(),
+        "launcher.program" => launcher_path(),
+        "boot.splash" => Ok(PathBuf::from(DEFAULT_ENTRIES_DIR)),
+        _ => Err(format!("unknown key: {key}")),
+    }
+}
+
+fn normalize_value(key: &str, value: &str) -> Result<String, String> {
+    let allowed = allowed(key)?;
+    if !allowed.contains(&value) {
+        return Err(format!(
+            "invalid value for {key}: {value:?} (allowed: {})",
+            allowed.join(", ")
+        ));
+    }
+    if key == "launcher.program" && value != "auto" && !available(value) {
+        return Err(format!("launcher {value:?} is not executable in PATH"));
+    }
+    Ok(value.to_owned())
+}
+
+fn backup(path: &Path, previous: &str) -> Result<(), String> {
+    let backup = path.with_extension("bak");
+    fs::write(&backup, previous)
+        .map_err(|e| format!("cannot write backup {}: {e}", backup.display()))
+}
+
+fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| format!("invalid config path: {}", path.display()))?;
+    fs::create_dir_all(parent).map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+    let previous = read_text(path)?;
+    if previous.as_deref() == Some(content) {
+        return Ok(());
+    }
+    if let Some(previous) = &previous {
+        backup(path, previous)?;
+    }
+    let name = path
+        .file_name()
+        .ok_or_else(|| format!("invalid config path: {}", path.display()))?
+        .to_string_lossy();
+    let temp = parent.join(format!(".{name}.tmp.{}", process::id()));
+    let _ = fs::remove_file(&temp);
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&temp)
+        .map_err(|e| format!("cannot open {}: {e}", temp.display()))?;
+    let result = (|| -> io::Result<()> {
+        file.write_all(content.as_bytes())?;
+        file.sync_all()?;
+        fs::rename(&temp, path)
+    })();
+    if let Err(e) = result {
+        let _ = fs::remove_file(&temp);
+        return Err(format!("cannot write {}: {e}", path.display()));
+    }
+    Ok(())
+}
+
+fn edit_lines(lines: &mut Vec<String>, key: &str, value: Option<&str>) {
+    lines.retain(|line| line_key(line) != Some(key));
+    if let Some(value) = value {
+        lines.push(format!("{key}={value}"));
+    }
+}
+
+fn normalized_lines(text: &str) -> Vec<String> {
+    text.lines().map(str::to_owned).collect()
+}
+
+fn json_escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for ch in text.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn json_bool(value: bool) -> &'static str {
+    if value { "true" } else { "false" }
+}
+
+fn parse_assignments(args: &[String]) -> Result<Vec<(String, String)>, String> {
+    let mut pairs = Vec::new();
+    for arg in args {
+        let Some((key, value)) = arg.split_once('=') else {
+            return Err(format!("expected key=value, got {arg:?}"));
+        };
+        if key.is_empty() || value.is_empty() {
+            return Err(format!("expected key=value, got {arg:?}"));
+        }
+        if !KEYS.contains(&key) {
+            return Err(format!("unknown key: {key}"));
+        }
+        let value = normalize_value(key, value)?;
+        pairs.push((key.to_string(), value));
+    }
+    if pairs.is_empty() {
+        return Err("set requires at least one key=value".into());
+    }
+    Ok(pairs)
+}
+
+fn apply_changes(
+    changes: &[(String, Option<String>)],
+    dry_run: bool,
+) -> Result<(Vec<String>, String, String, String), String> {
+    let mut appearance_lines: Option<Vec<String>> = None;
+    let mut launcher_value: Option<Option<String>> = None;
+    let mut boot_value: Option<Option<String>> = None;
+    let mut reload = std::collections::BTreeSet::new();
+    let mut changed = Vec::new();
+
+    for (key, value) in changes {
+        if key == "boot.splash" {
+            boot_value = Some(value.clone());
+            continue;
+        }
+        let old = current_value(key)?;
+        let new_value = value.clone().unwrap_or_else(|| {
+            default_value(key)
+                .map(str::to_owned)
+                .unwrap_or_else(|_| String::new())
+        });
+        if old == new_value {
+            continue;
+        }
+        changed.push(key.clone());
+        reload.insert(reload_hint(key));
+        if key.starts_with("appearance.") {
+            let lines = match &mut appearance_lines {
+                Some(lines) => lines,
+                None => {
+                    let path = appearance_path()?;
+                    let text = read_text(&path)?.unwrap_or_default();
+                    appearance_lines = Some(normalized_lines(&text));
+                    appearance_lines.as_mut().unwrap()
+                }
+            };
+            let short = key.strip_prefix("appearance.").unwrap();
+            edit_lines(lines, short, value.as_deref());
+        } else if key == "launcher.program" {
+            launcher_value = Some(value.clone());
+        }
+    }
+
+    let mut touched = Vec::new();
+    if let Some(lines) = appearance_lines {
+        let mut content = lines.join("\n");
+        if !content.is_empty() {
+            content.push('\n');
+        }
+        validate_appearance_text(&content)?;
+        let path = appearance_path()?;
+        touched.push(path.display().to_string());
+        if !dry_run {
+            write_atomic(&path, &content)?;
+        }
+    }
+    if let Some(value) = launcher_value {
+        let path = launcher_path()?;
+        touched.push(path.display().to_string());
+        if !dry_run {
+            match value {
+                Some(v) => write_atomic(&path, &format!("{v}\n"))?,
+                None => {
+                    if path.exists() {
+                        fs::remove_file(&path)
+                            .map_err(|e| format!("cannot remove {}: {e}", path.display()))?;
+                    }
+                }
+            }
+        }
+    }
+    let mut privileged_changed = false;
+    if let Some(value) = boot_value {
+        let old = current_value("boot.splash")?;
+        let new_value = value.clone().unwrap_or_else(|| "on".into());
+        if old != new_value {
+            changed.push("boot.splash".into());
+            reload.insert(reload_hint("boot.splash"));
+            privileged_changed = true;
+            let enabled = new_value == "on";
+            let changed_paths = boot::apply(boot_dir(), enabled, true)?;
+            if changed_paths.is_empty() {
+                changed.pop();
+            } else {
+                for path in &changed_paths {
+                    touched.push(path.display().to_string());
+                }
+                if !dry_run {
+                    if is_root() {
+                        boot::apply(boot_dir(), enabled, false)?;
+                    } else {
+                        let status = process::Command::new("pkexec")
+                            .arg("/usr/bin/mote-system-config")
+                            .arg("set")
+                            .arg(format!("boot.splash={new_value}"))
+                            .status()
+                            .map_err(|e| {
+                                format!(
+                                    "system change requires authorization: cannot run pkexec ({e}); run 'sudo mote-system-config set boot.splash={new_value}'"
+                                )
+                            })?;
+                        if !status.success() {
+                            return Err("system authorization was denied or failed".into());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let reload = if reload.is_empty() {
+        "none".to_string()
+    } else {
+        reload.into_iter().collect::<Vec<_>>().join(",")
+    };
+    let scope = if privileged_changed { "system" } else { "user" };
+    Ok((changed, reload, touched.join(","), scope.to_string()))
+}
+
+fn schema_json() -> String {
+    let mut items = Vec::new();
+    for key in KEYS {
+        let allowed = allowed(key).unwrap_or_default();
+        let allowed_json = allowed
+            .iter()
+            .map(|v| json_escape(v))
+            .collect::<Vec<_>>()
+            .join(",");
+        let current = current_value(key).unwrap_or_else(|_| "unavailable".into());
+        let default = default_value(key).unwrap_or_default();
+        let file = file_for(key)
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
+        items.push(format!(
+            "{{\"key\":{},\"type\":\"enum\",\"values\":[{}],\"default\":{},\"current\":{},\"file\":{},\"reload\":{},\"privileged\":{},\"scope\":{},\"description\":{}}}",
+            json_escape(key),
+            allowed_json,
+            json_escape(default),
+            json_escape(&current),
+            json_escape(&file),
+            json_escape(reload_hint(key)),
+            json_bool(privileged(key)),
+            json_escape(if privileged(key) { "system" } else { "user" }),
+            json_escape(description(key))
+        ));
+    }
+    format!("[{}]", items.join(","))
+}
+
+fn cmd_schema(json: bool) -> Result<(), String> {
+    if json {
+        println!("{}", schema_json());
+        return Ok(());
+    }
+    for key in KEYS {
+        let allowed = allowed(key).unwrap_or_default().join("|");
+        let current = current_value(key).unwrap_or_else(|_| "unavailable".into());
+        println!(
+            "{key}={current}  (allowed: {allowed}; default: {}; reload: {}; scope: {})  {}",
+            default_value(key)?,
+            reload_hint(key),
+            if privileged(key) { "system" } else { "user" },
+            description(key)
+        );
+    }
+    Ok(())
+}
+
+fn cmd_list(json: bool) -> Result<(), String> {
+    if json {
+        let mut items = Vec::new();
+        for key in KEYS {
+            let current = current_value(key).unwrap_or_else(|_| "unavailable".into());
+            let file = file_for(key)?.display().to_string();
+            items.push(format!(
+                "{{\"key\":{},\"value\":{},\"file\":{},\"reload\":{},\"scope\":{}}}",
+                json_escape(key),
+                json_escape(&current),
+                json_escape(&file),
+                json_escape(reload_hint(key)),
+                json_escape(if privileged(key) { "system" } else { "user" })
+            ));
+        }
+        println!("[{}]", items.join(","));
+        return Ok(());
+    }
+    for key in KEYS {
+        let current = current_value(key).unwrap_or_else(|_| "unavailable".into());
+        println!("{key}={current}");
+    }
+    Ok(())
+}
+
+fn cmd_get(key: &str, json: bool) -> Result<(), String> {
+    if !KEYS.contains(&key) {
+        return Err(format!("unknown key: {key}"));
+    }
+    let value = current_value(key)?;
+    if json {
+        println!(
+            "{{\"key\":{},\"value\":{},\"file\":{},\"reload\":{}}}",
+            json_escape(key),
+            json_escape(&value),
+            json_escape(&file_for(key)?.display().to_string()),
+            json_escape(reload_hint(key))
+        );
+    } else {
+        println!("{value}");
+    }
+    Ok(())
+}
+
+fn cmd_set(args: &[String], dry_run: bool, json: bool) -> Result<(), String> {
+    let pairs = parse_assignments(args)?;
+    let changes: Vec<(String, Option<String>)> = pairs
+        .into_iter()
+        .map(|(key, value)| (key, Some(value)))
+        .collect();
+    let (changed, reload, files, scope) = apply_changes(&changes, dry_run)?;
+    if json {
+        let changed_json = changed
+            .iter()
+            .map(|k| json_escape(k))
+            .collect::<Vec<_>>()
+            .join(",");
+        println!(
+            "{{\"dry_run\":{},\"changed\":[{}],\"files\":{},\"reload\":{},\"scope\":{}}}",
+            json_bool(dry_run),
+            changed_json,
+            json_escape(&files),
+            json_escape(&reload),
+            json_escape(&scope)
+        );
+    } else {
+        for key in &changed {
+            println!("{} {key}", if dry_run { "would set" } else { "set" });
+        }
+        if changed.is_empty() {
+            println!("no changes");
+        }
+        if !dry_run && !changed.is_empty() {
+            println!("reload: {reload}");
+        }
+    }
+    Ok(())
+}
+
+fn cmd_unset(keys: &[String], dry_run: bool, json: bool) -> Result<(), String> {
+    if keys.is_empty() {
+        return Err("unset requires at least one key".into());
+    }
+    let mut changes = Vec::new();
+    for key in keys {
+        if !KEYS.contains(&key.as_str()) {
+            return Err(format!("unknown key: {key}"));
+        }
+        changes.push((key.clone(), None));
+    }
+    let (changed, reload, files, scope) = apply_changes(&changes, dry_run)?;
+    if json {
+        let changed_json = changed
+            .iter()
+            .map(|k| json_escape(k))
+            .collect::<Vec<_>>()
+            .join(",");
+        println!(
+            "{{\"dry_run\":{},\"changed\":[{}],\"files\":{},\"reload\":{},\"scope\":{}}}",
+            json_bool(dry_run),
+            changed_json,
+            json_escape(&files),
+            json_escape(&reload),
+            json_escape(&scope)
+        );
+    } else {
+        for key in &changed {
+            println!("{} {key}", if dry_run { "would unset" } else { "unset" });
+        }
+        if changed.is_empty() {
+            println!("no changes");
+        }
+        if !dry_run && !changed.is_empty() {
+            println!("reload: {reload}");
+        }
+    }
+    Ok(())
+}
+
+fn cmd_validate() -> Result<(), String> {
+    let appearance = appearance_path()?;
+    if let Some(text) = read_text(&appearance)? {
+        validate_appearance_text(&text)?;
+    }
+    let launcher = launcher_program()?;
+    if launcher == "auto" {
+        let path = launcher_path()?;
+        if let Some(text) = read_text(&path)? {
+            let value = text.trim();
+            if !value.is_empty() && value != "auto" {
+                return Err(format!("invalid launcher.program in {}", path.display()));
+            }
+        }
+    }
+    println!("OK");
+    Ok(())
+}
+
+fn cmd_diff() -> Result<(), String> {
+    let style = Style::load();
+    let default = Style::default();
+    let mut differences = 0usize;
+    let checks = [
+        (
+            "appearance.mode",
+            if default.dark { "dark" } else { "light" },
+            if style.dark { "dark" } else { "light" },
+        ),
+        (
+            "appearance.accent",
+            default.accent.key(),
+            style.accent.key(),
+        ),
+        (
+            "appearance.motion",
+            if default.reduced_motion {
+                "reduced"
+            } else {
+                "normal"
+            },
+            if style.reduced_motion {
+                "reduced"
+            } else {
+                "normal"
+            },
+        ),
+    ];
+    for (key, default, current) in checks {
+        if default != current {
+            println!("{key}: {default} (default) -> {current} (current)");
+            differences += 1;
+        }
+    }
+    let launcher = launcher_program()?;
+    if launcher != "auto" {
+        println!("launcher.program: auto (default) -> {launcher} (current)");
+        differences += 1;
+    }
+    if let Ok(splash) = boot_splash()
+        && splash != "on"
+    {
+        println!("boot.splash: on (default) -> {splash} (current)");
+        differences += 1;
+    }
+    if differences == 0 {
+        println!("no differences from defaults");
+    }
+    Ok(())
+}
+
+fn cmd_info(json: bool) -> Result<(), String> {
+    let style = Style::load();
+    let launcher = launcher_program()?;
+    let appearance_file = appearance_path()?.display().to_string();
+    let launcher_file = launcher_path()?.display().to_string();
+    let session = env::var("XDG_SESSION_TYPE").unwrap_or_default();
+    let desktop = env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let fuzzel = available("fuzzel");
+    let mote_launcher = available("mote-launcher");
+    let splash = boot_splash().ok();
+    let splash_json = splash
+        .as_deref()
+        .map(json_escape)
+        .unwrap_or_else(|| "null".into());
+    if json {
+        println!(
+            concat!(
+                "{{",
+                "\"version\":{},",
+                "\"session_type\":{},",
+                "\"current_desktop\":{},",
+                "\"appearance_file\":{},",
+                "\"launcher_file\":{},",
+                "\"launchers\":{{\"fuzzel\":{},\"mote-launcher\":{}}},",
+                "\"appearance\":{{\"mode\":{},\"accent\":{},\"motion\":{}}},",
+                "\"launcher\":{{\"program\":{}}},",
+                "\"boot_splash\":{}",
+                "}}"
+            ),
+            json_escape(env!("CARGO_PKG_VERSION")),
+            json_escape(&session),
+            json_escape(&desktop),
+            json_escape(&appearance_file),
+            json_escape(&launcher_file),
+            json_bool(fuzzel),
+            json_bool(mote_launcher),
+            json_escape(if style.dark { "dark" } else { "light" }),
+            json_escape(style.accent.key()),
+            json_escape(if style.reduced_motion {
+                "reduced"
+            } else {
+                "normal"
+            }),
+            json_escape(&launcher),
+            splash_json
+        );
+    } else {
+        println!("version: {}", env!("CARGO_PKG_VERSION"));
+        println!("session: {session}");
+        println!("desktop: {desktop}");
+        println!("appearance_file: {appearance_file}");
+        println!("launcher_file: {launcher_file}");
+        println!(
+            "appearance: mode={} accent={} motion={}",
+            if style.dark { "dark" } else { "light" },
+            style.accent.key(),
+            if style.reduced_motion {
+                "reduced"
+            } else {
+                "normal"
+            }
+        );
+        println!("launcher: program={launcher}");
+        println!("available_launchers: fuzzel={fuzzel} mote-launcher={mote_launcher}");
+        println!(
+            "boot_splash: {}",
+            splash.as_deref().unwrap_or("unavailable")
+        );
+    }
+    Ok(())
+}
+
+fn usage() {
+    println!(
+        "mote-config — Mote desktop configuration CLI
+
+Usage:
+  mote-config info [--json]
+  mote-config schema [--json]
+  mote-config list [--json]
+  mote-config get <key> [--json]
+  mote-config set <key>=<value>... [--dry-run] [--json]
+  mote-config unset <key>... [--dry-run] [--json]
+  mote-config validate
+  mote-config diff
+
+Keys: appearance.mode, appearance.accent, appearance.motion, launcher.program, boot.splash
+Config files: $XDG_CONFIG_HOME/mote/appearance, $XDG_CONFIG_HOME/mote/launcher
+System key boot.splash edits /boot/loader/entries/mote-linux*.conf via pkexec (reboot required)
+"
+    );
+}
+
+fn run() -> Result<(), String> {
+    let mut args: Vec<String> = env::args().skip(1).collect();
+    if args.is_empty() {
+        usage();
+        return Err("missing command".into());
+    }
+    let command = args.remove(0);
+    if command == "--help" || command == "-h" || command == "help" {
+        usage();
+        return Ok(());
+    }
+    let mut json = false;
+    let mut dry_run = false;
+    let mut positionals = Vec::new();
+    for arg in args {
+        match arg.as_str() {
+            "--json" => json = true,
+            "--dry-run" => dry_run = true,
+            "-h" | "--help" => {
+                usage();
+                return Ok(());
+            }
+            _ => positionals.push(arg),
+        }
+    }
+    match command.as_str() {
+        "info" => cmd_info(json),
+        "schema" => cmd_schema(json),
+        "list" => cmd_list(json),
+        "get" => {
+            if positionals.len() != 1 {
+                return Err("get requires exactly one key".into());
+            }
+            cmd_get(&positionals[0], json)
+        }
+        "set" => cmd_set(&positionals, dry_run, json),
+        "unset" => cmd_unset(&positionals, dry_run, json),
+        "validate" => cmd_validate(),
+        "diff" => cmd_diff(),
+        other => Err(format!("unknown command: {other}")),
+    }
+}
+
+fn main() {
+    if let Err(error) = run() {
+        eprintln!("mote-config: {error}");
+        process::exit(2);
+    }
+}

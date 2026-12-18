@@ -1,12 +1,12 @@
 pkgname=mote-settings
 pkgver=0.1.0
 pkgrel=1
-pkgdesc="Mote settings center"
+pkgdesc="Mote settings center and configuration CLI"
 arch=('x86_64')
 url="https://github.com/MotelinuxOS/Mote-destop"
 license=('LicenseRef-Mote-1.0')
 options=('!lto')
-depends=('glibc' 'gcc-libs' 'glib2' 'fontconfig' 'libxkbcommon' 'hicolor-icon-theme' 'xdg-terminal-exec')
+depends=('glibc' 'gcc-libs' 'glib2' 'fontconfig' 'libxkbcommon' 'hicolor-icon-theme' 'xdg-terminal-exec' 'polkit')
 makedepends=('rust' 'git')
 source=()
 sha256sums=()
@@ -20,6 +20,10 @@ package() {
     install -Dm644 "$startdir/MOTE-LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/MOTE-LICENSE.txt"
     install -Dm755 "$startdir/components/mote-settings/target/release/mote-settings" \
         "$pkgdir/usr/bin/mote-settings"
+    install -Dm755 "$startdir/components/mote-settings/target/release/mote-config" \
+        "$pkgdir/usr/bin/mote-config"
+    install -Dm755 "$startdir/components/mote-settings/target/release/mote-system-config" \
+        "$pkgdir/usr/bin/mote-system-config"
     install -Dm644 "$startdir/components/mote-settings/integration/mote-settings.desktop" \
         "$pkgdir/usr/share/applications/mote-settings.desktop"
 }

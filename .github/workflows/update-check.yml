@@ -1,0 +1,95 @@
+name: update-check
+
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-check
+  cancel-in-progress: false
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: archlinux:base-devel
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/mote-catalog
+          path: mote-catalog-src
+          persist-credentials: false
+      - name: Link catalog sibling
+        run: ln -sfn "$PWD/mote-catalog-src" "$PWD/../mote-catalog"
+
+      - name: Refresh Arch repositories
+        run: |
+          pacman -Syu --noconfirm --needed archlinux-keyring pacman python
+
+      - name: Check package lists and PKGBUILD dependencies
+        run: |
+          bash scripts/check-dependencies.sh --report dist/dependency-report.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-report
+          path: dist/dependency-report.txt
+
+  build-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container:
+      image: archlinux:base-devel
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/mote-catalog
+          path: mote-catalog-src
+          persist-credentials: false
+      - name: Link catalog sibling
+        run: ln -sfn "$PWD/mote-catalog-src" "$PWD/../mote-catalog"
+
+      - name: Refresh Arch and install build tools
+        run: |
+          pacman -Syu --noconfirm --needed \
+            archlinux-keyring git librsvg hicolor-icon-theme fastfetch namcap python rust
+
+      - name: Static checks
+        run: |
+          bash tests/installer/static.sh
+          bash tests/desktop/session-scripts
+
+      - name: Build all Mote packages (unsigned)
+        run: |
+          scripts/build-packages.sh
+
+  notify:
+    needs: [dependencies, build-smoke]
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update dependency check issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          repo="${{ github.repository }}"
+          run_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          body=$(printf '自动依赖检查失败，可能是 Arch 滚动更新导致包/依赖变更或构建破坏。\n\n运行记录：%s\n' "$run_url")
+          existing=$(gh issue list -R "$repo" --state open --search '"[update-check]" in:title' --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" -R "$repo" --body "$body"
+          else
+            gh issue create -R "$repo" --title "[update-check] Arch 依赖或构建失败" --body "$body"
+          fi
