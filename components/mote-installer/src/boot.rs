@@ -127,9 +127,86 @@ pub fn mkinitcpio_with_microcode(conf: &str) -> Result<String, String> {
     Ok(out)
 }
 
+pub fn mkinitcpio_fallback_preset(preset: &str) -> Result<String, String> {
+    let mut presets_found = false;
+    let mut fallback_image_found = false;
+    let mut fallback_options_found = false;
+    let mut out = String::new();
+    for line in preset.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("PRESETS=") {
+            presets_found = true;
+            let inside = trimmed
+                .split_once('(')
+                .and_then(|(_, rest)| rest.split_once(')').map(|(inner, _)| inner))
+                .ok_or_else(|| "linux.preset 的 PRESETS 行格式无法识别".to_string())?;
+            let mut names: Vec<&str> = inside
+                .split_whitespace()
+                .filter_map(|token| token.strip_prefix('\'').and_then(|t| t.strip_suffix('\'')))
+                .collect();
+            for required in ["default", "fallback"] {
+                if !names.contains(&required) {
+                    names.push(required);
+                }
+            }
+            let rendered = names
+                .iter()
+                .map(|name| format!("'{name}'"))
+                .collect::<Vec<_>>()
+                .join(" ");
+            out.push_str(&format!("PRESETS=({rendered})\n"));
+        } else if trimmed.starts_with("fallback_image=") {
+            fallback_image_found = true;
+            out.push_str("fallback_image=\"/boot/initramfs-linux-fallback.img\"\n");
+        } else if trimmed.starts_with("#fallback_image=") {
+            fallback_image_found = true;
+            out.push_str("fallback_image=\"/boot/initramfs-linux-fallback.img\"\n");
+        } else if trimmed.starts_with("fallback_options=") {
+            fallback_options_found = true;
+            out.push_str("fallback_options=\"-S autodetect\"\n");
+        } else if trimmed.starts_with("#fallback_options=") {
+            fallback_options_found = true;
+            out.push_str("fallback_options=\"-S autodetect\"\n");
+        } else {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    if !presets_found {
+        return Err("linux.preset 缺少 PRESETS 配置".into());
+    }
+    if !fallback_image_found {
+        out.push_str("fallback_image=\"/boot/initramfs-linux-fallback.img\"\n");
+    }
+    if !fallback_options_found {
+        out.push_str("fallback_options=\"-S autodetect\"\n");
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fallback_preset_enables_default_fallback_image_and_options() {
+        let preset = "# mkinitcpio preset\nALL_kver=\"/boot/vmlinuz-linux\"\n\nPRESETS=('default')\n#PRESETS=('default' 'fallback')\ndefault_image=\"/boot/initramfs-linux.img\"\n#fallback_image=\"/boot/initramfs-linux-fallback.img\"\n#fallback_options=\"-S autodetect\"\n";
+        let out = mkinitcpio_fallback_preset(preset).unwrap();
+        assert!(out.contains("PRESETS=('default' 'fallback')\n"));
+        assert!(out.contains("fallback_image=\"/boot/initramfs-linux-fallback.img\"\n"));
+        assert!(out.contains("fallback_options=\"-S autodetect\"\n"));
+        assert!(!out.contains("#fallback_image="));
+        assert!(!out.contains("#fallback_options="));
+        assert_eq!(mkinitcpio_fallback_preset(&out).unwrap(), out);
+        assert!(mkinitcpio_fallback_preset("ALL_kver=\"/boot/vmlinuz-linux\"\n").is_err());
+    }
+
+    #[test]
+    fn fallback_preset_adds_missing_settings() {
+        let out = mkinitcpio_fallback_preset("PRESETS=('default' 'fallback')\n").unwrap();
+        assert!(out.contains("fallback_image=\"/boot/initramfs-linux-fallback.img\"\n"));
+        assert!(out.contains("fallback_options=\"-S autodetect\"\n"));
+    }
 
     #[test]
     fn boot_entries_reference_root_uuid_and_initramfs() {

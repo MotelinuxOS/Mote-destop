@@ -1305,6 +1305,15 @@ fn install_payload(
     let updated = boot::mkinitcpio_with_microcode(&mkconf).map_err(|e| wf("initramfs", e))?;
     write_target(mount_root, "/etc/mkinitcpio.conf", &updated, 0o644)
         .map_err(|e| wf("initramfs", e))?;
+    let preset_path = "/etc/mkinitcpio.d/linux.preset";
+    let preset = read_root_text(mount_root, preset_path)
+        .ok_or_else(|| wf("initramfs", "目标系统缺少 /etc/mkinitcpio.d/linux.preset"))?;
+    let updated_preset =
+        boot::mkinitcpio_fallback_preset(&preset).map_err(|e| wf("initramfs", e))?;
+    if updated_preset != preset {
+        write_target(mount_root, preset_path, &updated_preset, 0o644)
+            .map_err(|e| wf("initramfs", e))?;
+    }
     run_chroot(
         mount_root,
         &[
