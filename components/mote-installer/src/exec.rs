@@ -234,6 +234,7 @@ pub fn package_list(plan: &InstallPlan, ucode: &str, vulkan: &str) -> Result<Vec
         "vulkan-icd-loader",
         vulkan,
         "mote-branding",
+        "mote-plymouth",
         "fastfetch",
         "mote-desktop",
     ]
@@ -593,6 +594,74 @@ fn run_chroot_output(root: &Path, args: &[String]) -> Result<std::process::Outpu
         .stdin(Stdio::null())
         .output()
         .map_err(|err| format!("无法运行 arch-chroot：{err}"))
+}
+
+fn enable_target_services(root: &Path, services: &[&str]) -> Result<String, String> {
+    let mut args = vec![
+        format!("--root={}", root.to_string_lossy()),
+        "enable".to_string(),
+    ];
+    args.extend(services.iter().map(|service| (*service).to_string()));
+    run_args("systemctl", &args)
+}
+
+fn parse_first_key_fingerprint(text: &str) -> Result<String, String> {
+    for line in text.lines() {
+        let fields: Vec<&str> = line.split(':').collect();
+        if fields.first() == Some(&"fpr") {
+            if let Some(fp) = fields.get(9) {
+                if fp.len() >= 16 && fp.chars().all(|c| c.is_ascii_hexdigit()) {
+                    return Ok((*fp).to_string());
+                }
+            }
+        }
+    }
+    Err("Mote 仓库公钥缺少有效指纹".into())
+}
+
+fn initialize_target_keyring(root: &Path, trust_mote_repo: bool) -> Result<(), String> {
+    run_chroot(root, &["pacman-key".into(), "--init".into()])?;
+    run_chroot(
+        root,
+        &["pacman-key".into(), "--populate".into(), "archlinux".into()],
+    )?;
+    if !trust_mote_repo {
+        return Ok(());
+    }
+    run_chroot(
+        root,
+        &[
+            "pacman-key".into(),
+            "--add".into(),
+            "/usr/share/mote/mote-keyring.asc".into(),
+        ],
+    )?;
+    let output = run_chroot_output(
+        root,
+        &[
+            "gpg".into(),
+            "--batch".into(),
+            "--homedir".into(),
+            "/etc/pacman.d/gnupg".into(),
+            "--with-colons".into(),
+            "--import-options".into(),
+            "show-only".into(),
+            "--import".into(),
+            "/usr/share/mote/mote-keyring.asc".into(),
+        ],
+    )?;
+    if !output.status.success() {
+        return Err(format!(
+            "无法读取 Mote 仓库公钥指纹：{}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    let fingerprint = parse_first_key_fingerprint(&String::from_utf8_lossy(&output.stdout))?;
+    run_chroot(
+        root,
+        &["pacman-key".into(), "--lsign-key".into(), fingerprint],
+    )?;
+    Ok(())
 }
 
 fn set_password(root: &Path, user: &str, secret: &Secret) -> Result<(), String> {
@@ -1042,6 +1111,20 @@ fn install_payload(
         0o644,
     )
     .map_err(|e| wf("configure", e))?;
+    if repo_conf.is_some() {
+        let key_path = at_root(root, "/usr/share/mote/mote-keyring.asc");
+        let key = fs::read_to_string(&key_path).map_err(|err| {
+            wf(
+                "configure",
+                format!("缺少 Mote 仓库公钥 /usr/share/mote/mote-keyring.asc：{err}"),
+            )
+        })?;
+        if !key.contains("BEGIN PGP PUBLIC KEY BLOCK") {
+            return Err(wf("configure", "Mote 仓库公钥不是 ASCII-armored PGP 公钥"));
+        }
+        write_target(mount_root, "/usr/share/mote/mote-keyring.asc", &key, 0o644)
+            .map_err(|e| wf("configure", e))?;
+    }
     let mirror_target = at_root(mount_root, "/etc/pacman.d/mirrorlist");
     let mirror_ok = fs::read_to_string(&mirror_target)
         .map(|t| t.lines().any(|l| l.trim_start().starts_with("Server")))
@@ -1073,6 +1156,7 @@ fn install_payload(
         0o440,
     )
     .map_err(|e| wf("configure", e))?;
+    initialize_target_keyring(mount_root, repo_conf.is_some()).map_err(|e| wf("configure", e))?;
 
     progress("account", "正在创建本地账户与管理员权限…", 0.68);
     run_chroot(
@@ -1115,6 +1199,15 @@ fn install_payload(
     let updated = boot::mkinitcpio_with_microcode(&mkconf).map_err(|e| wf("initramfs", e))?;
     write_target(mount_root, "/etc/mkinitcpio.conf", &updated, 0o644)
         .map_err(|e| wf("initramfs", e))?;
+    run_chroot(
+        mount_root,
+        &[
+            "sh".into(),
+            "-c".into(),
+            "PLYMOUTH_PLUGIN_PATH=/usr/lib/plymouth/ plymouth-set-default-theme mote".into(),
+        ],
+    )
+    .map_err(|e| wf("initramfs", e))?;
     run_chroot(mount_root, &["mkinitcpio".into(), "-P".into()]).map_err(|e| wf("initramfs", e))?;
 
     progress("bootloader", "正在安装 systemd-boot 并配置图形登录…", 0.87);
@@ -1163,9 +1256,7 @@ fn install_payload(
         0o644,
     )
     .map_err(|e| wf("bootloader", e))?;
-    let mut enable_args = vec!["systemctl".to_string(), "enable".into()];
-    enable_args.extend(boot::SYSTEM_SERVICES.iter().map(|s| s.to_string()));
-    run_chroot(mount_root, &enable_args).map_err(|e| wf("bootloader", e))?;
+    enable_target_services(mount_root, &boot::SYSTEM_SERVICES).map_err(|e| wf("bootloader", e))?;
     symlink_target(
         mount_root,
         "/etc/systemd/system/display-manager.service",
@@ -1393,6 +1484,7 @@ mod tests {
             "sudo",
             "mote-desktop",
             "mote-branding",
+            "mote-plymouth",
             "extra/thunar",
             "extra/kitty",
             "vulkan-intel",
@@ -1528,6 +1620,17 @@ mod tests {
         std::os::unix::fs::symlink("../custom/os-release", &etc).unwrap();
         assert!(validate_os_release_existing(&etc).is_err());
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn parses_primary_fingerprint_from_gpg_colons() {
+        let out = "tru::1:1:1:1:1::\npub:-:1:1:1:1:1:1::1:1:1:1:1:1:1:1:1:1:1\nfpr:::::::::7505481A5957053E141D3C5863500825038B9270:\n";
+        assert_eq!(
+            parse_first_key_fingerprint(out).unwrap(),
+            "7505481A5957053E141D3C5863500825038B9270"
+        );
+        assert!(parse_first_key_fingerprint("pub:-:1").is_err());
+        assert!(parse_first_key_fingerprint("fpr:::::::::not-a-fingerprint:\n").is_err());
     }
 
     #[test]

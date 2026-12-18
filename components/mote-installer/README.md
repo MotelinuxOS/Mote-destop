@@ -1,6 +1,6 @@
 # Mote Installer · 图形安装向导与特权执行器
 
-> 安装目标以 [ADR 0003：Live USB 默认离线部署](../../docs/decisions/0003-offline-install.md) 为准。默认从 Live 内的已验证离线镜像部署；在线 `pacstrap` 仅保留为显式高级模式，离线后端尚未完成 VM 验收。
+> 安装目标以 [ADR 0003：Live USB 默认离线部署](../../docs/decisions/0003-offline-install.md) 为准。默认从 Live 内的已验证离线镜像部署；在线 `pacstrap` 仅保留为显式高级模式。2026-12-18 已在 QEMU/UEFI 下通过 rescue 串口 `--plan` 完成一次离线安装、首次重启进入桌面与 `pacman -Syu` 冒烟（见 [滚动更新证据](../../docs/evidence/rolling-update/README.md)）；GUI 逐页点击安装、修复后的新镜像复测与 `live-check.sh`/`installed-system-check.sh` 仍待补。
 
 Rust 2024 + CPUI 0.4.0（同一 cpui 提交 `ac063fe8`），遵循 Mote 新视觉规范（直角 radius = 0、细线边框与矩形网格，不使用圆角卡片/胶囊）。与 `../mote-style` 同目录构建；Live ISO 通过 `packages/mote-installer/PKGBUILD` 打包，目标系统不安装它。目标仍是保留原生 Arch 工具链与 `pacman -Syu`，普通用户不需要输入 Arch 命令。
 
@@ -76,9 +76,9 @@ bash ../../tests/installer/static.sh
 - GUI 在 `0700` 临时目录中以 `O_EXCL` 写 `0600` 方案文件；执行器用 `O_NOFOLLOW` 打开、校验普通文件/大小/权限位，若设置 `PKEXEC_UID` 还校验文件所有者，防止符号链接/权限放宽/跨用户替换。
 - **密码通道**：GUI 通过子进程 stdin 管道发送一行密码；执行器只从 stdin 读取（不进 argv、环境变量、方案文件、日志或错误输出），经 `chpasswd` 的 stdin 写入目标；内存缓冲用后清零。写盘前的 `GO`/`CANCEL` 行也走同一 stdin 管道；GUI 退出关闭管道即等价于写入前取消。
 - 流程：`pkexec /usr/bin/mote-installer-exec --plan <0600 文件>`（Live 通过只存在于 ISO 的 polkit 规则授权本地 `mote` 用户）→ 校验方案 → 只读重探测 → UEFI/x86_64/工具/CPU 微码/Vulkan/软件源检查 → 输出 `verified` → 等待 `GO` → 写入。
-- 写入阶段：`sgdisk --clear` 创建 512 MiB ESP 与 ext4 根分区 → `mkfs.fat`/`mkfs.ext4` → 挂载 `/mnt` 与 `/mnt/boot` → `pacstrap -K`（包含 `Catalog` 解析出的 `source/package` 目标）→ `genfstab -U` → 写目标配置（locale、keymap、时区、hostname/hosts、仅官方的 `pacman.conf`、有效 Arch `mirrorlist`、核对 `/usr/lib/os-release` 归属并把 `/etc/os-release` 链接到 `../usr/share/mote/os-release`、`/etc/greetd/config.toml`、sudoers wheel）→ `useradd`、锁定 root、`chpasswd` 设用户密码、`visudo` 校验 → `locale-gen` → 确保 `mkinitcpio.conf` 的 `HOOKS` 包含 `microcode` 后 `mkinitcpio -P` → `bootctl --esp-path=/mnt/boot install` → 写 `loader.conf`（timeout 3、默认 `mote-linux.conf`、`editor no`）、主启动项与 fallback 恢复项 → `systemctl enable greetd systemd-networkd systemd-resolved systemd-timesyncd` → 卸载并同步。
+- 写入阶段：`sgdisk --clear` 创建 512 MiB ESP 与 ext4 根分区 → `mkfs.fat`/`mkfs.ext4` → 挂载 `/mnt` 与 `/mnt/boot` → `pacstrap -K`（包含 `Catalog` 解析出的 `source/package` 目标）→ `genfstab -U` → 写目标配置（locale、keymap、时区、hostname/hosts、仅官方的 `pacman.conf`（存在 `/usr/share/mote/repo.conf` 时严格校验后追加 `[mote]`）、有效 Arch `mirrorlist`、核对 `/usr/lib/os-release` 归属并把 `/etc/os-release` 链接到 `../usr/share/mote/os-release`、`/etc/greetd/config.toml`、sudoers wheel）→ 若目标带 `[mote]` 配置，把 Live 的 `/usr/share/mote/mote-keyring.asc` 写入目标 `/usr/share/mote/` → 在目标 chroot 初始化并填充 pacman keyring（`pacman-key --init`、`--populate archlinux`，导入并本地签名 Mote 公钥）→ `useradd`、锁定 root、`chpasswd` 设用户密码、`visudo` 校验 → `locale-gen` → 确保 `mkinitcpio.conf` 的 `HOOKS` 包含 `microcode` 后 `mkinitcpio -P` → `bootctl --esp-path=/mnt/boot install` → 写 `loader.conf`（timeout 3、默认 `mote-linux.conf`、`editor no`）、主启动项与 fallback 恢复项 → 在 Live 侧用 `systemctl --root=/mnt enable greetd systemd-networkd systemd-resolved systemd-timesyncd`（避免 rescue 引导里的 `systemd.mask=greetd.service` 经 `/run` 泄漏）→ 卸载并同步。
 - 失败不自动重试分区：写入一旦开始，错误事件带 `"writable":true` 与恢复边界说明（磁盘可能已被部分修改；可重启后用救援入口或重新安装到其他盘）。写入前错误 `writable:false`，可返回核对重试。
-- 所有权竞争：`/etc/systemd/system` 落 `display-manager.service -> greetd.service`、`default.target -> graphical.target`；目标系统 `pacman.conf` 仅 `core`/`extra`，无 `[mote]`/`file://`；mirrorlist 无有效 `Server` 时从 Live 复制已启用的官方镜像列表。
+- 所有权竞争：`/etc/systemd/system` 落 `display-manager.service -> greetd.service`、`default.target -> graphical.target`；目标系统 `pacman.conf` 默认仅 `core`/`extra`，存在 `/usr/share/mote/repo.conf` 时追加通过白名单校验的 `[mote]` 段（仅 http(s)，禁止 `file://`）；mirrorlist 无有效 `Server` 时从 Live 复制已启用的官方镜像列表。
 
 ## Live ISO 集成（仅 airootfs/本地包）
 
@@ -101,9 +101,9 @@ bash ../../tests/installer/static.sh
 - 官方 `polkit` 包提供 `/usr/bin/pkexec` 与 `/etc/polkit-1/rules.d/`；`polkit` action 可用 `org.freedesktop.policykit.exec.path` 绑定 pkexec 程序路径。
 - 官方 `rust` 包（extra，`1:1.100.1-2`）`provides=('cargo')`；CI 需显式安装 `rust` 与 `git`。
 
-**本地已运行**：`cargo test --offline --lib --bins` 共 46 个库测试 + 7 个界面/状态测试通过（含方案 v3/旧 schema/未知字段、清单摘要/签名/镜像损坏、离线软件选择、伪设备变化、容量不足与重放确认的零写入测试，以及显式在线切换）；`cargo build --target x86_64-unknown-linux-gnu --bins` 交叉编译通过；`tests/installer/static.sh` 通过；原生二进制 `--help`、`--probe` 错误 JSON、未知参数拒绝通过。
+**本地与 VM 已运行**：`cargo test --locked --lib --bins` 通过（含新增 key fingerprint 解析单测）；`tests/installer/static.sh` 通过；在 QEMU/UEFI 下以 rescue 串口 `--plan` 完成了一次离线安装、首次重启进入桌面，并实测 `pacman -Syu` 同步仓库/升级官方包及从 Pages 下载验签重装 Mote 包（详见证据；测试镜像早于本轮 keyring/systemctl 修复，手工补步骤后通过）。
 
-**未运行（需 Arch 构建机/VM 验收）**：尚未在本机构建 Arch ISO（macOS 无 `mkarchiso`/容器运行时），未执行 QEMU 实际安装、首次重启、无网/无盘/多盘/热拔插/授权失败场景、中文输入与低分辨率验证。相关脚本与检查清单见 `tests/installer/`，通过前不应宣称虚拟机验收通过。
+**未运行（需新镜像/交互式 VM 验收）**：修复后的新 ISO 尚未重建与复测；未走 GUI 逐页点击安装；`live-check.sh`/`installed-system-check.sh` 尚未在新镜像中执行；无网/无盘/多盘/热拔插/授权失败场景、中文输入与低分辨率验证未覆盖；尚未演示 `[mote]` 更高 `pkgrel` 的版本号升级。相关脚本与检查清单见 `tests/installer/`，通过前不应宣称完整虚拟机验收通过。
 
 ## 验收脚本
 
@@ -112,7 +112,7 @@ bash ../../tests/installer/static.sh
 - `tests/installer/installed-system-check.sh`：在已安装系统 root 终端执行；检查 systemd-boot、图形登录、官方仓库/镜像列表、微码与无 Live 残留。
 - `tests/installer/vm-acceptance.sh`：一次性 QEMU（UEFI OVMF + qcow2 + VNC 127.0.0.1）启动 ISO、等待 `greetd.service`、抓取并检测非空图形帧；`--mode all` 在 VNC 完成图形安装后重启磁盘验证已安装图形登录；证据写入 state 目录。
 
-已知限制：首版单用户/单盘/UEFI x86_64/ext4，不支持双启动、加密、swap；离线镜像构建/校验/部署路径已接入但尚未在 Arch 构建机与一次性 UEFI VM 验收（真实写入、损坏源、错误签名、中断、拔盘冷启均以 `tests/installer/README.md` 的 guard 流程为准）；离线镜像仅内置固定目标包集合（额外 Catalog 软件如 kitty/restic 当前标记“需在线”）；`source = "mote"` 的 Catalog 条目依赖 Live 本地 `[mote]` 仓库实际提供对应包（当前 vykar 仍为 pending）；不处理 Secure Boot 签名。
+已知限制：首版单用户/单盘/UEFI x86_64/ext4，不支持双启动、加密、swap；离线镜像构建/校验/部署路径已接入，并在 QEMU/UEFI 下完成一次 `--plan` 离线安装、首次重启与 `pacman -Syu` 实测（修复前的镜像；手工补做 keyring/systemctl 步骤，详见证据）；GUI 逐页交互安装、修复后新镜像的完整回归、损坏源/错误签名/中断/拔盘冷启场景仍待按 `tests/installer/README.md` 的 guard 流程验证；离线镜像仅内置固定目标包集合（额外 Catalog 软件如 kitty/restic 当前标记“需在线”）；`source = "mote"` 的 Catalog 条目依赖 Live 本地 `[mote]` 仓库实际提供对应包（当前 vykar 仍为 pending）；不处理 Secure Boot 签名。
 
 ## 授权范围
 

@@ -1096,6 +1096,9 @@ impl Wizard {
                 if let Some(live) = &result.live_medium {
                     ui.text(format!("已识别安装介质：{live}（已排除）")).muted();
                 }
+                if let Some(notice) = multi_disk_notice(result) {
+                    ui.alert(&notice).warning().title("多磁盘保护");
+                }
                 let platform_ok = result.uefi && result.arch == "x86_64";
                 let disks = result.disks.clone();
                 if disks.is_empty() {
@@ -1477,6 +1480,26 @@ fn storage_preview(ui: &mut Ui<'_>, identity: &DiskIdentity) {
             .text_sm();
         });
     });
+}
+
+fn multi_disk_notice(result: &ProbeResult) -> Option<String> {
+    let eligible = result.disks.iter().filter(|d| d.eligible).count();
+    let non_blank = result
+        .disks
+        .iter()
+        .filter(|d| !d.eligible && !d.reasons.iter().any(|r| r == "安装介质"))
+        .count();
+    if eligible > 1 || (eligible == 1 && non_blank > 0) {
+        return Some(format!(
+            "检测到 {eligible} 块空白候选盘和 {non_blank} 块已有系统/数据或不可用磁盘。本版本每次只写入所选的一块空白整盘，其他磁盘保持只读不变；不支持一次格式化多块盘、全部抹除，或与现有发行版并存。"
+        ));
+    }
+    if eligible == 0 && non_blank > 0 {
+        return Some(format!(
+            "检测到 {non_blank} 块已有系统/数据或不可用磁盘，它们都不会被修改；请接入一块空白整盘，或先备份后自行处理。"
+        ));
+    }
+    None
 }
 
 fn render_disk_row(
@@ -1886,6 +1909,23 @@ mod tests {
                 .theme(mote_style::Style::default().theme()),
             Wizard::new(true),
         )
+    }
+
+    #[test]
+    fn multi_disk_notice_explains_single_target_boundary() {
+        let mut probe = probe::preview_probe();
+        assert!(multi_disk_notice(&probe).is_some());
+        let mut second_blank = probe.disks[0].clone();
+        second_blank.identity.path = "/dev/vdc".into();
+        second_blank.identity.dev = "254:32".into();
+        second_blank.identity.serial = Some("MOTE-VDC-003".into());
+        probe.disks.push(second_blank);
+        let notice = multi_disk_notice(&probe).unwrap();
+        assert!(notice.contains("2 块空白候选盘"));
+        assert!(notice.contains("不支持一次格式化多块盘"));
+        let mut only_blank = probe::preview_probe();
+        only_blank.disks.retain(|d| d.eligible);
+        assert!(multi_disk_notice(&only_blank).is_none());
     }
 
     #[test]

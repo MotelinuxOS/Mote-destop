@@ -53,7 +53,8 @@
 | 写入中断/自检失败 | 临时文件原子替换；保留备份；自检失败自动回滚原配置 |
 | 开发预览 TrustAll/HTTP | 可用但 `secure=false`，输出明确警告；正式发布必须补齐 `mote-keyring` 并转强校验 |
 
-5. **仍未覆盖（明确未验收）**：
-   - `mote-keyring` 包与目标系统 keyring 信任注入尚未实现；当前开发 ISO 仍使用 `Optional TrustAll`。正式发布前需让 `status` 报告 keyring 指纹/信任并可验证签名。
-   - 钩子与包本身需要在 Arch 打包、VM 安装后实测；当前仅在 macOS 上通过 `mote-settings` Rust 单元测试（16 项，含仓库配置 6 项）与现有 CLI 测试。
-   - 静态仓库旧包保留与发布原子性属于发布侧（`mote-catalog/repo.yml`），待另行加固；本次不改变发布流程。
+5. **发行侧与信任链补充（2026-12-19）**：
+   - **安装器**：`components/mote-installer/src/boot.rs` 现在直接输出受管标记块（`# >>> Mote repository ...` / `# <<< Mote repository`），新装系统首次 `repo status` 即 `ok`，不再先产生 `legacy-inline`。
+   - **`mote-keyring` 包**：`packages/mote-keyring` 随仓库发布，包含 `/usr/share/pacman/keyrings/mote.gpg`、`mote-trusted`、`mote-revoked` 与 `mote-keyring.install`（安装/升级时 `pacman-key --populate mote`）；已加入目标离线包清单与 ISO 包构建清单。ISO 内的公钥仍用于安装阶段引导目标 keyring；后续公钥轮换通过升级 `mote-keyring` 包完成。发布私钥只留在受保护 release 环境。
+   - **发布侧旧包保留**：`mote-catalog/scripts/retain-previous-repo.sh` 在每次 Pages 发布时校验旧 `mote.db` 与旧包签名，并把旧包/签名保留到新 staging 目录，避免旧索引或中断升级取不到关联包；`repo.yml` 已接入。旧包会随版本增加持续保留（后续可加保留窗口/清理策略）。
+   - **仍待验证**：新 ISO 的真实离线安装重测（安装器不再需要手工 `pacman-key`/`systemctl`）、`mote-keyring` 包实机安装与升级、hook 首次升级路径，以及带 `pkgrel` 变化的新 `[mote]` 包版本在 VM/硬件上的 `pacman -Syu` 升级；这些需要在最新 CI ISO 上复测。

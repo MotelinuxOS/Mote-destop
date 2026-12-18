@@ -3,7 +3,7 @@ pkgver=0.1.0
 pkgrel=1
 pkgdesc="Mote Linux graphical installer and privileged install executor (live-only)"
 arch=('x86_64')
-url="https://github.com/MotelinuxOS/Mote-destop"
+url="https://github.com/MotelinuxOS/mote-desktop"
 license=('LicenseRef-Mote-1.0')
 options=('!lto')
 depends=(
@@ -23,14 +23,14 @@ source=()
 sha256sums=()
 
 build() {
-    cd "$startdir/repo/Mote-destop/components/mote-installer"
+    cd "$startdir/repo/mote-desktop/components/mote-installer"
     cargo build --release --locked --bins
 }
 
 package() {
     install -Dm644 "$startdir/MOTE-LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/MOTE-LICENSE.txt"
-    install -Dm755 "$startdir/repo/Mote-destop/components/mote-installer/target/release/mote-installer" \
+    install -Dm755 "$startdir/repo/mote-desktop/components/mote-installer/target/release/mote-installer" \
         "$pkgdir/usr/bin/mote-installer"
-    install -Dm755 "$startdir/repo/Mote-destop/components/mote-installer/target/release/mote-installer-exec" \
+    install -Dm755 "$startdir/repo/mote-desktop/components/mote-installer/target/release/mote-installer-exec" \
         "$pkgdir/usr/bin/mote-installer-exec"
 }
