@@ -427,10 +427,43 @@ fn write_target(root: &Path, abs: &str, content: &str, mode: u32) -> Result<(), 
         .open(&path)
         .map_err(|err| format!("无法写入 {abs}：{err}"))?;
     file.write_all(content.as_bytes())
-        .and_then(|_| file.sync_all())
         .map_err(|err| format!("无法写入 {abs}：{err}"))?;
     fs::set_permissions(&path, fs::Permissions::from_mode(mode))
         .map_err(|err| format!("无法设置 {abs} 权限：{err}"))?;
+    Ok(())
+}
+
+fn sync_mounted_root(path: &Path) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        let dir = File::open(path).map_err(|err| format!("无法打开目标挂载点进行同步：{err}"))?;
+        if unsafe { libc::syncfs(dir.as_raw_fd()) } != 0 {
+            return Err(format!("同步目标文件系统失败：{}", io::Error::last_os_error()));
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = path;
+    }
+    Ok(())
+}
+
+fn prune_staged_initramfs(dir: &Path) -> Result<(), String> {
+    let entries = fs::read_dir(dir).map_err(|err| format!("无法读取 /boot 暂存目录：{err}"))?;
+    for entry in entries {
+        let entry = entry.map_err(|err| format!("无法读取 /boot 暂存目录项：{err}"))?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("initramfs-") && name.ends_with(".img") {
+            let path = entry.path();
+            let meta = fs::symlink_metadata(&path)
+                .map_err(|err| format!("无法检查 {}：{err}", path.display()))?;
+            if meta.is_file() || meta.file_type().is_symlink() {
+                fs::remove_file(&path)
+                    .map_err(|err| format!("无法清理旧 initramfs {}：{err}", path.display()))?;
+            }
+        }
+    }
     Ok(())
 }
 
@@ -961,6 +994,8 @@ fn install_payload(
         &[
             "-t".into(),
             "ext4".into(),
+            "-o".into(),
+            "noatime".into(),
             root_part.clone(),
             mount_str.clone(),
         ],
@@ -974,6 +1009,8 @@ fn install_payload(
             &[
                 "-t".into(),
                 "vfat".into(),
+                "-o".into(),
+                "noatime".into(),
                 esp.to_string(),
                 boot_dir.to_string_lossy().into_owned(),
             ],
@@ -1005,7 +1042,14 @@ fn install_payload(
             let extract_arg = extract_stage.to_string_lossy().into_owned();
             run_args(
                 "unsquashfs",
-                &["-f".into(), "-d".into(), extract_arg.clone(), image_arg],
+                &[
+                    "-f".into(),
+                    "-no-progress".into(),
+                    "-quiet".into(),
+                    "-d".into(),
+                    extract_arg.clone(),
+                    image_arg,
+                ],
             )
             .map_err(|e| wf("deploy", e))?;
             let entries = fs::read_dir(&extract_stage)
@@ -1071,6 +1115,7 @@ fn install_payload(
             }
             fs::rename(&image_boot, &staged_boot)
                 .map_err(|e| wf("deploy", format!("无法暂存镜像 /boot：{e}")))?;
+            prune_staged_initramfs(&staged_boot).map_err(|e| wf("deploy", e))?;
             mount_esp(&boot_dir, &esp)?;
             let from = format!("{}/.", staged_boot.to_string_lossy());
             let to = boot_dir.to_string_lossy().into_owned();
@@ -1266,6 +1311,14 @@ fn install_payload(
     )
     .map_err(|e| wf("initramfs", e))?;
     run_chroot(mount_root, &["mkinitcpio".into(), "-P".into()]).map_err(|e| wf("initramfs", e))?;
+    for image in [
+        "/boot/initramfs-linux.img",
+        "/boot/initramfs-linux-fallback.img",
+    ] {
+        if !at_root(mount_root, image).is_file() {
+            return Err(wf("initramfs", format!("mkinitcpio 未生成 {image}")));
+        }
+    }
 
     progress("bootloader", "正在安装 systemd-boot 并配置图形登录…", 0.87);
     let root_uuid = run_args(
@@ -1328,7 +1381,7 @@ fn install_payload(
     .map_err(|e| wf("bootloader", e))?;
 
     progress("cleanup", "正在同步数据并卸载目标系统…", 0.96);
-    let _ = run_args("sync", &[]);
+    sync_mounted_root(mount_root).map_err(|e| wf("cleanup", e))?;
     run_args("umount", &["-R".into(), mount_str.clone()]).map_err(|e| wf("cleanup", e))?;
     guard.disarm();
     Ok(())
@@ -1631,6 +1684,29 @@ mod tests {
         .unwrap();
         assert_eq!(detect_vulkan(&root), "vulkan-intel");
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn prunes_only_staged_initramfs_images() {
+        let dir = std::env::temp_dir().join(format!(
+            "mote-boot-stage-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(dir.join("loader")).unwrap();
+        fs::write(dir.join("initramfs-linux.img"), b"old").unwrap();
+        fs::write(dir.join("initramfs-linux-fallback.img"), b"old").unwrap();
+        fs::write(dir.join("vmlinuz-linux"), b"kernel").unwrap();
+        fs::write(dir.join("loader/loader.conf"), b"cfg").unwrap();
+        prune_staged_initramfs(&dir).unwrap();
+        assert!(!dir.join("initramfs-linux.img").exists());
+        assert!(!dir.join("initramfs-linux-fallback.img").exists());
+        assert!(dir.join("vmlinuz-linux").is_file());
+        assert!(dir.join("loader/loader.conf").is_file());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

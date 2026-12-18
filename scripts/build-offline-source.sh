@@ -90,7 +90,7 @@ done
 [ -d "$TARGET_ROOT/var/lib/pacman/local" ] || die "target package database missing"
 
 echo "==> creating root squashfs (zstd)"
-mksquashfs "$TARGET_ROOT" "$OUT_DIR/root.squashfs" -comp zstd -noappend >/dev/null
+mksquashfs "$TARGET_ROOT" "$OUT_DIR/root.squashfs" -comp zstd -b 1M -noappend >/dev/null
 chmod 0644 "$OUT_DIR/root.squashfs"
 
 echo "==> generating manifest"
