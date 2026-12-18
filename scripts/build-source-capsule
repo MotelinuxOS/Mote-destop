@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""Build a deterministic Mote source capsule (ADR 0008).
+
+The capsule contains only committed trees of Mote-owned repositories:
+- the current desktop repository at the selected commit;
+- each sibling repository pinned by mote.lock at its locked commit.
+
+It never includes Arch packages, never reads uncommitted worktree changes, and
+never downloads anything. Output is a deterministic .tar.gz (mtime=0, fixed
+source epoch, uid/gid=0, sorted repository order) with a CAPSULE/INFO.txt file.
+
+Usage:
+  scripts/build-source-capsule --out FILE --version VERSION [--repo-root DIR]
+                               [--desktop-commit REF] [--source-date-epoch N] [--lock FILE]
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import hashlib
+import io
+import os
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # pragma: no cover
+    tomllib = None
+
+
+def run_git(directory: Path, args: list[str]) -> str:
+    proc = subprocess.run(
+        ["git", "-C", str(directory), *args],
+        capture_output=True,
+        text=True,
+        env={"LC_ALL": "C", "PATH": os.environ.get("PATH", "")},
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.strip() or f"git {' '.join(args)} failed")
+    return proc.stdout
+
+
+def rev_parse(directory: Path, ref: str) -> str:
+    return run_git(directory, ["rev-parse", "--verify", f"{ref}^{{commit}}"]).strip()
+
+
+def tree_digest(directory: Path, ref: str) -> str:
+    text = run_git(directory, ["ls-tree", "-r", "--full-tree", ref])
+    rows = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        meta, _, path = line.partition("\t")
+        mode, kind, obj = meta.split(" ", 2)
+        rows.append((path, f"{mode} {kind} {obj} {path}"))
+    rows.sort(key=lambda item: item[0])
+    payload = "".join(line + "\n" for _, line in rows).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def git_archive(directory: Path, ref: str, prefix: str, dest: Path) -> None:
+    proc = subprocess.run(
+        ["git", "-C", str(directory), "archive", "--format=tar", f"--prefix={prefix}/", ref],
+        capture_output=True,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.decode("utf-8", "replace").strip() or "git archive failed")
+    dest.write_bytes(proc.stdout)
+
+
+def add_bytes(tar: tarfile.TarFile, name: str, data: bytes, mtime: int) -> None:
+    info = tarfile.TarInfo(name)
+    info.size = len(data)
+    info.mode = 0o644
+    info.mtime = mtime
+    info.uid = 0
+    info.gid = 0
+    info.uname = ""
+    info.gname = ""
+    tar.addfile(info, io.BytesIO(data))
+
+
+def add_tar_file(tar: tarfile.TarFile, source: Path, mtime: int) -> None:
+    with tarfile.open(source, "r:") as incoming:
+        for member in incoming:
+            if member.name.startswith("/") or ".." in Path(member.name).parts:
+                raise RuntimeError(f"unsafe archive path: {member.name}")
+            member.mtime = mtime
+            member.uid = 0
+            member.gid = 0
+            member.uname = ""
+            member.gname = ""
+            member.pax_headers = {}
+            if member.isfile():
+                data = incoming.extractfile(member)
+                if data is None:
+                    raise RuntimeError(f"cannot read archive member: {member.name}")
+                tar.addfile(member, data)
+            else:
+                tar.addfile(member)
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="build-source-capsule")
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--version", required=True)
+    parser.add_argument(
+        "--repo-root",
+        default=str(Path(__file__).resolve().parent.parent),
+    )
+    parser.add_argument("--desktop-commit", default="HEAD")
+    parser.add_argument("--source-date-epoch", type=int, default=int(os.environ.get("SOURCE_DATE_EPOCH", "0")))
+    parser.add_argument("--lock")
+    args = parser.parse_args(argv[1:])
+
+    repo_root = Path(args.repo_root).resolve()
+    lock_path = Path(args.lock) if args.lock else repo_root / "mote.lock"
+    if tomllib is None:
+        print("build-source-capsule: python3 >= 3.11 (tomllib) is required", file=sys.stderr)
+        return 2
+    if not lock_path.is_file():
+        print(f"build-source-capsule: lock file not found: {lock_path}", file=sys.stderr)
+        return 1
+    try:
+        lock = tomllib.loads(lock_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        print(f"build-source-capsule: invalid lock {lock_path}: {exc}", file=sys.stderr)
+        return 1
+    inputs = lock.get("inputs")
+    if not isinstance(inputs, list) or not inputs:
+        print("build-source-capsule: mote.lock has no inputs", file=sys.stderr)
+        return 1
+
+    repos: list[tuple[str, Path, str, str, str]] = []
+    try:
+        desktop_commit = rev_parse(repo_root, args.desktop_commit)
+        repos.append(
+            (
+                "mote-desktop",
+                repo_root,
+                desktop_commit,
+                tree_digest(repo_root, desktop_commit),
+                "",
+            )
+        )
+        for entry in inputs:
+            name = entry["name"]
+            ref = entry["ref"]
+            directory = (lock_path.resolve().parent / entry.get("path", f"../{name}")).resolve()
+            if not directory.is_dir():
+                raise RuntimeError(f"sibling repository missing: {directory}")
+            commit = rev_parse(directory, ref)
+            repos.append(
+                (
+                    name,
+                    directory,
+                    commit,
+                    tree_digest(directory, commit),
+                    entry.get("repository", ""),
+                )
+            )
+    except Exception as exc:
+        print(f"build-source-capsule: {exc}", file=sys.stderr)
+        return 1
+
+    info_lines = [
+        "Mote source capsule",
+        "format_version=1",
+        f"version={args.version}",
+        f"source_date_epoch={args.source_date_epoch}",
+        f"lock_sha256={hashlib.sha256(lock_path.read_bytes()).hexdigest()}",
+        "",
+        "Repositories (committed trees only; no uncommitted worktree changes):",
+    ]
+    for name, _, commit, tree, repository in repos:
+        suffix = f" repository={repository}" if repository else ""
+        info_lines.append(f"{name} {commit} tree_sha256={tree}{suffix}")
+    info_lines.extend(
+        [
+            "",
+            "Notes:",
+            "- Contains only Mote-owned repository sources; Arch packages are not included.",
+            "- Nested/untracked repositories (for example an independent flea checkout) are not included.",
+            "- Rebuild with the same commit trees and source_date_epoch for identical archive bytes.",
+            "",
+        ]
+    )
+
+    output = Path(args.out)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temp_out = output.with_name(output.name + ".tmp")
+    with tempfile.TemporaryDirectory(prefix="mote-capsule.") as tmp:
+        tmpdir = Path(tmp)
+        with temp_out.open("wb") as raw:
+            with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as gz:
+                with tarfile.open(fileobj=gz, mode="w", format=tarfile.PAX_FORMAT) as tar:
+                    add_bytes(tar, "CAPSULE/INFO.txt", ("\n".join(info_lines)).encode("utf-8"), args.source_date_epoch)
+                    for name, directory, commit, _, _ in repos:
+                        tar_path = tmpdir / f"{name}.tar"
+                        git_archive(directory, commit, name, tar_path)
+                        add_tar_file(tar, tar_path, args.source_date_epoch)
+                        tar_path.unlink()
+    temp_out.replace(output)
+    digest = hashlib.sha256(output.read_bytes()).hexdigest()
+    print(f"build-source-capsule: wrote {output} ({output.stat().st_size} bytes, sha256 {digest})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

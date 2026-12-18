@@ -47,6 +47,13 @@ jobs:
           mkdir -p dist
           ./scripts/mote-lock verify --frozen --json | tee dist/mote-lock.json
 
+      - name: Build source capsule
+        run: |
+          mkdir -p dist
+          epoch=$(git show -s --format=%ct HEAD)
+          version=$(date -u -d "@$epoch" +%Y.%m.%d)
+          ./scripts/build-source-capsule --out "dist/mote-sources-$version.tar.gz" --version "$version" --source-date-epoch "$epoch"
+
       - name: Installer checks
         run: |
           bash tests/installer/static.sh
@@ -80,3 +87,4 @@ jobs:
             dist/mote-lock.json
             dist/offline-source/build-receipt.json
             dist/offline-source/build-receipt.json.sig
+            dist/mote-sources-*.tar.gz

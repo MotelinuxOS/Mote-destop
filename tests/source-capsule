@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+tool="$root/scripts/build-source-capsule"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/mote-capsule-test.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+fail() { echo "source-capsule-test: FAIL: $*" >&2; exit 1; }
+
+mkdir -p "$tmp/app" "$tmp/catalog"
+for repo in app catalog; do
+    git -C "$tmp/$repo" init -q
+    git -C "$tmp/$repo" config user.email test@example.invalid
+    git -C "$tmp/$repo" config user.name test
+    printf '%s\n' "$repo content" > "$tmp/$repo/README"
+    git -C "$tmp/$repo" add README
+    git -C "$tmp/$repo" commit -qm init
+done
+ref=$(git -C "$tmp/catalog" rev-parse HEAD)
+cat > "$tmp/app/mote.lock" <<EOF
+version = 1
+
+[[inputs]]
+name = "mote-catalog"
+repository = "MotelinuxOS/mote-catalog"
+ref = "$ref"
+tree_sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+path = "../catalog"
+EOF
+
+# Uncommitted changes must not enter the capsule.
+printf 'uncommitted\n' >> "$tmp/catalog/README"
+
+"$tool" --out "$tmp/out1.tar.gz" --version 1.2.3 --repo-root "$tmp/app" \
+    --source-date-epoch 1797600000 >/dev/null
+"$tool" --out "$tmp/out2.tar.gz" --version 1.2.3 --repo-root "$tmp/app" \
+    --source-date-epoch 1797600000 >/dev/null
+if ! cmp -s "$tmp/out1.tar.gz" "$tmp/out2.tar.gz"; then
+    fail "capsule output is not deterministic"
+fi
+python3 - "$tmp/out1.tar.gz" <<'PY'
+import sys, tarfile
+with tarfile.open(sys.argv[1], "r:gz") as tar:
+    names = tar.getnames()
+    assert "CAPSULE/INFO.txt" in names, names
+    assert "mote-desktop/README" in names, names
+    assert "mote-catalog/README" in names, names
+    info = tar.extractfile("CAPSULE/INFO.txt").read().decode()
+    assert "version=1.2.3" in info
+    assert "mote-catalog" in info
+    assert "mote-desktop" in info
+    readme = tar.extractfile("mote-catalog/README").read().decode()
+    assert readme == "catalog content\n", repr(readme)
+    for member in tar.getmembers():
+        if member.isfile():
+            assert member.uid == 0 and member.gid == 0
+            assert member.mtime == 1797600000
+print("capsule content OK")
+PY
+
+# Missing locked commit must fail.
+sed -i.bak "s/$ref/$(printf 'f%.0s' {1..40})/" "$tmp/app/mote.lock" 2>/dev/null || \
+    python3 - "$tmp/app/mote.lock" "$ref" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read().replace(sys.argv[2], "f" * 40)
+open(p, "w").write(s)
+PY
+if "$tool" --out "$tmp/out3.tar.gz" --version 1.2.3 --repo-root "$tmp/app" \
+    --source-date-epoch 1797600000 >/dev/null 2>&1; then
+    fail "capsule accepted missing locked commit"
+fi
+echo "OK: source-capsule tests"

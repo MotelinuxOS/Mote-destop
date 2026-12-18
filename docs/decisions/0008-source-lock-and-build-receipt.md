@@ -55,6 +55,8 @@
 - `mote.lock`（当前锁定 `mote-catalog`）、`scripts/mote-lock verify|update|diff|hash`、`tests/mote-lock` 独立测试、发布工作流 `iso.yml` 从 `mote.lock` 读 Catalog ref 并运行 `verify --frozen` 且上传 `dist/mote-lock.json`、开发工作流跟随 `main` 并记录 commit；
 - 独立签名构建回执 `build-receipt.json`：`scripts/build-receipt` 生成，包含版本、`SOURCE_DATE_EPOCH`、manifest 摘要/镜像摘要/包数/内核、桌面与 Catalog commit、`mote.lock` 摘要及 pinned/actual 输入、构建工具版本、签名 key id/指纹；`build-offline-source.sh` 用与 manifest 相同的发布/开发 key 签名为 `build-receipt.json.sig` 并就地 `gpgv` 验签；`build-iso.sh` 把回执与签名放进 Live ISO `/opt/mote/source/`；`verify-iso.sh --offline-source` 验签并核对 `manifest_sha256`；`iso.yml` 上传回执 artifact；`tests/build-receipt` 测试字段与摘要。
 
-未实现：已安装系统内的回执保留/展示（当前仅 ISO `/opt/mote/source/` 与 release/构建 artifact）、源胶囊生成与镜像同步、一次性 UEFI VM 实测。
+- 可选源胶囊：`scripts/build-source-capsule` 在临时目录用 `git archive` 打包本仓库提交树 + `mote.lock` 各输入锁定提交的提交树（只含已提交内容，不含未提交工作树、Arch 包或未跟踪的嵌套仓库），输出确定性 `.tar.gz`（mtime=0、固定 `SOURCE_DATE_EPOCH`、uid/gid=0、PAX 格式、`CAPSULE/INFO.txt` 记录版本/commit/树摘要/lock 摘要）；`tests/source-capsule` 验证确定性与内容；`iso.yml` 构建 `dist/mote-sources-<version>.tar.gz` 并上传 artifact。
+
+未实现：已安装系统内的回执保留/展示（当前仅 ISO `/opt/mote/source/` 与 release/构建 artifact）、源胶囊上传到 GitHub/GitCode Release 与镜像回拉校验、一次性 UEFI VM 实测。
 
 验收（后续补齐）：`--frozen` 通过/漂移/脏树/树摘要不符/缺 commit 五种状态；同锁重建与回执验签；源胶囊恢复；撤回与旧版本审计。
