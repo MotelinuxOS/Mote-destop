@@ -642,6 +642,27 @@ fn parse_first_key_fingerprint(text: &str) -> Result<String, String> {
     Err("Mote 仓库公钥缺少有效指纹".into())
 }
 
+fn choose_mirrorlist_text(
+    target_has_servers: bool,
+    live: Option<&str>,
+    selection: Option<&net::MirrorSelection>,
+) -> Result<Option<String>, String> {
+    if let (Some(live), Some(selection)) = (live, selection) {
+        if selection.reachable > 0 {
+            return Ok(Some(selection.text.clone()));
+        }
+        if !target_has_servers {
+            return Ok(Some(live.to_string()));
+        }
+        return Ok(None);
+    }
+    if target_has_servers {
+        Ok(None)
+    } else {
+        Err("目标系统缺少 Arch 镜像列表".into())
+    }
+}
+
 fn initialize_target_keyring(root: &Path, trust_mote_repo: bool) -> Result<(), String> {
     run_chroot(root, &["pacman-key".into(), "--init".into()])?;
     run_chroot(
@@ -1153,12 +1174,12 @@ fn install_payload(
     let mirror_ok = fs::read_to_string(&mirror_target)
         .map(|t| t.lines().any(|l| l.trim_start().starts_with("Server")))
         .unwrap_or(false);
-    if !mirror_ok {
-        let live_mirror = live_mirror
-            .clone()
-            .ok_or_else(|| wf("configure", "目标系统缺少 Arch 镜像列表"))?;
-        let selection = net::select_mirrorlist(&live_mirror);
-        write_target(mount_root, "/etc/pacman.d/mirrorlist", &selection.text, 0o644)
+    let selection = live_mirror.as_deref().map(net::select_mirrorlist);
+    let mirror_text =
+        choose_mirrorlist_text(mirror_ok, live_mirror.as_deref(), selection.as_ref())
+            .map_err(|e| wf("configure", e))?;
+    if let Some(text) = mirror_text {
+        write_target(mount_root, "/etc/pacman.d/mirrorlist", &text, 0o644)
             .map_err(|e| wf("configure", e))?;
     }
     if let Some(candidates) = live_mirror {
@@ -1656,6 +1677,37 @@ mod tests {
         std::os::unix::fs::symlink("../custom/os-release", &etc).unwrap();
         assert!(validate_os_release_existing(&etc).is_err());
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn mirrorlist_choice_ranks_when_reachable_even_with_existing_target_mirrorlist() {
+        let live = "Server = https://old.example/$repo/os/$arch\n";
+        let online = net::select_mirrorlist_with(live, |_| {
+            Ok(std::time::Duration::from_millis(10))
+        });
+        let chosen = choose_mirrorlist_text(true, Some(live), Some(&online))
+            .unwrap()
+            .unwrap();
+        assert!(chosen.contains("Mote selected Arch mirrors"));
+        assert!(chosen.contains("https://old.example/$repo/os/$arch"));
+
+        let offline = net::select_mirrorlist_with(live, |_| {
+            Err(net::MirrorError {
+                network: true,
+                message: "offline".into(),
+            })
+        });
+        assert_eq!(
+            choose_mirrorlist_text(true, Some(live), Some(&offline)).unwrap(),
+            None
+        );
+        assert_eq!(
+            choose_mirrorlist_text(false, Some(live), Some(&offline))
+                .unwrap()
+                .as_deref(),
+            Some(live)
+        );
+        assert!(choose_mirrorlist_text(false, None, None).is_err());
     }
 
     #[test]
