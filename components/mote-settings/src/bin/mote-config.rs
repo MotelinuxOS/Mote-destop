@@ -1,4 +1,5 @@
 use mote_settings::boot::{self, DEFAULT_ENTRIES_DIR};
+use mote_settings::{screensaver, wallpaper};
 use mote_style::{Accent, Style};
 use std::{
     env, fs,
@@ -8,12 +9,18 @@ use std::{
     process,
 };
 
-const KEYS: [&str; 5] = [
+const KEYS: [&str; 11] = [
     "appearance.mode",
     "appearance.accent",
     "appearance.motion",
     "launcher.program",
     "boot.splash",
+    "wallpaper.image",
+    "wallpaper.mode",
+    "wallpaper.color",
+    "screensaver.enabled",
+    "screensaver.timeout",
+    "screensaver.lock_timeout",
 ];
 
 unsafe extern "C" {
@@ -81,6 +88,10 @@ fn mode() -> &'static str {
     }
 }
 
+fn wallpaper_path() -> Result<PathBuf, String> {
+    wallpaper::config_path()
+}
+
 fn default_value(key: &str) -> Result<&'static str, String> {
     match key {
         "appearance.mode" => Ok(mode()),
@@ -92,6 +103,12 @@ fn default_value(key: &str) -> Result<&'static str, String> {
         }),
         "launcher.program" => Ok("auto"),
         "boot.splash" => Ok("on"),
+        "wallpaper.image" => Ok(wallpaper::DEFAULT_IMAGE),
+        "wallpaper.mode" => Ok(wallpaper::DEFAULT_MODE),
+        "wallpaper.color" => Ok(wallpaper::DEFAULT_COLOR),
+        "screensaver.enabled" => Ok(screensaver::enabled_key(screensaver::DEFAULT_ENABLED)),
+        "screensaver.timeout" => Ok(screensaver::DEFAULT_TIMEOUT_TEXT),
+        "screensaver.lock_timeout" => Ok(screensaver::DEFAULT_LOCK_TIMEOUT_TEXT),
         _ => Err(format!("unknown key: {key}")),
     }
 }
@@ -103,6 +120,11 @@ fn allowed(key: &str) -> Result<Vec<&'static str>, String> {
         "appearance.motion" => Ok(vec!["normal", "reduced"]),
         "launcher.program" => Ok(vec!["auto", "fuzzel", "mote-launcher"]),
         "boot.splash" => Ok(vec!["on", "off"]),
+        "wallpaper.image" => Ok(vec![]),
+        "wallpaper.mode" => Ok(wallpaper::MODES.to_vec()),
+        "wallpaper.color" => Ok(vec![]),
+        "screensaver.enabled" => Ok(vec!["on", "off"]),
+        "screensaver.timeout" | "screensaver.lock_timeout" => Ok(vec![]),
         _ => Err(format!("unknown key: {key}")),
     }
 }
@@ -114,6 +136,12 @@ fn description(key: &str) -> &'static str {
         "appearance.motion" => "是否减少动画",
         "launcher.program" => "面板/快捷键使用的应用启动器",
         "boot.splash" => "开机 Plymouth 启动画面/动画（需系统授权，重启生效）",
+        "wallpaper.image" => "桌面壁纸图片绝对路径（PNG/JPEG）；修改后运行 mote-wallpaper apply",
+        "wallpaper.mode" => "壁纸缩放方式",
+        "wallpaper.color" => "壁纸底色（六位十六进制 RRGGBB）",
+        "screensaver.enabled" => "是否显示 Mote Grid 空闲屏保动画（不关闭 swaylock 锁屏）",
+        "screensaver.timeout" => "空闲多少秒后显示屏保（30–86400；须小于 lock_timeout）",
+        "screensaver.lock_timeout" => "空闲多少秒后交给 swaylock 锁屏（60–86400；须大于 timeout）",
         _ => "",
     }
 }
@@ -123,6 +151,8 @@ fn reload_hint(key: &str) -> &'static str {
         "appearance.mode" | "appearance.accent" | "appearance.motion" => "relogin",
         "launcher.program" => "next-launch",
         "boot.splash" => "reboot",
+        "wallpaper.image" | "wallpaper.mode" | "wallpaper.color" => "wallpaper",
+        "screensaver.enabled" | "screensaver.timeout" | "screensaver.lock_timeout" => "relogin",
         _ => "none",
     }
 }
@@ -213,6 +243,12 @@ fn current_value(key: &str) -> Result<String, String> {
         .into()),
         "launcher.program" => launcher_program(),
         "boot.splash" => boot_splash(),
+        "wallpaper.image" => Ok(wallpaper::load()?.image),
+        "wallpaper.mode" => Ok(wallpaper::load()?.mode),
+        "wallpaper.color" => Ok(wallpaper::load()?.color),
+        "screensaver.enabled" => Ok(screensaver::enabled_key(screensaver::load()?.enabled).into()),
+        "screensaver.timeout" => Ok(screensaver::load()?.timeout.to_string()),
+        "screensaver.lock_timeout" => Ok(screensaver::load()?.lock_timeout.to_string()),
         _ => Err(format!("unknown key: {key}")),
     }
 }
@@ -222,11 +258,21 @@ fn file_for(key: &str) -> Result<PathBuf, String> {
         "appearance.mode" | "appearance.accent" | "appearance.motion" => appearance_path(),
         "launcher.program" => launcher_path(),
         "boot.splash" => Ok(PathBuf::from(DEFAULT_ENTRIES_DIR)),
+        "wallpaper.image" | "wallpaper.mode" | "wallpaper.color" => wallpaper_path(),
+        "screensaver.enabled" | "screensaver.timeout" | "screensaver.lock_timeout" => {
+            screensaver::config_path()
+        }
         _ => Err(format!("unknown key: {key}")),
     }
 }
 
 fn normalize_value(key: &str, value: &str) -> Result<String, String> {
+    if let Some(field) = key.strip_prefix("wallpaper.") {
+        return wallpaper::validate_field(field, value);
+    }
+    if let Some(field) = key.strip_prefix("screensaver.") {
+        return screensaver::validate_field(field, value);
+    }
     let allowed = allowed(key)?;
     if !allowed.contains(&value) {
         return Err(format!(
@@ -343,6 +389,8 @@ fn apply_changes(
     let mut appearance_lines: Option<Vec<String>> = None;
     let mut launcher_value: Option<Option<String>> = None;
     let mut boot_value: Option<Option<String>> = None;
+    let mut wallpaper_changes: Vec<(String, Option<String>)> = Vec::new();
+    let mut screensaver_changes: Vec<(String, Option<String>)> = Vec::new();
     let mut reload = std::collections::BTreeSet::new();
     let mut changed = Vec::new();
 
@@ -362,7 +410,11 @@ fn apply_changes(
         }
         changed.push(key.clone());
         reload.insert(reload_hint(key));
-        if key.starts_with("appearance.") {
+        if let Some(short) = key.strip_prefix("wallpaper.") {
+            wallpaper_changes.push((short.to_string(), value.clone()));
+        } else if let Some(short) = key.strip_prefix("screensaver.") {
+            screensaver_changes.push((short.to_string(), value.clone()));
+        } else if key.starts_with("appearance.") {
             let lines = match &mut appearance_lines {
                 Some(lines) => lines,
                 None => {
@@ -406,6 +458,22 @@ fn apply_changes(
                 }
             }
         }
+    }
+    if !wallpaper_changes.is_empty() {
+        let changes: Vec<(&str, Option<&str>)> = wallpaper_changes
+            .iter()
+            .map(|(field, value)| (field.as_str(), value.as_deref()))
+            .collect();
+        let path = wallpaper::update_fields(&changes, dry_run)?;
+        touched.push(path.display().to_string());
+    }
+    if !screensaver_changes.is_empty() {
+        let changes: Vec<(&str, Option<&str>)> = screensaver_changes
+            .iter()
+            .map(|(field, value)| (field.as_str(), value.as_deref()))
+            .collect();
+        let path = screensaver::update_fields(&changes, dry_run)?;
+        touched.push(path.display().to_string());
     }
     let mut privileged_changed = false;
     if let Some(value) = boot_value {
@@ -468,9 +536,16 @@ fn schema_json() -> String {
         let file = file_for(key)
             .map(|p| p.display().to_string())
             .unwrap_or_default();
+        let kind = match key {
+            "wallpaper.image" => "path",
+            "wallpaper.color" => "color",
+            "screensaver.timeout" | "screensaver.lock_timeout" => "integer",
+            _ => "enum",
+        };
         items.push(format!(
-            "{{\"key\":{},\"type\":\"enum\",\"values\":[{}],\"default\":{},\"current\":{},\"file\":{},\"reload\":{},\"privileged\":{},\"scope\":{},\"description\":{}}}",
+            "{{\"key\":{},\"type\":{},\"values\":[{}],\"default\":{},\"current\":{},\"file\":{},\"reload\":{},\"privileged\":{},\"scope\":{},\"description\":{}}}",
             json_escape(key),
+            json_escape(kind),
             allowed_json,
             json_escape(default),
             json_escape(&current),
@@ -490,7 +565,22 @@ fn cmd_schema(json: bool) -> Result<(), String> {
         return Ok(());
     }
     for key in KEYS {
-        let allowed = allowed(key).unwrap_or_default().join("|");
+        let allowed = match key {
+            "wallpaper.image" => "绝对路径 PNG/JPEG".to_string(),
+            "wallpaper.color" => "RRGGBB".to_string(),
+            "screensaver.enabled" => "on|off".to_string(),
+            "screensaver.timeout" => format!(
+                "{}–{} 秒",
+                screensaver::MIN_TIMEOUT,
+                screensaver::MAX_TIMEOUT
+            ),
+            "screensaver.lock_timeout" => format!(
+                "{}–{} 秒",
+                screensaver::MIN_LOCK_TIMEOUT,
+                screensaver::MAX_LOCK_TIMEOUT
+            ),
+            _ => allowed(key).unwrap_or_default().join("|"),
+        };
         let current = current_value(key).unwrap_or_else(|_| "unavailable".into());
         println!(
             "{key}={current}  (allowed: {allowed}; default: {}; reload: {}; scope: {})  {}",
@@ -637,6 +727,8 @@ fn cmd_validate() -> Result<(), String> {
             }
         }
     }
+    wallpaper::validate_file()?;
+    screensaver::validate_file()?;
     println!("OK");
     Ok(())
 }
@@ -687,6 +779,50 @@ fn cmd_diff() -> Result<(), String> {
         println!("boot.splash: on (default) -> {splash} (current)");
         differences += 1;
     }
+    let wallpaper = wallpaper::load()?;
+    let default_wallpaper = wallpaper::Wallpaper::default();
+    for (key, default, current) in [
+        (
+            "wallpaper.image",
+            &default_wallpaper.image,
+            &wallpaper.image,
+        ),
+        ("wallpaper.mode", &default_wallpaper.mode, &wallpaper.mode),
+        (
+            "wallpaper.color",
+            &default_wallpaper.color,
+            &wallpaper.color,
+        ),
+    ] {
+        if default != current {
+            println!("{key}: {default} (default) -> {current} (current)");
+            differences += 1;
+        }
+    }
+    let saver = screensaver::load()?;
+    let default_saver = screensaver::Screensaver::default();
+    for (key, default, current) in [
+        (
+            "screensaver.enabled",
+            screensaver::enabled_key(default_saver.enabled).to_string(),
+            screensaver::enabled_key(saver.enabled).to_string(),
+        ),
+        (
+            "screensaver.timeout",
+            default_saver.timeout.to_string(),
+            saver.timeout.to_string(),
+        ),
+        (
+            "screensaver.lock_timeout",
+            default_saver.lock_timeout.to_string(),
+            saver.lock_timeout.to_string(),
+        ),
+    ] {
+        if default != current {
+            println!("{key}: {default} (default) -> {current} (current)");
+            differences += 1;
+        }
+    }
     if differences == 0 {
         println!("no differences from defaults");
     }
@@ -698,6 +834,13 @@ fn cmd_info(json: bool) -> Result<(), String> {
     let launcher = launcher_program()?;
     let appearance_file = appearance_path()?.display().to_string();
     let launcher_file = launcher_path()?.display().to_string();
+    let wallpaper_file = wallpaper_path()?.display().to_string();
+    let wall = wallpaper::load().unwrap_or_default();
+    let screensaver_file = screensaver::config_path()?.display().to_string();
+    let saver = screensaver::load().unwrap_or_default();
+    let saver_enabled = screensaver::enabled_key(saver.enabled);
+    let saver_timeout = saver.timeout.to_string();
+    let saver_lock_timeout = saver.lock_timeout.to_string();
     let session = env::var("XDG_SESSION_TYPE").unwrap_or_default();
     let desktop = env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     let fuzzel = available("fuzzel");
@@ -716,9 +859,13 @@ fn cmd_info(json: bool) -> Result<(), String> {
                 "\"current_desktop\":{},",
                 "\"appearance_file\":{},",
                 "\"launcher_file\":{},",
+                "\"wallpaper_file\":{},",
+                "\"screensaver_file\":{},",
                 "\"launchers\":{{\"fuzzel\":{},\"mote-launcher\":{}}},",
                 "\"appearance\":{{\"mode\":{},\"accent\":{},\"motion\":{}}},",
                 "\"launcher\":{{\"program\":{}}},",
+                "\"wallpaper\":{{\"image\":{},\"mode\":{},\"color\":{}}},",
+                "\"screensaver\":{{\"enabled\":{},\"timeout\":{},\"lock_timeout\":{}}},",
                 "\"boot_splash\":{}",
                 "}}"
             ),
@@ -727,6 +874,8 @@ fn cmd_info(json: bool) -> Result<(), String> {
             json_escape(&desktop),
             json_escape(&appearance_file),
             json_escape(&launcher_file),
+            json_escape(&wallpaper_file),
+            json_escape(&screensaver_file),
             json_bool(fuzzel),
             json_bool(mote_launcher),
             json_escape(if style.dark { "dark" } else { "light" }),
@@ -737,6 +886,12 @@ fn cmd_info(json: bool) -> Result<(), String> {
                 "normal"
             }),
             json_escape(&launcher),
+            json_escape(&wall.image),
+            json_escape(&wall.mode),
+            json_escape(&wall.color),
+            json_escape(saver_enabled),
+            json_escape(&saver_timeout),
+            json_escape(&saver_lock_timeout),
             splash_json
         );
     } else {
@@ -745,6 +900,8 @@ fn cmd_info(json: bool) -> Result<(), String> {
         println!("desktop: {desktop}");
         println!("appearance_file: {appearance_file}");
         println!("launcher_file: {launcher_file}");
+        println!("wallpaper_file: {wallpaper_file}");
+        println!("screensaver_file: {screensaver_file}");
         println!(
             "appearance: mode={} accent={} motion={}",
             if style.dark { "dark" } else { "light" },
@@ -757,6 +914,14 @@ fn cmd_info(json: bool) -> Result<(), String> {
         );
         println!("launcher: program={launcher}");
         println!("available_launchers: fuzzel={fuzzel} mote-launcher={mote_launcher}");
+        println!(
+            "wallpaper: image={} mode={} color={}",
+            wall.image, wall.mode, wall.color
+        );
+        println!(
+            "screensaver: enabled={} timeout={} lock_timeout={}",
+            saver_enabled, saver_timeout, saver_lock_timeout
+        );
         println!(
             "boot_splash: {}",
             splash.as_deref().unwrap_or("unavailable")
@@ -779,9 +944,11 @@ Usage:
   mote-config validate
   mote-config diff
 
-Keys: appearance.mode, appearance.accent, appearance.motion, launcher.program, boot.splash
-Config files: $XDG_CONFIG_HOME/mote/appearance, $XDG_CONFIG_HOME/mote/launcher
+Keys: appearance.mode, appearance.accent, appearance.motion, launcher.program, boot.splash, wallpaper.image, wallpaper.mode, wallpaper.color, screensaver.enabled, screensaver.timeout, screensaver.lock_timeout
+Config files: $XDG_CONFIG_HOME/mote/appearance, $XDG_CONFIG_HOME/mote/launcher, $XDG_CONFIG_HOME/mote/wallpaper, $XDG_CONFIG_HOME/mote/screensaver
 System key boot.splash edits /boot/loader/entries/mote-linux*.conf via pkexec (reboot required)
+Wallpaper changes return reload: wallpaper; run 'mote-wallpaper apply' to switch the current session
+Screensaver changes return reload: relogin; they drive swayidle at the next login
 "
     );
 }

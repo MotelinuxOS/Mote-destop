@@ -1,6 +1,6 @@
 # 桌面配置的标准 CLI 接口（提案）
 
-状态：**第一版已实现**（2026-12-18）：`mote-config` CLI 随 `mote-settings` 包安装，覆盖 `appearance.*`、`launcher.program` 与 `boot.splash`、`info`/`schema`/`list`/`get`/`set`/`unset`/`validate`/`diff`，含集成测试；其余键与 GUI 共用库为后续提案。目标：让用户和 AI 助手通过固定的、可校验的命令调整 Mote 桌面外观与行为，而不是猜测配置文件格式或执行任意脚本。遵守 [Mote Grid 交互规范](grid-desktop.md) 与 [ADR 0001](decisions/0001-arch-baseline.md)（无常驻服务、事件驱动、不新增第二套数据源）。
+状态：**第一版已实现**（2026-12-18）：`mote-config` CLI 随 `mote-settings` 包安装，覆盖 `appearance.*`、`launcher.program`、`boot.splash`、`wallpaper.*` 与 `screensaver.*`、`info`/`schema`/`list`/`get`/`set`/`unset`/`validate`/`diff`，含集成测试；其余键与 GUI 共用库为后续提案。目标：让用户和 AI 助手通过固定的、可校验的命令调整 Mote 桌面外观与行为，而不是猜测配置文件格式或执行任意脚本。遵守 [Mote Grid 交互规范](grid-desktop.md) 与 [ADR 0001](decisions/0001-arch-baseline.md)（无常驻服务、事件驱动、不新增第二套数据源）。
 
 ## 1. 问题
 
@@ -47,7 +47,7 @@ mote-config validate                      # 校验现有文件；不修改
 mote-config diff                          # 当前值 vs 默认值
 ```
 
-`--reload` 自动重启组件尚未实现；`set`/`unset` 只返回 `reload: relogin|next-launch|reboot|none` 提示。`validate` 目前只校验本地文件，不接受任意路径参数。
+`--reload` 自动重启组件尚未实现；`set`/`unset` 只返回 `reload: relogin|next-launch|reboot|wallpaper|none` 提示。`wallpaper.*` 修改后由 `mote-wallpaper apply` 显式切换当前会话（无守护进程）。`screensaver.*` 由 `mote-idle` 在下次登录启动 `swayidle` 时读取；关闭屏保不会关闭 `swaylock` 空闲锁屏。`validate` 目前只校验本地文件，不接受任意路径参数。
 
 首批键（均有现成实现或明确来源）：
 
@@ -57,6 +57,12 @@ mote-config diff                          # 当前值 vs 默认值
 | `appearance.accent` | `mote/appearance` | `iris`、`ocean`、`mono`、`amber`、`rose`、`mint` | 同上 |
 | `appearance.motion` | `mote/appearance` | `normal`、`reduced` | 同上 |
 | `launcher.program` | `mote/launcher` | `auto`、`fuzzel`、`mote-launcher` | 下次打开启动器 |
+| `wallpaper.image` | `mote/wallpaper` | 绝对路径 PNG/JPEG（保存前校验可读与文件头） | `mote-wallpaper apply`（保存后立即） |
+| `wallpaper.mode` | `mote/wallpaper` | `fill`、`fit`、`stretch`、`center`、`tile` | 同上 |
+| `wallpaper.color` | `mote/wallpaper` | 六位十六进制 `RRGGBB`（无壁纸时底色） | 同上 |
+| `screensaver.enabled` | `mote/screensaver` | `on`、`off`（默认 `on`；关闭只停 Mote Grid 屏保动画，不关闭锁屏） | 重登（`mote-idle` 读取） |
+| `screensaver.timeout` | `mote/screensaver` | 整数秒，30–86400（默认 300；须小于 `lock_timeout`） | 同上 |
+| `screensaver.lock_timeout` | `mote/screensaver` | 整数秒，60–86400（默认 600；须大于 `timeout`） | 同上 |
 | `boot.splash`（系统级） | `/boot/loader/entries/mote-linux*.conf` | `on`、`off`；关闭时移除 `splash`、加入 `plymouth.enable=0`，不改 `quiet` 与 rescue/其他系统入口 | 重启；写入需 `pkexec` 授权（助手 `mote-system-config`），写前备份 `.bak` |
 | `launcher.favorites`（只读先做） | `mote-launcher/favorites` | 桌面 ID 列表 | 下次打开 |
 | `shortcuts.*`（只读先做） | `labwc/rc.xml` | 当前显式绑定；写回需 XML 适配器与重登 | 重登 |
@@ -68,8 +74,8 @@ mote-config diff                          # 当前值 vs 默认值
 1. `mote info --json` + `mote config schema --json`：确认当前会话与可配置范围；
 2. 给出建议和将要修改的键；
 3. 对每个改动执行 `mote config set ... --dry-run` 展示 diff；
-4. 用户确认后执行 `mote-config set ...` 并读回校验；
-5. 告知生效条件（重启面板/启动器或重新登录）。
+4. 用户确认后执行 `mote config set ...` 并读回校验；`wallpaper.*` 再显式执行 `mote-wallpaper apply`（或由设置页保存时调用）；
+5. 告知生效条件（重启面板/启动器、壁纸 helper 应用或重新登录）。
 
 AI 不应：执行任意 shell、直接编辑 XML/JSON 后不管格式、尝试安装/卸载 shell 或修改系统服务；需要这些能力时转交软件中心/polkit 流程并等待用户确认。
 
@@ -82,7 +88,17 @@ AI 不应：执行任意 shell、直接编辑 XML/JSON 后不管格式、尝试�
    - `info`/`schema`/`list`/`get`/`set`/`unset`/`validate`/`diff`，支持 `--json` 与 `--dry-run`；schema/list 标明 `privileged`/`scope`（user/system）
    - 特权助手：`components/mote-settings/src/bin/mote-system-config.rs`，仅支持 `get/set boot.splash=on|off`，拒绝非 root 写入；库逻辑与测试在 `src/boot.rs`
    - 测试：`components/mote-settings/tests/mote-config-cli.rs`（默认值/schema/info、dry-run、应用、未知键保留与备份、非法值拒绝、启动器可用性、diff）与 `src/boot.rs` 单元测试（只改 Mote 入口、幂等、dry-run、错误路径）
-2. 待做：让 mote-settings GUI 与 CLI 共用同一写入/备份实现（目前 GUI 的 `Style::save()` 仍只写三个键）；
-3. 待做：`shortcuts`（只读→受校验写回）与面板/终端/通知适配器；
-4. 待做：`--reload` 显式重启已知用户组件；不默认启用；
-5. 验收：在隔离 Arch Wayland 会话验证保存/重登、只读目录失败、非法值拒绝、损坏配置不写坏、无 Wayland 时 CLI 仍可查询、所有写入仅限用户配置目录（当前在开发机通过 CLI 集成测试，尚未在 Arch 实机验收）。
+2. ✅ 2026-12-18：壁纸切换接口落地：
+   - 共享库 `components/mote-settings/src/wallpaper.rs`：解析/校验/原子写入 `$XDG_CONFIG_HOME/mote/wallpaper`，校验 PNG/JPEG 文件头、模式枚举与 `RRGGBB` 颜色；保留未知行与备份；由 `mote-config` 与设置页共用
+   - `mote-config` 新增 `wallpaper.image/mode/color` 键（`schema` 类型 `path`/`enum`/`color`，`reload: wallpaper`）
+   - `packages/mote-session/mote-wallpaper` helper：读取配置、只替换 PID 文件记录的自家 `swaybg`，由 `mote-session-startup` 启动；无守护进程/轮询；`tests/desktop/session-scripts` 含 stub `swaybg` 测试
+   - 设置中心「壁纸」页：内置 Mote Grid + 6 张 Mote Design 墙纸（1080p PNG，保留 MIT 声明）、CPUI 系统文件选择器（portal/zenity/kdialog）、拖放图片、绝对路径输入、缩放方式、备用底色色板；PNG/JPEG 小图预览；保存调用 `mote-wallpaper apply`，不可读/非 PNG/JPG 拒绝写入；预览与保存分离
+   - 渲染器复用 `swaybg`（不新增 `swww`/自研渲染器）；最低标准机器 PSS/空闲 CPU 仍待 Arch/VM 实测
+3. ✅ 2026-12-18：屏保配置接口落地：
+   - 共享库 `components/mote-settings/src/screensaver.rs`：解析/校验/原子写入 `$XDG_CONFIG_HOME/mote/screensaver`，字段 `enabled=on|off`、`timeout`（30–86400 秒）、`lock_timeout`（60–86400 秒，须大于 `timeout`）；保留未知行、注释、备份与 0600
+   - `mote-config` 新增 `screensaver.enabled/timeout/lock_timeout`，`schema` 类型 `enum`/`integer`，`reload: relogin`；`info`/`diff`/`validate` 同步覆盖
+   - `packages/mote-session/mote-idle`：读取该配置并 `exec swayidle`，不新增守护进程；`mote-session-startup` 在会话启动时调用；关闭屏保时仍按 `lock_timeout` 交给 `swaylock`；`tests/desktop/session-scripts` 用 stub 验证默认、关闭、非法值与交叉校验回退
+4. 待做：让 mote-settings GUI 与 CLI 共用同一外观写入/备份实现（目前 GUI 的 `Style::save()` 仍只写三个键）；
+5. 待做：`shortcuts`（只读→受校验写回）与面板/终端/通知适配器；
+6. 待做：`--reload` 显式重启已知用户组件；不默认启用；
+7. 验收：在隔离 Arch Wayland 会话验证保存/重登、只读目录失败、非法值拒绝、损坏配置不写坏、无 Wayland 时 CLI 仍可查询、所有写入仅限用户配置目录、壁纸 helper 替换/停止与锁屏壁纸、屏保配置与 `mote-idle`/`swayidle`（当前在开发机通过 CLI/设置/helper/stub 测试，尚未在 Arch 实机验收）。

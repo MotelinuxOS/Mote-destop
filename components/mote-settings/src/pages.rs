@@ -2,7 +2,8 @@ use crate::{
     App, Choice, Icon, Settings, Ui,
     system::{self, Rows},
 };
-use cpui::Key;
+use cpui::{Bitmap, Color, FileDialog, FileDialogOutcome, Key};
+use mote_settings::wallpaper::{self, Wallpaper as WallpaperConfig};
 use mote_style::{Accent, Style};
 use std::sync::mpsc::{self, Receiver};
 
@@ -10,6 +11,7 @@ use std::sync::mpsc::{self, Receiver};
 enum Page {
     Defaults,
     Look,
+    Wallpaper,
     Displays,
     Keys,
     Power,
@@ -17,7 +19,7 @@ enum Page {
     About,
 }
 use Page::*;
-const NAV: [(Page, Icon, &str, &str, &str); 7] = [
+const NAV: [(Page, Icon, &str, &str, &str); 8] = [
     (
         Defaults,
         Icon::Layers,
@@ -31,6 +33,13 @@ const NAV: [(Page, Icon, &str, &str, &str); 7] = [
         "外观",
         "调整设置、启动器、顶栏和控制中心的配色与动画。",
         "颜色 主题 深色 浅色 动画 appearance theme",
+    ),
+    (
+        Wallpaper,
+        Icon::Image,
+        "壁纸",
+        "选择桌面背景图片、缩放方式与备用底色。",
+        "壁纸 背景 图片 wallpaper background image",
     ),
     (
         Displays,
@@ -68,6 +77,109 @@ const NAV: [(Page, Icon, &str, &str, &str); 7] = [
         "版本 内核 架构 wayland about linux",
     ),
 ];
+pub(super) struct WallpaperPage {
+    pub(super) draft: WallpaperConfig,
+    pub(super) saved: WallpaperConfig,
+    color_picker: Color,
+    preview: Option<Bitmap>,
+    preview_key: String,
+    pub(super) bundled: Vec<(String, String)>,
+    pub(super) note: String,
+}
+
+impl WallpaperPage {
+    fn new(preview: bool) -> Self {
+        let (saved, note) = if preview {
+            (WallpaperConfig::default(), String::new())
+        } else {
+            match wallpaper::load() {
+                Ok(wallpaper) => (wallpaper, String::new()),
+                Err(error) => (
+                    WallpaperConfig::default(),
+                    format!("无法读取壁纸配置：{error}"),
+                ),
+            }
+        };
+        let color_picker = wallpaper_color(&saved.color);
+        Self {
+            draft: saved.clone(),
+            saved,
+            color_picker,
+            preview: None,
+            preview_key: String::new(),
+            bundled: bundled_wallpapers(),
+            note,
+        }
+    }
+}
+
+fn bundled_wallpapers() -> Vec<(String, String)> {
+    let mut items: Vec<(String, String)> = wallpaper::bundled_images()
+        .into_iter()
+        .map(|path| {
+            let file = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("壁纸")
+                .to_string();
+            let label = if file == "mote-grid.png" {
+                "Mote Grid".to_string()
+            } else {
+                let stem = file.rsplit_once('.').map(|(stem, _)| stem).unwrap_or(&file);
+                let mut chars = stem.chars();
+                chars
+                    .next()
+                    .map(|first| first.to_uppercase().collect::<String>() + chars.as_str())
+                    .unwrap_or_else(|| stem.to_string())
+            };
+            (label, path.to_string_lossy().into_owned())
+        })
+        .collect();
+    let default = wallpaper::DEFAULT_IMAGE.to_string();
+    if !items.iter().any(|(_, path)| path == &default) {
+        items.insert(0, ("Mote Grid".into(), default));
+    }
+    items
+}
+
+fn wallpaper_color(hex: &str) -> Color {
+    wallpaper::color_rgb(hex)
+        .map(Color::hex)
+        .unwrap_or_else(|_| Color::hex(0x101015))
+}
+
+fn color_hex(color: Color) -> String {
+    let channel = |value: f32| ((value.clamp(0.0, 1.0) * 255.0 + 0.5) as u32) & 0xff;
+    format!(
+        "{:02x}{:02x}{:02x}",
+        channel(color.r),
+        channel(color.g),
+        channel(color.b)
+    )
+}
+
+fn load_wallpaper_preview(path: &str) -> Option<Bitmap> {
+    let bytes = std::fs::read(path).ok()?;
+    if bytes.len() < 24 || bytes.len() > 8 * 1024 * 1024 {
+        return None;
+    }
+    if bytes.starts_with(&[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) {
+        let width = u32::from_be_bytes(bytes[16..20].try_into().ok()?);
+        let height = u32::from_be_bytes(bytes[20..24].try_into().ok()?);
+        if width == 0
+            || height == 0
+            || u64::from(width).saturating_mul(u64::from(height)) > 4_000_000
+        {
+            return None;
+        }
+        return Bitmap::from_png(&bytes).ok();
+    }
+    if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        return Bitmap::from_jpeg(&bytes).ok();
+    }
+    None
+}
+
 enum Reply {
     Read(Option<Choice>),
     Apply(bool),
@@ -79,6 +191,7 @@ pub(super) struct Pages {
     query: String,
     pub saved: Style,
     draft: Style,
+    pub(super) wallpaper: WallpaperPage,
     rows: Rows,
     usage: Option<f64>,
     power: Option<Choice>,
@@ -100,6 +213,7 @@ impl Pages {
             query: String::new(),
             saved,
             draft: saved,
+            wallpaper: WallpaperPage::new(preview),
             rows: vec![],
             usage: None,
             power: None,
@@ -297,6 +411,198 @@ impl Pages {
                     .into();
                 } else {
                     self.note = "无法写入外观配置".into()
+                }
+                ui.request_repaint();
+            }
+        });
+    }
+    fn wallpaper(&mut self, preview: bool, ui: &mut Ui<'_>) {
+        match ui.file_dialog_outcome("wallpaper-image") {
+            Some(FileDialogOutcome::Chosen(paths)) => {
+                if let Some(path) = paths.first() {
+                    self.wallpaper.draft.image = path.to_string_lossy().into_owned();
+                    self.wallpaper.preview_key.clear();
+                    self.wallpaper.note.clear();
+                    ui.request_repaint();
+                }
+            }
+            Some(FileDialogOutcome::Unavailable) => {
+                self.wallpaper.note = "系统未提供文件选择器，请手动输入图片绝对路径".into();
+            }
+            _ => {}
+        }
+        if let Some(path) = ui.dropped_files().first() {
+            let supported = path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| {
+                    matches!(ext.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg")
+                });
+            if supported {
+                self.wallpaper.draft.image = path.to_string_lossy().into_owned();
+                self.wallpaper.preview_key.clear();
+                self.wallpaper.note.clear();
+                ui.request_repaint();
+            }
+        }
+        let path = self.wallpaper.draft.image.clone();
+        if self.wallpaper.preview_key != path {
+            self.wallpaper.preview = load_wallpaper_preview(&path);
+            self.wallpaper.preview_key = path;
+        }
+        let preview_bitmap = self.wallpaper.preview.clone();
+        let bundled = self.wallpaper.bundled.clone();
+        ui.card().w_fill().p(14).gap(8).children(|ui| {
+            if let Some(bitmap) = &preview_bitmap {
+                ui.image(bitmap).size(520, 84).alt("壁纸预览");
+            } else {
+                let fill = wallpaper_color(&self.wallpaper.draft.color);
+                ui.column().w_fill().h(84).bg(fill).p(12).children(|ui| {
+                    ui.text("壁纸预览").muted().text_sm();
+                });
+            }
+            ui.row().w_fill().items_center().gap(8).children(|ui| {
+                ui.text("内置壁纸").font_medium();
+                for (label, path) in &bundled {
+                    let active = self.wallpaper.draft.image == *path;
+                    let button = ui.button(label.as_str());
+                    let clicked = if active {
+                        button.primary()
+                    } else {
+                        button.outline()
+                    }
+                    .clicked();
+                    if clicked {
+                        self.wallpaper.draft.image = path.clone();
+                        self.wallpaper.preview_key.clear();
+                        self.wallpaper.note.clear();
+                        ui.request_repaint();
+                    }
+                }
+            });
+            ui.row().w_fill().items_center().gap(10).children(|ui| {
+                ui.text("图片路径").font_medium();
+                ui.spacer();
+                if ui.button("恢复默认").outline().clicked() {
+                    self.wallpaper.draft = WallpaperConfig::default();
+                    self.wallpaper.color_picker = wallpaper_color(&self.wallpaper.draft.color);
+                    self.wallpaper.preview_key.clear();
+                    self.wallpaper.note.clear();
+                    ui.request_repaint();
+                }
+                if ui.button("选择图片…").outline().clicked() {
+                    let mut dialog = FileDialog::open_file()
+                        .title("选择壁纸图片")
+                        .filter("图片", &["png", "jpg", "jpeg"]);
+                    if let Some(parent) = std::path::Path::new(&self.wallpaper.draft.image).parent()
+                        && parent.is_dir()
+                    {
+                        dialog = dialog.directory(parent);
+                    }
+                    ui.show_file_dialog("wallpaper-image", dialog);
+                }
+            });
+            let response = ui
+                .text_input(&mut self.wallpaper.draft.image)
+                .w_fill()
+                .aria_label("壁纸图片路径")
+                .placeholder("/path/to/wallpaper.png")
+                .response();
+            if response.changed() {
+                self.wallpaper.note.clear();
+                ui.request_repaint();
+            }
+            ui.row().w_fill().items_center().gap(12).children(|ui| {
+                ui.text("缩放方式").font_medium();
+                ui.spacer();
+                let options = [
+                    ("fill".to_string(), "填充（裁切铺满）".to_string()),
+                    ("fit".to_string(), "适应（完整显示）".to_string()),
+                    ("stretch".to_string(), "拉伸".to_string()),
+                    ("center".to_string(), "居中".to_string()),
+                    ("tile".to_string(), "平铺".to_string()),
+                ];
+                if ui
+                    .select(&mut self.wallpaper.draft.mode, &options)
+                    .w(230)
+                    .aria_label("壁纸缩放方式")
+                    .changed()
+                {
+                    self.wallpaper.note.clear();
+                    ui.request_repaint();
+                }
+            });
+            ui.row().w_fill().items_center().gap(12).children(|ui| {
+                ui.text("备用底色").font_medium();
+                ui.text("用于纯色或缺少图片时").text_sm().muted();
+                ui.spacer();
+                let presets = [
+                    Color::hex(0x101015),
+                    Color::hex(0x17171e),
+                    Color::hex(0x0c0e13),
+                    Color::hex(0xfafafa),
+                    Color::hex(0xac9aff),
+                    Color::hex(0x70d6bc),
+                ];
+                if ui
+                    .color_picker(&mut self.wallpaper.color_picker)
+                    .presets(&presets)
+                    .changed()
+                {
+                    self.wallpaper.draft.color = color_hex(self.wallpaper.color_picker);
+                    self.wallpaper.note.clear();
+                    ui.request_repaint();
+                }
+            });
+        });
+        ui.text("图片须为可读的绝对路径 PNG/JPEG；保存后立即用 swaybg 切换，无守护进程。")
+            .muted()
+            .text_sm();
+        ui.spacer();
+        let dirty = self.wallpaper.draft != self.wallpaper.saved;
+        ui.row().w_fill().gap(10).items_center().children(|ui| {
+            ui.text(if self.wallpaper.note.is_empty() {
+                if preview {
+                    "演示数据，不写入系统"
+                } else {
+                    "只更改当前用户的壁纸设置"
+                }
+            } else {
+                &self.wallpaper.note
+            })
+            .text_sm()
+            .muted();
+            ui.spacer();
+            if ui.button("撤销更改").outline().disabled(!dirty).clicked() {
+                self.wallpaper.draft = self.wallpaper.saved.clone();
+                self.wallpaper.color_picker = wallpaper_color(&self.wallpaper.draft.color);
+                self.wallpaper.preview_key.clear();
+                self.wallpaper.note.clear();
+                ui.request_repaint();
+            }
+            if ui.button("保存壁纸").primary().disabled(!dirty).clicked() {
+                if preview {
+                    self.wallpaper.saved = self.wallpaper.draft.clone();
+                    self.wallpaper.note = "仅更新预览".into();
+                } else {
+                    match wallpaper::save(&self.wallpaper.draft) {
+                        Ok(()) => {
+                            self.wallpaper.saved = self.wallpaper.draft.clone();
+                            let applied = std::process::Command::new("mote-wallpaper")
+                                .arg("apply")
+                                .status()
+                                .map(|status| status.success())
+                                .unwrap_or(false);
+                            self.wallpaper.note = if applied {
+                                "已保存并应用壁纸".into()
+                            } else {
+                                "已保存壁纸，但当前会话未能切换（下次登录生效）".into()
+                            };
+                        }
+                        Err(error) => {
+                            self.wallpaper.note = format!("无法保存：{error}");
+                        }
+                    }
                 }
                 ui.request_repaint();
             }
@@ -535,6 +841,7 @@ impl App for Settings {
                     match page {
                         Defaults => self.defaults(ui),
                         Look => self.pages.appearance(self.preview, ui),
+                        Wallpaper => self.pages.wallpaper(self.preview, ui),
                         Power => self.pages.power(self.preview, ui),
                         _ => self.pages.info(self.preview, ui),
                     }

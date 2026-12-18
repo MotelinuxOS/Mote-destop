@@ -293,6 +293,33 @@ mod tests {
         assert!(h.find(Role::Label, "仅更新预览").is_some());
     }
     #[test]
+    fn wallpaper_page_preview_requires_save() {
+        let mut h = preview();
+        h.click(Role::Button, "壁纸");
+        h.settle();
+        assert!(h.app.pages.wallpaper.draft == mote_settings::wallpaper::Wallpaper::default());
+        h.app.pages.wallpaper.draft.mode = "tile".into();
+        h.frame();
+        h.click(Role::Button, "保存壁纸");
+        assert_eq!(h.app.pages.wallpaper.saved.mode, "tile");
+        assert!(h.app.pages.wallpaper.note.contains("预览"));
+        h.app.pages.wallpaper.draft.mode = "fit".into();
+        h.frame();
+        h.click(Role::Button, "撤销更改");
+        h.frame();
+        assert_eq!(h.app.pages.wallpaper.draft.mode, "tile");
+        assert_eq!(h.app.pages.wallpaper.bundled[0].0, "Mote Grid");
+        h.app.pages.wallpaper.draft.image = "/tmp/custom.png".into();
+        h.settle();
+        h.click(Role::Button, "Mote Grid");
+        h.settle();
+        assert_eq!(
+            h.app.pages.wallpaper.draft.image,
+            mote_settings::wallpaper::DEFAULT_IMAGE
+        );
+    }
+
+    #[test]
     #[ignore = "manual preview export"]
     fn render() {
         let mut h = preview();

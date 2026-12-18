@@ -72,6 +72,19 @@ impl Environment {
         self.config.join("mote/launcher")
     }
 
+    fn wallpaper_file(&self) -> PathBuf {
+        self.config.join("mote/wallpaper")
+    }
+
+    fn screensaver_file(&self) -> PathBuf {
+        self.config.join("mote/screensaver")
+    }
+
+    fn wallpaper_png(&self) -> PathBuf {
+        let path = self.root.join("wall.png");
+        fs::write(&path, b"\x89PNG\r\n\x1a\nrest").unwrap();
+        path
+    }
 }
 
 impl Drop for Environment {
@@ -92,6 +105,12 @@ fn defaults_schema_and_info() {
     assert!(list.contains("appearance.accent=iris"));
     assert!(list.contains("appearance.motion=normal"));
     assert!(list.contains("launcher.program=auto"));
+    assert!(list.contains("wallpaper.image=/usr/share/mote/wallpapers/mote-grid.png"));
+    assert!(list.contains("wallpaper.mode=fill"));
+    assert!(list.contains("wallpaper.color=101015"));
+    assert!(list.contains("screensaver.enabled=on"));
+    assert!(list.contains("screensaver.timeout=300"));
+    assert!(list.contains("screensaver.lock_timeout=600"));
 
     let schema = env.stdout(&["schema"]);
     assert!(schema.contains("appearance.mode"));
@@ -100,6 +119,16 @@ fn defaults_schema_and_info() {
     assert!(schema.contains("boot.splash"));
     assert!(schema.contains("on|off"));
     assert!(schema.contains("scope: system"));
+    assert!(schema.contains("wallpaper.image"));
+    assert!(schema.contains("fill|fit|stretch|center|tile"));
+    assert!(schema.contains("RRGGBB"));
+    assert!(schema.contains("reload: wallpaper"));
+    assert!(schema.contains("screensaver.enabled"));
+    assert!(schema.contains("screensaver.timeout"));
+    assert!(schema.contains("screensaver.lock_timeout"));
+    assert!(schema.contains("reload: relogin"));
+    let schema_json = env.stdout(&["schema", "--json"]);
+    assert!(schema_json.contains("\"key\":\"screensaver.timeout\",\"type\":\"integer\""));
 
     let info = env.stdout(&["info", "--json"]);
     assert!(info.contains("\"version\""));
@@ -107,8 +136,14 @@ fn defaults_schema_and_info() {
     assert!(info.contains("\"mode\":\"light\""));
     assert!(info.contains("\"fuzzel\":false"));
     assert!(info.contains("\"boot_splash\""));
+    assert!(info.contains("\"wallpaper\":{\"image\""));
+    assert!(info.contains(
+        "\"screensaver\":{\"enabled\":\"on\",\"timeout\":\"300\",\"lock_timeout\":\"600\"}"
+    ));
     assert!(!env.appearance_file().exists());
     assert!(!env.launcher_file().exists());
+    assert!(!env.wallpaper_file().exists());
+    assert!(!env.screensaver_file().exists());
 }
 
 #[test]
@@ -208,3 +243,195 @@ fn diff_reports_changes() {
     assert!(diff.contains("iris (default) -> rose (current)"));
 }
 
+#[test]
+fn wallpaper_sets_safely_and_validates_inputs() {
+    let env = Environment::new("wallpaper");
+    let png = env.wallpaper_png();
+    let png_str = png.to_str().unwrap();
+    let dry = env.stdout(&[
+        "set",
+        &format!("wallpaper.image={png_str}"),
+        "wallpaper.mode=fit",
+        "wallpaper.color=#AABBCC",
+        "--dry-run",
+    ]);
+    assert!(dry.contains("would set wallpaper.image"));
+    assert!(dry.contains("would set wallpaper.mode"));
+    assert!(dry.contains("would set wallpaper.color"));
+    assert!(!env.wallpaper_file().exists());
+
+    let output = env.stdout(&[
+        "set",
+        &format!("wallpaper.image={png_str}"),
+        "wallpaper.mode=fit",
+        "wallpaper.color=#AABBCC",
+    ]);
+    assert!(output.contains("set wallpaper.image"));
+    assert!(output.contains("reload: wallpaper"));
+    let text = read(&env.wallpaper_file());
+    assert!(text.contains(&format!("image={png_str}")));
+    assert!(text.contains("mode=fit"));
+    assert!(text.contains("color=aabbcc"));
+    assert_eq!(env.stdout(&["get", "wallpaper.image"]).trim(), png_str);
+    assert_eq!(env.stdout(&["get", "wallpaper.mode"]).trim(), "fit");
+    assert_eq!(env.stdout(&["get", "wallpaper.color"]).trim(), "aabbcc");
+    assert_eq!(
+        fs::metadata(env.wallpaper_file())
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
+
+    fs::write(
+        env.wallpaper_file(),
+        format!("future=keep\nimage={png_str}\nmode=fit\ncolor=aabbcc\n"),
+    )
+    .unwrap();
+    env.stdout(&["set", "wallpaper.mode=tile"]);
+    let text = read(&env.wallpaper_file());
+    assert!(text.contains("future=keep"));
+    assert!(text.contains("mode=tile"));
+    assert!(read(&env.wallpaper_file().with_extension("bak")).contains("future=keep"));
+    let diff = env.stdout(&["diff"]);
+    assert!(diff.contains("wallpaper.mode"));
+    assert!(diff.contains("fill (default) -> tile (current)"));
+
+    env.stdout(&["unset", "wallpaper.color"]);
+    assert_eq!(env.stdout(&["get", "wallpaper.color"]).trim(), "101015");
+    env.stdout(&["unset", "wallpaper.image"]);
+    assert_eq!(
+        env.stdout(&["get", "wallpaper.image"]).trim(),
+        "/usr/share/mote/wallpapers/mote-grid.png"
+    );
+    assert_eq!(env.stdout(&["validate"]).trim(), "OK");
+
+    let missing = env.root.join("missing.png");
+    for args in [
+        vec![
+            "set".to_string(),
+            format!("wallpaper.image={}", missing.display()),
+        ],
+        vec![
+            "set".to_string(),
+            format!("wallpaper.image={}", env.wallpaper_file().display()),
+        ],
+        vec!["set".to_string(), "wallpaper.mode=bogus".to_string()],
+        vec!["set".to_string(), "wallpaper.color=12345".to_string()],
+    ] {
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        let output = env.run(&refs);
+        assert!(!output.status.success(), "{args:?} unexpectedly succeeded");
+    }
+
+    fs::write(
+        env.wallpaper_file(),
+        format!("image={png_str}\nmode=bogus\n"),
+    )
+    .unwrap();
+    let output = env.run(&["validate"]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("wallpaper.mode"));
+}
+
+#[test]
+fn screensaver_sets_safely_and_validates_inputs() {
+    let env = Environment::new("screensaver");
+    let dry = env.stdout(&[
+        "set",
+        "screensaver.enabled=off",
+        "screensaver.timeout=120",
+        "screensaver.lock_timeout=240",
+        "--dry-run",
+    ]);
+    assert!(dry.contains("would set screensaver.enabled"));
+    assert!(dry.contains("would set screensaver.timeout"));
+    assert!(dry.contains("would set screensaver.lock_timeout"));
+    assert!(!env.screensaver_file().exists());
+
+    let output = env.stdout(&[
+        "set",
+        "screensaver.enabled=off",
+        "screensaver.timeout=120",
+        "screensaver.lock_timeout=240",
+    ]);
+    assert!(output.contains("set screensaver.enabled"));
+    assert!(output.contains("reload: relogin"));
+    let text = read(&env.screensaver_file());
+    assert!(text.contains("enabled=off"));
+    assert!(text.contains("timeout=120"));
+    assert!(text.contains("lock_timeout=240"));
+    assert_eq!(env.stdout(&["get", "screensaver.enabled"]).trim(), "off");
+    assert_eq!(env.stdout(&["get", "screensaver.timeout"]).trim(), "120");
+    assert_eq!(
+        env.stdout(&["get", "screensaver.lock_timeout"]).trim(),
+        "240"
+    );
+    assert_eq!(
+        fs::metadata(env.screensaver_file())
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
+
+    fs::write(
+        env.screensaver_file(),
+        "future=keep\nenabled=off\ntimeout=120\nlock_timeout=240\n",
+    )
+    .unwrap();
+    env.stdout(&["set", "screensaver.enabled=on"]);
+    let text = read(&env.screensaver_file());
+    assert!(text.contains("future=keep"));
+    assert!(text.contains("enabled=on"));
+    assert!(read(&env.screensaver_file().with_extension("bak")).contains("future=keep"));
+    let diff = env.stdout(&["diff"]);
+    assert!(diff.contains("screensaver.timeout"));
+    assert!(diff.contains("300 (default) -> 120 (current)"));
+
+    env.stdout(&[
+        "set",
+        "screensaver.timeout=1200",
+        "screensaver.lock_timeout=2400",
+    ]);
+    assert_eq!(env.stdout(&["get", "screensaver.timeout"]).trim(), "1200");
+    assert_eq!(
+        env.stdout(&["get", "screensaver.lock_timeout"]).trim(),
+        "2400"
+    );
+    for args in [
+        vec!["set", "screensaver.enabled=maybe"],
+        vec!["set", "screensaver.timeout=29"],
+        vec!["set", "screensaver.lock_timeout=59"],
+        vec!["set", "screensaver.timeout=2400"],
+        vec!["set", "screensaver.lock_timeout=100"],
+    ] {
+        let output = env.run(&args);
+        assert!(!output.status.success(), "{args:?} unexpectedly succeeded");
+    }
+
+    env.stdout(&[
+        "unset",
+        "screensaver.enabled",
+        "screensaver.timeout",
+        "screensaver.lock_timeout",
+    ]);
+    assert_eq!(env.stdout(&["get", "screensaver.enabled"]).trim(), "on");
+    assert_eq!(env.stdout(&["get", "screensaver.timeout"]).trim(), "300");
+    assert_eq!(
+        env.stdout(&["get", "screensaver.lock_timeout"]).trim(),
+        "600"
+    );
+    assert_eq!(env.stdout(&["validate"]).trim(), "OK");
+
+    fs::write(
+        env.screensaver_file(),
+        "enabled=on\ntimeout=600\nlock_timeout=300\n",
+    )
+    .unwrap();
+    let output = env.run(&["validate"]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("screensaver.lock_timeout"));
+}
