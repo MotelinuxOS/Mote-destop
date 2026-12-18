@@ -192,15 +192,18 @@ end=$(date +%s)
     ' "$processes" | sort
     echo
     echo "Nonzero context-switch / CPU deltas across sampling window:"
-    awk -F'\t' '
+    clk_tck=$(getconf CLK_TCK 2>/dev/null || echo 100)
+    awk -F'\t' -v hz="$clk_tck" '
         NR == 1 { next }
         {
             pid = $2;
             if (!(pid in first_vol)) {
                 first_vol[pid] = $8; first_nonvol[pid] = $9; first_cpu[pid] = $10;
+                first_elapsed[pid] = $1 + 0;
                 comm[pid] = $4; comp[pid] = $5;
             }
             last_vol[pid] = $8; last_nonvol[pid] = $9; last_cpu[pid] = $10;
+            last_elapsed[pid] = $1 + 0;
             seen[pid] = 1;
         }
         END {
@@ -210,7 +213,10 @@ end=$(date +%s)
                 dn = last_nonvol[pid] - first_nonvol[pid];
                 dc = last_cpu[pid] - first_cpu[pid];
                 if (dv != 0 || dn != 0 || dc != 0) {
-                    printf "pid=%s comm=%s component=%s vol_delta=%d nonvol_delta=%d cpu_ticks_delta=%d\n", pid, comm[pid], comp[pid], dv, dn, dc;
+                    span = last_elapsed[pid] - first_elapsed[pid];
+                    cpu_ms = dc * 1000.0 / hz;
+                    cpu_pct = span > 0 ? (dc / hz) / span * 100.0 : 0.0;
+                    printf "pid=%s comm=%s component=%s vol_delta=%d nonvol_delta=%d cpu_ticks_delta=%d cpu_ms=%.1f cpu_pct_one_core=%.3f\n", pid, comm[pid], comp[pid], dv, dn, dc, cpu_ms, cpu_pct;
                     any = 1;
                 }
             }

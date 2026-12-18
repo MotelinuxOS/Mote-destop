@@ -77,6 +77,8 @@ pub struct Panel {
     pub action: Option<Action>,
     pub demo: bool,
     pub message: Option<String>,
+    battery: Option<(u8, bool)>,
+    minute: u32,
     date: bool,
 }
 
@@ -106,6 +108,8 @@ impl Panel {
             action: None,
             demo,
             message: None,
+            battery: if demo { None } else { crate::system::battery() },
+            minute: u32::MAX,
             date: false,
         }
     }
@@ -118,6 +122,10 @@ impl Panel {
                 "10:24".to_owned()
             }
         } else {
+            if now.minute() != self.minute {
+                self.minute = now.minute();
+                self.battery = crate::system::battery();
+            }
             ui.request_repaint_after(until_next_minute(
                 now.second(),
                 now.timestamp_subsec_millis(),
@@ -212,6 +220,25 @@ impl App for Panel {
                                     self.action = Some(Action::Tray(item.address.clone()));
                                 }
                             });
+                        }
+                    }
+                    if let Some((percent, charging)) = self.battery {
+                        let tip = if charging {
+                            "Battery charging"
+                        } else {
+                            "Battery"
+                        };
+                        let button = ui
+                            .button(if wide { format!("{percent}%") } else { String::new() })
+                            .ghost()
+                            .icon(if percent <= 15 {
+                                Icon::BatteryLow
+                            } else {
+                                Icon::Battery
+                            })
+                            .tooltip(tip);
+                        if (if wide { button } else { button.icon_only() }).clicked() {
+                            self.action = Some(Action::Control);
                         }
                     }
                     let control = ui

@@ -103,6 +103,32 @@ fn light_from_sysfs(root: &Path) -> Option<u16> {
         Some(((current.saturating_mul(100).saturating_add(max / 2)) / max).min(100) as u16)
     })
 }
+fn battery_from_sysfs(root: &Path) -> Option<(u8, bool)> {
+    let mut entries: Vec<_> = fs::read_dir(root).ok()?.filter_map(Result::ok).collect();
+    entries.sort_by_key(|entry| entry.file_name());
+    entries.into_iter().find_map(|entry| {
+        let dir = entry.path();
+        let kind = fs::read_to_string(dir.join("type")).ok()?;
+        if kind.trim() != "Battery" {
+            return None;
+        }
+        let capacity = fs::read_to_string(dir.join("capacity"))
+            .ok()?
+            .trim()
+            .parse::<u8>()
+            .ok()?;
+        if capacity > 100 {
+            return None;
+        }
+        let charging = fs::read_to_string(dir.join("status"))
+            .map(|s| matches!(s.trim(), "Charging" | "Full"))
+            .unwrap_or(false);
+        Some((capacity, charging))
+    })
+}
+pub fn battery() -> Option<(u8, bool)> {
+    battery_from_sysfs(Path::new("/sys/class/power_supply"))
+}
 fn read() -> State {
     State {
         audio: run("wpctl", &["get-volume", SINK])
@@ -183,6 +209,25 @@ mod tests {
         fs::write(dir.join("max_brightness"), "0\n").unwrap();
         assert_eq!(light_from_sysfs(&root), None);
         assert_eq!(light_from_sysfs(&root.join("missing")), None);
+        fs::remove_dir_all(&root).unwrap();
+    }
+    #[test]
+    fn sysfs_battery_prefers_first_battery_and_reports_charging() {
+        let root = std::env::temp_dir().join(format!("mote-shell-bat-{}", std::process::id()));
+        let mains = root.join("AC");
+        let bat = root.join("BAT0");
+        fs::create_dir_all(&mains).unwrap();
+        fs::create_dir_all(&bat).unwrap();
+        fs::write(mains.join("type"), "Mains\n").unwrap();
+        fs::write(bat.join("type"), "Battery\n").unwrap();
+        fs::write(bat.join("capacity"), "42\n").unwrap();
+        fs::write(bat.join("status"), "Discharging\n").unwrap();
+        assert_eq!(battery_from_sysfs(&root), Some((42, false)));
+        fs::write(bat.join("status"), "Charging\n").unwrap();
+        assert_eq!(battery_from_sysfs(&root), Some((42, true)));
+        fs::write(bat.join("capacity"), "101\n").unwrap();
+        assert_eq!(battery_from_sysfs(&root), None);
+        assert_eq!(battery_from_sysfs(&root.join("missing")), None);
         fs::remove_dir_all(&root).unwrap();
     }
 }

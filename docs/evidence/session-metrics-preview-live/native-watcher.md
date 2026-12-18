@@ -9,4 +9,8 @@
 
 后续回归（同一环境，加了 item 信号流与 NameOwnerChanged 清理代码后）：`StatusNotifierWatcher` 仍由 `mote-shell --panel` 持有，`ProtocolVersion=0`、`IsStatusNotifierHostRegistered=true`、item `:1.38/StatusNotifierItem` 注册；20 秒采样 PSS 12835 KiB（约 12.5 MiB）、自身 2 voluntary / 1 nonvoluntary / 1 CPU tick，日志无错误。
 
+## CPU tick 说明
+
+Linux `/proc/<pid>/stat` 的 CPU 时间以 `USER_HZ`（x86_64 通常 100）为单位，**1 tick = 10 ms CPU 时间**：20 秒窗口内 1 tick 相当于 0.05% 单核，60 秒窗口内约 0.017%。原始逐 5 秒采样显示：watcher 回归中 `mote-shell` 的 tick 在 0→5 秒增加 1（同时有 +2 voluntary / +1 nonvoluntary，属于启动/注册/tray 首轮刷新），5–20 秒三组 tick/切换完全不变；前一次运行则在 15–20 秒增加 1 tick（无对应切换变化，幅度仅 10 ms，符合整分钟时钟重绘或调度累积的四舍五入）。未观察到每 5 秒重复的周期唤醒；`scripts/measure-session` 已把差值换算为 `cpu_ms` 与 `cpu_pct_one_core` 输出，便于后续确认。
+
 限制：尚未用真实 tray item 验证 `NewIcon/NewTitle` 更新与退出后的清理、DBusMenu/右键、以及带 16 个 item 的 PSS/唤醒上限；watcher 在已有 Ironbar 等 watcher 时会退让。
