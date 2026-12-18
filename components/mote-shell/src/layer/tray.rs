@@ -293,11 +293,19 @@ fn spawn_item_events(tx: mpsc::SyncSender<Event>) {
     });
 }
 
+const TRAY_RETRY_START: Duration = Duration::from_millis(500);
+const TRAY_RETRY_MAX: Duration = Duration::from_secs(5);
 const COALESCE_WINDOW: Duration = Duration::from_millis(50);
 const RECONCILE_QUIET: Duration = Duration::from_millis(300);
 const RECONCILE_MAX: Duration = Duration::from_secs(2);
 
-fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<()> {
+fn next_backoff(current: Duration) -> Duration {
+    (current * 2).min(TRAY_RETRY_MAX)
+}
+
+// Ok(true) means the watcher/event stream ended and the caller may retry;
+// Ok(false) means the UI receiver is gone and the tray thread should stop.
+fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<bool> {
     let conn = session()?;
     let watcher = zbus::blocking::proxy::Builder::<Proxy<'_>>::new(&conn)
         .destination("org.kde.StatusNotifierWatcher")?
@@ -380,7 +388,7 @@ fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<()> {
                 .is_none_or(|last| !same_items(last, &items));
             if changed {
                 if tx.send(Notice::Tray(items.clone())).is_err() {
-                    break;
+                    return Ok(false);
                 }
                 last_items = Some(items.clone());
                 wake.wake();
@@ -430,19 +438,33 @@ fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<()> {
             }
         }
         if ended {
-            break;
+            return Ok(true);
         }
         if (need_full || !pending.is_empty()) && flush_at.is_none() {
             flush_at = Some(Instant::now() + COALESCE_WINDOW);
         }
     }
-    Ok(())
+    #[allow(unreachable_code)]
+    Ok(true)
 }
 pub(super) fn start(tx: Sender<Notice>, wake: Waker) {
     std::thread::spawn(move || {
-        let _watcher = super::watcher::ensure();
-        if let Err(e) = watch(tx, wake) {
-            eprintln!("Optional tray unavailable: {e}");
+        let mut backoff = TRAY_RETRY_START;
+        loop {
+            let watcher = super::watcher::ensure();
+            let outcome = watch(tx.clone(), wake.clone());
+            drop(watcher);
+            match outcome {
+                Ok(false) => break,
+                Ok(true) => {
+                    backoff = TRAY_RETRY_START;
+                }
+                Err(e) => {
+                    eprintln!("Optional tray unavailable (retrying): {e}");
+                }
+            }
+            std::thread::sleep(backoff);
+            backoff = next_backoff(backoff);
         }
     });
 }
@@ -492,6 +514,13 @@ mod tests {
         cache.retain(&HashSet::from(["app/a".to_string()]));
         assert!(cache.entries.contains_key("app/a"));
         assert!(!cache.entries.contains_key("app/b"));
+    }
+
+    #[test]
+    fn retry_backoff_is_capped() {
+        assert_eq!(next_backoff(TRAY_RETRY_START), Duration::from_secs(1));
+        assert_eq!(next_backoff(Duration::from_secs(4)), TRAY_RETRY_MAX);
+        assert_eq!(next_backoff(TRAY_RETRY_MAX), TRAY_RETRY_MAX);
     }
 
     #[test]
