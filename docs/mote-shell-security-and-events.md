@@ -83,7 +83,7 @@
 - [x] 旧预览 Live：原生面板空载 PSS ~11.58 MiB、60s 仅 1–2 tick；见 [native-panel.md](evidence/session-metrics-preview-live/native-panel.md)。
 - [x] 自带 watcher + 单 item 注册/生命周期清理；见 [native-watcher.md](evidence/session-metrics-preview-live/native-watcher.md)、[tray-lifecycle.md](evidence/session-metrics-preview-live/tray-lifecycle.md)。
 - [x] 16 项上限、退出清理、15 项同时 `NewTitle` 合并前后对比；见 [tray-stress.md](evidence/session-metrics-preview-live/tray-stress.md)。
-- [x] 3000 次 `NewTitle` 极端风暴：有界队列 + 合并 + 最终对账，PSS 稳定约 12.85 MiB、无崩溃/残留；见 [tray-burst.md](evidence/session-metrics-preview-live/tray-burst.md)。
+- [x] 3000 次 `NewTitle` 极端风暴：未限流 PSS 约 12.85 MiB / CPU 1040ms；加入 200/s 限流后日志记录 `200 allowed/s, 2800 dropped/s`，CPU 约 330ms、PSS 约 12.74 MiB、无崩溃/残留；见 [tray-burst.md](evidence/session-metrics-preview-live/tray-burst.md) 与 [tray-rate-limit.md](evidence/session-metrics-preview-live/tray-rate-limit.md)。
 - [ ] 真实 tray 应用（Fcitx5/网络/音量/聊天类）的图标更新、Passive 状态、右键 DBusMenu。
 - [ ] 恶意/慢 item 的超时隔离与 watcher 替换恢复。
 - [ ] 已安装 Mote + HP t628 正式 PSS/唤醒/功耗与长时间运行。

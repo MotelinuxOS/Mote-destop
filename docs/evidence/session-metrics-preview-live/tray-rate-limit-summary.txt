@@ -1,0 +1,29 @@
+Mote session metrics (issue #3)
+proc_root=/proc duration_s=15 interval_s=5 samples=4 elapsed_s=20
+uid=1000 host=mote-live kernel=7.3.9-arch1-1
+
+peak_target_pss_mib=84.18
+settled_target_pss_mib=84.18
+min_memavailable_mib=2379.91
+settled_user_pss_mib=151.31
+settled_user_process_count=29
+settled_unreadable_pss_processes=5
+
+Last-sample component counts (comm/component/pss_kib):
+audio	pipewire	count=1	pss_kib=4025
+audio	pipewire-pulse	count=1	pss_kib=2082
+audio	wireplumber	count=1	pss_kib=9272
+compositor	labwc	count=1	pss_kib=0
+desktop_shell	mote-installer	count=1	pss_kib=24499
+desktop_shell	mote-session-st	count=1	pss_kib=0
+desktop_shell	mote-shell	count=1	pss_kib=13051
+input_method	fcitx5	count=1	pss_kib=21691
+permission_agent	polkit-gnome-au	count=1	pss_kib=11579
+
+Duplicate comms in last sample (same comm more than once):
+
+Nonzero context-switch / CPU deltas across sampling window:
+pid=679 comm=labwc component=compositor vol_delta=15 nonvol_delta=7 cpu_ticks_delta=1 cpu_ms=10.0 cpu_pct_one_core=0.067
+pid=727 comm=polkit-gnome-au component=permission_agent vol_delta=1 nonvol_delta=0 cpu_ticks_delta=0 cpu_ms=0.0 cpu_pct_one_core=0.000
+pid=737 comm=fcitx5 component=input_method vol_delta=6 nonvol_delta=9 cpu_ticks_delta=1 cpu_ms=10.0 cpu_pct_one_core=0.067
+pid=986 comm=mote-shell component=desktop_shell vol_delta=8 nonvol_delta=10 cpu_ticks_delta=33 cpu_ms=330.0 cpu_pct_one_core=2.200

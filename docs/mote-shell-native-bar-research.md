@@ -77,6 +77,7 @@
 - 增量更新与压力实测（2026-12-18）：item 信号改为解析 `sender+path` 并用 `GetNameOwner` 映射到单个 address，只重读对应 item（不再触发全量读取）；watcher 信号仍做注册/注销全量刷新。Live VM 启 15 个 fake item 达到 16 项上限，退出后自动清理回原有 1 项；15 秒含 15 次 `NewTitle` 更新窗口内 mote-shell PSS 约 13.15 MiB，CPU 630 ms（4.2% 单核，TCG 下含更新风暴），静止仅 1 tick；见 [tray-stress.md](evidence/session-metrics-preview-live/tray-stress.md)。
 - 事件合并与最终状态校准（2026-12-18）：50ms 合并窗口 + 300ms 静默后一次全量对账；同一 15 项 `NewTitle` 压力窗口从 630ms CPU / 26+11 次切换降到 290ms CPU / 5+2 次切换（PSS ~12.85 MiB），见 [tray-stress.md](evidence/session-metrics-preview-live/tray-stress.md)。
 - 极端风暴验证（2026-12-18）：3 个 item 各 1000 次 `NewTitle`（共 3000 次）15 秒窗口内 PSS 稳定约 12.85 MiB，CPU 约 1040ms（6.93% 单核，TCG）、切换 10/7，结束后清理回 1 项且日志为空；有界队列满时丢弃可合并事件并靠最终对账修正；见 [tray-burst.md](evidence/session-metrics-preview-live/tray-burst.md)。
+- 限流实测（2026-12-18）：同一 3000 次风暴下 200/s 限制生效，日志记录 `200 allowed/s, 2800 dropped/s`，mote-shell CPU 由约 1040ms 降到 330ms（TCG）、PSS 约 12.74 MiB，最终列表清理回 1 项；见 [tray-rate-limit.md](evidence/session-metrics-preview-live/tray-rate-limit.md)。
 - watcher 重连（2026-12-18）：托盘线程改为失败/流结束后 500ms→5s 指数退避重试，并重新尝试持有标准 watcher；UI 关闭才停止，空闲无轮询。
 - 右键/DBusMenu（2026-12-18）：SCTK `button 0x111` 转 CPUI secondary click；右键读取 SNI `Menu` 路径，`AboutToShow` + `GetLayout` 解析有界菜单树（64 节点/深度 3/标签 80 字符）并用 CPUI context menu 渲染，点击发 `com.canonical.dbusmenu.Event(clicked)`，失败回退 `ContextMenu(0,0)`。
 - 极端输入硬上限（2026-12-18）：事件队列 64、item 信号每秒最多放行 200 条并记录攻击速率、50ms 合并、每批最多 4 项、300ms/2s 对账；详见 [安全与事件文档](mote-shell-security-and-events.md) §5.1。
@@ -99,5 +100,5 @@
 - [x] 亮度改直读 sysfs（已落地单测，fallback 保留）；
 - [ ] 电池/蓝牙/电源配置改 sysfs/D-Bus 读取，比较控制中心耗时与进程数；
 - [ ] 去掉 `nmcli` 路径后的纯 iwd 提示与降级；
-- [x] 可选 `mote-shell` PKGBUILD 与 `mote-bar` provider 配置/回退（默认仍 Ironbar）；
+- [x] 可选 `mote-shell` PKGBUILD 与 `mote-bar` provider 配置/回退（默认仍 Ironbar）；`mote-config bar.provider` 提供固定配置接口与校验
 - [ ] 同一 Labwc 会话做更完整的 Ironbar vs mote-shell 对照并记录原始 TSV/截图。

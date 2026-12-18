@@ -1,0 +1,2 @@
+mote-shell: tray signal rate limit reached (200/s); dropping excess events
+mote-shell: tray signal storm recorded: 200 allowed/s, 2800 dropped/s
