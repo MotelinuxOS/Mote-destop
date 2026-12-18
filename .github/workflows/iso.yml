@@ -37,6 +37,7 @@ jobs:
       - name: Build Mote packages (unsigned development repository)
         env:
           MOTE_UNSIGNED_DEV: '1'
+          MOTE_ONLY_PACKAGES: 'mote-branding mote-session mote-desktop mote-settings mote-software mote-installer'
         run: |
           scripts/build-packages.sh
 
