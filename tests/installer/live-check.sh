@@ -54,6 +54,14 @@ grep -q 'plymouth' /etc/mkinitcpio.conf.d/archiso.conf || fail "live mkinitcpio.
 grep -q 'DefaultIM=pinyin' /usr/share/mote/config/fcitx5/profile || fail "fcitx5 default profile lacks pinyin"
 [ -x /usr/bin/mote-bar ] || fail "mote-bar supervisor missing"
 [ -x /usr/bin/mote-session-control ] || fail "mote-session-control missing"
+[ -x /usr/bin/mote-shell ] || fail "mote-shell default panel missing"
+[ -x /usr/bin/mote-config ] || fail "mote-config missing"
+grep -q 'bar_provider=mote-shell' /usr/bin/mote-bar || fail "mote-bar default provider is not mote-shell"
+(
+    home=$(mktemp -d)
+    trap 'rm -rf "$home"' EXIT
+    [ "$(HOME="$home" XDG_CONFIG_HOME="$home/.config" mote-config get bar.provider)" = "mote-shell" ] || fail "mote-config default bar.provider is not mote-shell"
+)
 [ -f /usr/lib/systemd/user/mote-bar.service ] || fail "mote-bar.service missing"
 [ -f /usr/lib/systemd/user/mote-idle.service ] || fail "mote-idle.service missing"
 [ -f /usr/share/mote/config/ironbar/fallback.json ] || fail "simple fallback bar config missing"
@@ -88,7 +96,7 @@ with open("/opt/mote/source/root.squashfs", "rb") as f:
 assert h.hexdigest() == m["image_sha256"], "offline image digest mismatch"
 assert os.path.getsize("/opt/mote/source/root.squashfs") == m["image_size"]
 names = {p["name"] for p in m.get("packages", [])}
-for required in ("mote-desktop", "mote-session", "mote-screensaver", "mote-branding", "mote-plymouth", "plymouth", "swaybg", "foot", "thunar"):
+for required in ("mote-desktop", "mote-session", "mote-shell", "mote-settings", "mote-screensaver", "mote-branding", "mote-plymouth", "plymouth", "swaybg", "foot", "thunar"):
     assert required in names, f"offline manifest missing package {required}"
 if os.path.exists("/opt/mote/source/DEV_UNSIGNED"):
     print("WARN: development-only embedded offline signing key")

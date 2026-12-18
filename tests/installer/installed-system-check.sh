@@ -76,6 +76,14 @@ grep -q 'load_locale_conf' /usr/bin/mote-session || fail "session wrapper does n
 grep -q 'mote-userdirs init' /usr/bin/mote-session-startup || fail "session startup does not initialize user directories"
 [ -x /usr/bin/mote-bar ] || fail "mote-bar supervisor missing"
 [ -x /usr/bin/mote-session-control ] || fail "mote-session-control missing"
+[ -x /usr/bin/mote-shell ] || fail "mote-shell default panel missing"
+[ -x /usr/bin/mote-config ] || fail "mote-config missing"
+grep -q 'bar_provider=mote-shell' /usr/bin/mote-bar || fail "mote-bar default provider is not mote-shell"
+(
+    home=$(mktemp -d)
+    trap 'rm -rf "$home"' EXIT
+    [ "$(HOME="$home" XDG_CONFIG_HOME="$home/.config" mote-config get bar.provider)" = "mote-shell" ] || fail "mote-config default bar.provider is not mote-shell"
+)
 [ -f /usr/lib/systemd/user/mote-bar.service ] || fail "mote-bar.service missing"
 [ -f /usr/lib/systemd/user/mote-idle.service ] || fail "mote-idle.service missing"
 [ -f /usr/share/mote/config/ironbar/fallback.json ] || fail "simple fallback bar config missing"
@@ -122,7 +130,7 @@ grep -Eq '^[0-9a-f]{32}$' /etc/machine-id || fail "/etc/machine-id is not a fres
 for offline_leftover in /opt/mote/source /opt/mote/repo /usr/share/mote/offline-keyring.gpg; do
     [ ! -e "$offline_leftover" ] || fail "live-only offline source leaked into target: $offline_leftover"
 done
-pacman -Q fuzzel thunar mote-settings mote-screensaver >/dev/null || fail "default desktop packages missing"
+pacman -Q fuzzel thunar mote-settings mote-screensaver mote-shell >/dev/null || fail "default desktop packages missing"
 pacman -Q ttf-nerd-fonts-symbols >/dev/null || fail "Nerd Font symbols missing for Ironbar icons"
 pacman -Q swaylock swayidle brightnessctl power-profiles-daemon iwd impala pacman-contrib arch-audit fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt fcitx5-configtool >/dev/null || fail "selected desktop packages missing"
 if pacman -Q mote-launcher >/dev/null 2>&1; then fail "optional mote-launcher leaked into default target"; fi
