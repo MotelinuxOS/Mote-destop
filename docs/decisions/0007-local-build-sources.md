@@ -48,10 +48,12 @@
   - `motectl local record <PKGBUILD|dir> --id <id> [--source ...] [--upstream ...] [--status ...] [--installed-version ...] [--artifact-sha256 ...]` 与 `motectl local remove <id>`：显式管理清单，写前备份、0600、严格校验；`record` 同时在 `$XDG_CONFIG_HOME/mote/local-review/<id>/PKGBUILD` 保存已审阅快照，`remove` 一并清理快照；
   - `motectl local diff <PKGBUILD|dir> --id <id> [--json]`：与已审阅快照做 SHA-256 比较，并用 `diff -u --label reviewed --label current` 输出差异；无快照报错
   - `motectl local build <PKGBUILD|dir> --id <id> [--reviewed] [--dry-run] [--offline]`：要求非 root、显式 `--reviewed`、**需要 `bwrap`（bubblewrap，可选安装，不进基线依赖）**；复制到 `$XDG_CACHE_HOME/mote/build/<id>-<hash>/` 独立工作目录，以 `bwrap --die-with-parent --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --bind <work> <work> --chdir <src>` 隔离，`HOME/XDG_CONFIG_HOME/XDG_CACHE_HOME/CARGO_HOME` 指向工作目录内，`--offline` 追加 `--unshare-net`；在沙箱内以普通用户执行 `makepkg --cleanbuild --force --noconfirm`；**不安装、不调用 pacman、不写清单**；`--dry-run` 只显示命令与目录；测试用 `MOTE_MAKEPKG_BIN`/`MOTE_BWRAP_BIN` 假脚本；
-  - 库/CLI 测试覆盖缺失清单、非法来源/字段、重复 id、PKGBUILD 解析不执行代码、SHA-256 向量、记录/更新/删除/备份、审阅快照与 diff、构建确认门禁、bwrap 参数与假 makepkg 产物哈希。
+  - `motectl local install <id> [--dry-run] [--json]`：要求条目已构建且记录 `pkgbuild_sha256`/`artifact_sha256`；定位 `$XDG_CACHE_HOME/mote/build/<id>-<hash>/pkgs/` 中唯一产物并核对 SHA-256；先用只读 `pacman -Si <pkgbase>` 拒绝与官方/[mote] 仓库同名覆盖（`target not found` 才继续），再 `pacman -U --print --print-format '%n\t%v'` 预览；`--dry-run` 仅输出；实际安装经 `pkexec --disable-internal-agent /usr/bin/pacman -U --noconfirm <artifact>`（root 直接调用），成功后清单置 `status=installed` 并记录 `installed_version`；不自动更新、不进入 GUI；
+  - 库/CLI 测试覆盖缺失清单、非法来源/字段、重复 id、PKGBUILD 解析不执行代码、SHA-256 向量、记录/更新/删除/备份、审阅快照与 diff、构建确认门禁、bwrap 参数、假 makepkg 产物哈希、安装前产物哈希校验/官方包冲突拒绝/pkexec 参数与清单状态更新。
 - **未实现/明确限制**：
   - 隔离构建的默认网络仍可用（下载源码需要），只有显式 `--offline` 才 `--unshare-net`；`bwrap` 不可用时拒绝真实构建（不静默回退宿主构建）；
-  - 未实现 AUR/GitHub 网络获取、GUI PKGBUILD 审阅页、更新检查、`pkexec pacman -U` 安装与 GUI 入口；
+  - `local install` 当前只支持单一产物包（多产物/split 包拒绝）；同名冲突仅以 `pkgbase` 查询官方/[mote] 仓库，不解析产物内部包名；本地包未签名，仅靠清单记录 SHA-256 校验；
+  - 未实现 AUR/GitHub 网络获取、GUI PKGBUILD 审阅页、更新检查与 GUI 入口；
   - `local build` 不检查/安装 `makedepends` 与 `depends`，缺少构建依赖时由 makepkg 失败并按错误返回；
-  - 未在 Arch/一次性 UEFI VM 中实测真实 bwrap + makepkg 构建；测试使用假 bwrap/makepkg，仅验证命令组装与门禁。
+  - 未在 Arch/一次性 UEFI VM 中实测真实 bwrap + makepkg 构建与 `pacman -U` 安装；测试使用假 bwrap/makepkg/pacman/pkexec，仅验证命令组装、门禁与输出解析。
 - 不改变现有 `catalog.toml`、安装器、`mote-software` 默认安装/卸载流程。
