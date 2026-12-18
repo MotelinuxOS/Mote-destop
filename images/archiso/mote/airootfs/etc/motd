@@ -2,4 +2,5 @@ Mote Linux live environment
 
 正常启动会自动进入图形安装程序；安装前可先试用桌面。
 救援入口（systemd-boot 菜单的第二项）提供 root 控制台。
+救援控制台可运行 mote-rescue-repo（先挂载已安装系统根到 /mnt）仅修复 [mote] 仓库配置。
 本环境是临时的，不会复制到已安装系统。

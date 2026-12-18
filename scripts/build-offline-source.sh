@@ -84,7 +84,7 @@ find "$TARGET_ROOT/var/cache/pacman/pkg" -mindepth 1 -delete 2>/dev/null || true
 for forbidden in \
     usr/bin/mote-installer usr/bin/mote-installer-exec \
     usr/local/bin/mote-live-session usr/local/bin/mote-live-startup \
-    usr/local/share/mote-live; do
+    usr/local/bin/mote-rescue-repo usr/local/share/mote-live; do
     [ ! -e "$TARGET_ROOT/$forbidden" ] || die "live-only path leaked into target image: /$forbidden"
 done
 [ -d "$TARGET_ROOT/var/lib/pacman/local" ] || die "target package database missing"

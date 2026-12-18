@@ -16,4 +16,5 @@ airootfs_image_tool_options=('-comp' 'zstd')
 file_permissions=(
   ["/usr/local/bin/mote-live-session"]="0:0:755"
   ["/usr/local/bin/mote-live-startup"]="0:0:755"
+  ["/usr/local/bin/mote-rescue-repo"]="0:0:755"
 )

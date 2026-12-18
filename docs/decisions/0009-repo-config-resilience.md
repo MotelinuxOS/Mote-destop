@@ -31,7 +31,8 @@
 2. **统一管理入口**：`mote-settings` 包内的 `mote-system-config repo status|repair`（Rust 模块 `components/mote-settings/src/repo.rs`）。
    - `status [--json]`：只读检查，报告 `ok` / `legacy-inline` / `missing` / `duplicate` / `invalid`、是否可用、是否安全、Server、SigLevel、问题与警告；不修改文件，不要求 root。
    - `repair [--dry-run] [--repo-url URL] [--siglevel required|trustall] [--json]`：要求 root；原子重写，修复前保留 `/etc/pacman.conf.mote-backup`，写入后再次解析自检，失败自动回滚；幂等，重复执行无变化时不写文件。
-   - `--root DIR`：供 Live/救援环境修复挂载到 `<DIR>` 的已安装系统，只读写 `<DIR>/etc/pacman.conf`（及其备份）和读取 `<DIR>/usr/share/mote/repo.conf`；要求直接以 root 运行，拒绝经 pkexec 传入，避免扩大 GUI 助手权限面。旧系统完全没有 `[mote]` 时的引导流程：启动新 ISO/救援环境 → 挂载目标根到 `/mnt` → `mote-system-config repo repair --root /mnt --dry-run` → `--root /mnt`；只改 `[mote]` 块，不运行安装器、不触碰分区/引导/其他仓库配置。
+   - `--root DIR`：供 Live/救援环境修复挂载到 `<DIR>` 的已安装系统，只读写 `<DIR>/etc/pacman.conf`（及其备份）和读取 `<DIR>/usr/share/mote/repo.conf`；要求直接以 root 运行，拒绝经 pkexec 传入，避免扩大 GUI 助手权限面。旧系统完全没有 `[mote]` 时的引导流程：启动新 ISO/救援环境 → 挂载目标根到 `/mnt` → `mote-rescue-repo`（或直接 `mote-system-config repo repair --root /mnt --dry-run` → `--root /mnt`）；只改 `[mote]` 块，不运行安装器、不触碰分区/引导/其他仓库配置。
+   - Live 救援专用命令 `mote-rescue-repo`（`images/archiso/mote/airootfs/usr/local/bin/mote-rescue-repo`）：交互式检查状态、展示 dry-run、再确认写入；默认目标 `/mnt`，拒绝 Live 根与同一文件系统目录，不自动挂载/卸载/重启；支持 `--repo-url`/`--siglevel` 透传供开发/自建镜像使用。Live 的 motd 已提示该入口。
    - 修复保留所有官方段（`core`/`extra`、官方 `Include`、注释与其他用户配置），移除所有 `[mote]`（内联与旧块）及旧标记，只在文件末尾写一个受管块。
    - 配置来源优先级：显式参数 > 现有有效 `[mote]` > `/usr/share/mote/repo.conf` > 内置 Pages 默认 URL；SigLevel 同理，默认强校验 `Required DatabaseOptional`。
    - 安全约束：拒绝 `file://`、空白/控制字符、未知配置项、`Never` 等 SigLevel；强校验必须配 HTTPS；`Optional TrustAll` + HTTP 只作为开发预览并明确 `secure=false` 警告；`--dry-run` 只读。

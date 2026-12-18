@@ -13,10 +13,24 @@ if [ -e images/archiso/mote/airootfs/usr/local/bin/mote-install ]; then
     fail "legacy mote-install script is still present"
 fi
 
+grep -qx 'ttf-nerd-fonts-symbols' images/archiso/mote/packages.x86_64 || fail "live profile lacks Nerd Font symbols for Ironbar icons"
+grep -qx 'ttf-nerd-fonts-symbols' images/archiso/mote/target-packages.x86_64 || fail "target package list lacks Nerd Font symbols for Ironbar icons"
+grep -q "'ttf-nerd-fonts-symbols'" packages/mote-session/PKGBUILD || fail "mote-session does not depend on Nerd Font symbols"
 grep -qx 'gnupg' images/archiso/mote/packages.x86_64 || fail "live profile does not include gpgv/gnupg for offline manifest verification"
 grep -qx 'squashfs-tools' images/archiso/mote/packages.x86_64 || fail "live profile does not include unsquashfs"
+for pkg in plymouth mote-plymouth swaybg; do
+    grep -qx "$pkg" images/archiso/mote/packages.x86_64 || fail "live profile missing $pkg"
+done
+grep -qx 'mote-plymouth' images/archiso/mote/packages.x86_64 || fail "live profile missing mote-plymouth"
+grep -qx 'mote-screensaver' images/archiso/mote/packages.x86_64 || fail "live profile missing mote-screensaver"
+grep -q 'mote-screensaver' packages/mote-desktop/PKGBUILD || fail "mote-desktop does not depend on mote-screensaver"
+grep -q 'plymouth' images/archiso/mote/airootfs/etc/mkinitcpio.conf.d/archiso.conf || fail "live mkinitcpio lacks plymouth hook"
+grep -q 'splash' images/archiso/mote/efiboot/loader/entries/01-mote-install.conf || fail "live boot entry lacks splash"
+if grep -q 'splash' images/archiso/mote/efiboot/loader/entries/02-mote-rescue.conf; then
+    fail "rescue console entry should not hide diagnostics with splash"
+fi
 [ -f images/archiso/mote/target-packages.x86_64 ] || fail "missing clean target package list"
-for pkg in base linux mkinitcpio e2fsprogs sudo mote-branding fastfetch mote-desktop mote-session mote-software mote-settings thunar swaylock swayidle brightnessctl power-profiles-daemon iwd impala pacman-contrib arch-audit fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt fcitx5-configtool; do
+for pkg in base linux mkinitcpio e2fsprogs sudo plymouth mote-branding mote-plymouth fastfetch mote-desktop mote-session mote-screensaver mote-software mote-settings thunar swaybg swaylock swayidle brightnessctl power-profiles-daemon iwd impala pacman-contrib arch-audit fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt fcitx5-configtool; do
     grep -qx "$pkg" images/archiso/mote/target-packages.x86_64 || fail "target package list missing $pkg"
 done
 if grep -qx 'mote-launcher' images/archiso/mote/target-packages.x86_64; then
@@ -29,6 +43,14 @@ grep -q 'build-offline-source.sh' scripts/build-iso.sh || fail "build-iso does n
 grep -q 'MOTE_REPO_URL' scripts/build-offline-source.sh || fail "build-offline-source lacks rolling Mote repository configuration"
 grep -q 'repo.conf' scripts/build-offline-source.sh || fail "build-offline-source does not stage target repo.conf"
 grep -q 'validate_mote_repo_conf' components/mote-installer/src/exec.rs || fail "installer does not validate target Mote repository configuration"
+grep -q 'fn initialize_target_keyring' components/mote-installer/src/exec.rs || fail "installer does not initialize target pacman keyring"
+grep -q '"--populate"' components/mote-installer/src/exec.rs || fail "installer does not populate archlinux keyring"
+grep -q 'fn enable_target_services' components/mote-installer/src/exec.rs || fail "installer uses chroot-bound systemctl enable"
+grep -q 'mote-keyring.asc' components/mote-installer/src/exec.rs || fail "installer does not import Mote repository keyring"
+grep -q 'mote-keyring.asc' scripts/build-iso.sh || fail "build-iso does not stage Mote repository keyring"
+grep -q 'MOTE_REPO_KEYRING' scripts/build-iso.sh || fail "build-iso ignores MOTE_REPO_KEYRING"
+grep -q 'mote-keyring.asc' .github/workflows/iso.yml || fail "iso workflow does not fetch Mote repository keyring"
+grep -q 'MOTE_REPO_KEYRING' .github/workflows/iso.yml || fail "iso workflow does not pass MOTE_REPO_KEYRING"
 grep -q '/opt/mote/source' scripts/build-iso.sh || fail "build-iso does not stage offline source"
 grep -q '/usr/share/mote/offline-keyring.gpg' scripts/build-iso.sh || fail "build-iso does not stage trusted offline keyring"
 grep -q 'LIVE_SOURCE_DIR: &str = "/opt/mote/source"' components/mote-installer/src/source.rs || fail "installer source dir constant drift"
@@ -43,6 +65,53 @@ grep -qx 'pkgname=mote-installer' packages/mote-installer/PKGBUILD || fail "miss
 grep -q "LicenseRef-Mote-1.0" packages/mote-installer/PKGBUILD || fail "mote-installer license field missing"
 grep -q "MOTE-LICENSE.txt" packages/mote-installer/PKGBUILD || fail "mote-installer does not install license"
 grep -q 'mote-installer)' scripts/build-packages.sh || fail "build-packages.sh does not stage mote-installer"
+# Plymouth boot splash package: assets, theme config, checksums and script hooks.
+for f in packages/mote-plymouth/PKGBUILD packages/mote-plymouth/mote-plymouth.install packages/mote-plymouth/mote.plymouth packages/mote-plymouth/mote.script packages/mote-plymouth/mote-mark.png packages/mote-plymouth/mote-wordmark.png packages/mote-plymouth/mote-line.png packages/mote-plymouth/mote-corner-tl.png packages/mote-plymouth/mote-corner-br.png packages/mote-plymouth/mote-accent-tr.png packages/mote-plymouth/mote-label.png packages/mote-plymouth/mote-cell.png packages/mote-plymouth/mote-cell-active.png packages/mote-plymouth/mote-track.png packages/mote-plymouth/mote-fill.png packages/mote-plymouth/mote-box.png packages/mote-plymouth/MOTE-LICENSE.txt; do
+    [ -f "$f" ] || fail "missing plymouth theme file: $f"
+done
+grep -q "^install='mote-plymouth.install'" packages/mote-plymouth/PKGBUILD || fail "plymouth PKGBUILD lacks install scriptlet"
+grep -q '^post_install()' packages/mote-plymouth/mote-plymouth.install || fail "plymouth install scriptlet lacks post_install"
+grep -q '^ModuleName=script' packages/mote-plymouth/mote.plymouth || fail "plymouth theme is not a script theme"
+grep -q 'ImageDir=/usr/share/plymouth/themes/mote' packages/mote-plymouth/mote.plymouth || fail "plymouth theme ImageDir wrong"
+grep -q 'Plymouth.SetRefreshFunction' packages/mote-plymouth/mote.script || fail "plymouth script lacks refresh animation"
+grep -q 'Plymouth.SetBootProgressFunction' packages/mote-plymouth/mote.script || fail "plymouth script lacks progress hook"
+grep -q 'Plymouth.SetDisplayPasswordFunction' packages/mote-plymouth/mote.script || fail "plymouth script lacks password dialog hook"
+grep -q 'mote-cell-active.png' packages/mote-plymouth/mote.script || fail "plymouth script lacks Mote Grid cell scan"
+grep -q 'mote-accent-tr.png' packages/mote-plymouth/mote.script || fail "plymouth script lacks top-right grid accent"
+grep -q 'mote-label.png' packages/mote-plymouth/mote.script || fail "plymouth script lacks boot label"
+if grep -Eq 'mote-bar|mote-beam' packages/mote-plymouth/mote.script packages/mote-plymouth/PKGBUILD; then
+    fail "plymouth theme still references removed equalizer-bar assets"
+fi
+[ -x packages/mote-session/mote-wallpaper ] || fail "mote-wallpaper helper is missing or not executable"
+grep -q 'mote-wallpaper' packages/mote-session/PKGBUILD || fail "mote-session does not package mote-wallpaper"
+grep -q '/usr/bin/mote-wallpaper apply' packages/mote-session/mote-session-startup || fail "session startup does not apply wallpaper config"
+# Mote Grid idle screensaver: visual-only layer, explicit stop before swaylock.
+grep -q '^pkgname=mote-screensaver' packages/mote-screensaver/PKGBUILD || fail "missing mote-screensaver PKGBUILD"
+grep -q 'cargo build --release --locked' packages/mote-screensaver/PKGBUILD || fail "mote-screensaver PKGBUILD does not build the Rust client"
+grep -Fq 'mote-launcher|mote-settings|mote-screensaver' scripts/build-packages.sh || fail "build-packages does not stage mote-screensaver"
+[ -f components/mote-screensaver/Cargo.lock ] || fail "missing mote-screensaver Cargo.lock"
+[ -f components/mote-screensaver/src/app.rs ] || fail "missing mote-screensaver renderer"
+grep -q 'pub const NODES: usize = 11' components/mote-screensaver/src/app.rs || fail "screensaver lacks Mote Grid node row"
+grep -q 'Layer::Overlay' components/mote-screensaver/src/layer.rs || fail "screensaver is not an overlay layer"
+grep -q 'KeyboardInteractivity::Exclusive' components/mote-screensaver/src/layer.rs || fail "screensaver does not capture input while visible"
+grep -q 'request_repaint_after' components/mote-screensaver/src/app.rs || fail "screensaver lacks event timer"
+grep -q '^default_timeout=300' packages/mote-session/mote-idle || fail "mote-idle does not schedule simple screensaver"
+grep -q 'resume "$stop_saver"' packages/mote-session/mote-idle || fail "mote-idle does not stop screensaver on activity"
+grep -q 'timeout "$timeout"' packages/mote-session/mote-idle || fail "mote-idle lacks configurable screensaver timeout"
+grep -q 'timeout "$lock_timeout"' packages/mote-session/mote-idle || fail "mote-idle lacks configurable lock timeout"
+[ -x packages/mote-session/mote-idle ] || fail "mote-idle manager is missing or not executable"
+grep -q 'mote-idle' packages/mote-session/PKGBUILD || fail "mote-session does not package mote-idle"
+grep -q '/usr/bin/mote-idle' packages/mote-session/mote-session-startup || fail "session startup does not run mote-idle"
+grep -q 'stop_screensaver' packages/mote-session/mote-wallpaper || fail "lock helper does not stop screensaver"
+grep -q 'mote-screensaver' packages/mote-session/PKGBUILD || fail "mote-session does not declare screensaver optional dependency"
+if command -v sha256sum >/dev/null; then hash_cmd=(sha256sum); else hash_cmd=(shasum -a 256); fi
+(
+    source packages/mote-plymouth/PKGBUILD
+    cd packages/mote-plymouth
+    for i in "${!source[@]}"; do
+        printf '%s  %s\n' "${sha256sums[i]}" "${source[i]}" | "${hash_cmd[@]}" -c - >/dev/null
+    done
+) || fail "mote-plymouth PKGBUILD checksum mismatch"
 if grep -q 'mote-installer' packages/mote-desktop/PKGBUILD; then
     fail "installed desktop meta package must not depend on live-only installer"
 fi
@@ -69,6 +138,8 @@ grep -q 'user = "mote"' images/archiso/mote/airootfs/usr/local/share/mote-live/g
 
 sh -n images/archiso/mote/airootfs/usr/local/bin/mote-live-session
 sh -n images/archiso/mote/airootfs/usr/local/bin/mote-live-startup
+bash -n images/archiso/mote/airootfs/usr/local/bin/mote-rescue-repo
+grep -q 'mote-rescue-repo' images/archiso/mote/profiledef.sh || fail "profiledef lacks rescue repo script permissions"
 grep -q 'exec /usr/bin/mote-installer' images/archiso/mote/airootfs/usr/local/bin/mote-live-startup || fail "live startup does not launch installer"
 
 grep -q 'org.freedesktop.policykit.exec.path">/usr/bin/mote-installer-exec<' \
@@ -79,9 +150,11 @@ grep -q '^Server = https://' images/archiso/mote/airootfs/usr/local/share/mote-l
 grep -q 'remove from airootfs!' images/archiso/mote/airootfs/etc/pacman.d/hooks/20-mote-live-user.hook || fail "live user hook not build-only"
 grep -q 'remove from airootfs!' images/archiso/mote/airootfs/etc/pacman.d/hooks/21-mote-live-mirrorlist.hook || fail "live mirrorlist hook not build-only"
 grep -q 'remove from airootfs!' images/archiso/mote/airootfs/etc/pacman.d/hooks/22-mote-live-greetd.hook || fail "live greetd hook not build-only"
+grep -q 'remove from airootfs!' images/archiso/mote/airootfs/etc/pacman.d/hooks/23-mote-live-plymouth.hook || fail "live plymouth hook not build-only"
+grep -q 'plymouth-set-default-theme mote' images/archiso/mote/airootfs/etc/pacman.d/hooks/23-mote-live-plymouth.hook || fail "live plymouth hook does not select Mote theme"
 [ -f images/archiso/mote/airootfs/etc/pacman.d/hooks/zzzz99-remove-custom-hooks.hook ] || fail "custom hook cleanup hook missing"
-[ -f images/archiso/mote/airootfs/usr/share/applications/mote-installer.desktop ] || fail "live installer launcher missing"
-grep -q 'Exec=/usr/bin/mote-installer' images/archiso/mote/airootfs/usr/share/applications/mote-installer.desktop || fail "live installer launcher command wrong"
+[ -f images/archiso/mote/airootfs/usr/share/applications/org.motelinux.Installer.desktop ] || fail "live installer launcher missing"
+grep -q 'Exec=/usr/bin/mote-installer' images/archiso/mote/airootfs/usr/share/applications/org.motelinux.Installer.desktop || fail "live installer launcher command wrong"
 
 grep -q 'mote-live-session' images/archiso/mote/profiledef.sh || fail "profiledef lacks live script permissions"
 if grep -q 'mote-install' images/archiso/mote/profiledef.sh; then fail "profiledef still references legacy mote-install"; fi
@@ -99,5 +172,6 @@ if command -v qemu-img >/dev/null; then
     trap - EXIT
 fi
 bash -n packages/mote-installer/PKGBUILD
+bash -n packages/mote-plymouth/PKGBUILD
 
 echo "OK: installer static checks"

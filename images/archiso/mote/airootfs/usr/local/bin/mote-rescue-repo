@@ -1,0 +1,109 @@
+#!/bin/bash
+# Live rescue helper: repair only the [mote] block of an installed target root.
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Usage: mote-rescue-repo [MOUNT_ROOT] [--repo-url URL] [--siglevel required|trustall]
+
+Repairs only the marked [mote] block in <MOUNT_ROOT>/etc/pacman.conf (default /mnt).
+The target root must be a separately mounted installed Mote/Arch system.
+No partitioning, formatting, mounting, unmounting, reboot, or other config edits are done.
+Use --siglevel trustall only for development-preview systems.
+Optional: --root DIR is accepted as an alias for MOUNT_ROOT.
+EOF
+}
+
+fail() {
+    echo "mote-rescue-repo: $*" >&2
+    exit 2
+}
+
+[ "$(id -u)" -eq 0 ] || fail "请在 Live 救援控制台的 root 用户下运行"
+
+root=/mnt
+root_explicit=0
+repo_url=""
+siglevel=""
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        --repo-url|--siglevel|--root)
+            flag=$1
+            [ "$#" -ge 2 ] || fail "$flag 需要一个值"
+            case "$flag" in
+                --repo-url) repo_url=$2 ;;
+                --siglevel) siglevel=$2 ;;
+                --root)
+                    root=$2
+                    root_explicit=1
+                    ;;
+            esac
+            shift 2
+            ;;
+        -*)
+            fail "未知选项：$1"
+            ;;
+        *)
+            if [ "$root_explicit" -eq 1 ]; then
+                fail "只能指定一个目标根目录"
+            fi
+            root=$1
+            root_explicit=1
+            shift
+            ;;
+    esac
+done
+
+command -v mote-system-config >/dev/null 2>&1 || fail "缺少 mote-system-config（请使用较新的 Mote ISO）"
+[ -d "$root" ] || fail "目标根不存在：$root"
+root=$(readlink -f -- "$root") || fail "无法解析目标根路径"
+[ "$root" != "/" ] || fail "目标根不能是 Live 根 /；请把已安装系统根分区挂载到 /mnt 后重试"
+[ -f "$root/etc/pacman.conf" ] || fail "未找到 $root/etc/pacman.conf；请先挂载已安装系统根分区（例如 mount /dev/… /mnt）"
+
+live_dev=$(stat -c %d /)
+target_dev=$(stat -c %d "$root")
+if [ "$live_dev" = "$target_dev" ]; then
+    fail "$root 与 Live 环境在同一文件系统；请挂载已安装系统的根分区到 /mnt 或指定正确的挂载点"
+fi
+
+echo "== Mote 仓库配置状态（仅 [mote]）=="
+status=$(mote-system-config repo status --root "$root" || true)
+printf '%s\n' "$status"
+state=$(printf '%s\n' "$status" | sed -n 's/^state: //p' | head -n 1)
+if [ "$state" = "ok" ]; then
+    echo "配置已受管且有效，无需修复。"
+    exit 0
+fi
+[ -n "$state" ] || fail "无法读取配置状态"
+
+args=(repo repair --root "$root")
+[ -n "$repo_url" ] && args+=(--repo-url "$repo_url")
+[ -n "$siglevel" ] && args+=(--siglevel "$siglevel")
+
+echo
+echo "== 预览（不写入）=="
+mote-system-config "${args[@]}" --dry-run
+echo
+echo "将只修改 $root/etc/pacman.conf 的 [mote] 块，并保留 $root/etc/pacman.conf.mote-backup。"
+echo "不会触碰分区、引导、官方仓库配置或其他系统配置。"
+printf '确认写入？[y/N] '
+answer=""
+IFS= read -r answer || answer=""
+case "$answer" in
+    y|Y|yes|YES) ;;
+    *)
+        echo "已取消，未修改任何文件。"
+        exit 0
+        ;;
+esac
+
+echo
+echo "== 写入 =="
+mote-system-config "${args[@]}"
+echo
+echo "完成。请卸载目标分区并重启进入已安装系统，然后运行：sudo pacman -Syu"

@@ -10,7 +10,7 @@ fail() { echo "live-check: FAIL: $*" >&2; exit 1; }
     home=$(mktemp -d)
     trap 'rm -rf "$home"' EXIT
     cd "$home"
-    pacman -Q mote-branding fastfetch >/dev/null
+    pacman -Q mote-branding mote-plymouth plymouth swaybg mote-screensaver fastfetch >/dev/null
     test -x /usr/bin/mote-fetch
     HOME="$home" XDG_CONFIG_HOME="$home/.config" fastfetch --pipe false -s os > output
     grep -Fq "$(head -1 /usr/share/mote/fastfetch/ascii.txt)" output || fail "default Mote ASCII logo missing"
@@ -26,18 +26,38 @@ pacman -Qo /usr/lib/os-release >/dev/null || fail "/usr/lib/os-release package o
 
 command -v mote-installer >/dev/null || fail "mote-installer not installed"
 command -v mote-installer-exec >/dev/null || fail "mote-installer-exec not installed"
+[ -x /usr/bin/mote-system-config ] || fail "mote-system-config missing (rescue repo repair unavailable)"
+mote-system-config --help 2>&1 | grep -q 'repo repair' || fail "mote-system-config lacks repo repair mode"
+[ -x /usr/local/bin/mote-rescue-repo ] || fail "mote-rescue-repo missing"
+if /usr/local/bin/mote-rescue-repo / >/tmp/mote-rescue-root.out 2>&1; then
+    fail "mote-rescue-repo accepted the Live root / as repair target"
+fi
 id -u mote >/dev/null || fail "live unprivileged user mote is missing"
 
 grep -q 'org.freedesktop.policykit.exec.path">/usr/bin/mote-installer-exec<' \
     /usr/share/polkit-1/actions/org.motelinux.installer.policy || fail "polkit action missing"
 grep -q 'subject.user == "mote"' /etc/polkit-1/rules.d/50-mote-installer.rules || fail "polkit rule missing"
 grep -q '^\[initial_session\]' /etc/greetd/config.toml || fail "live greetd initial session missing"
+[ -f /usr/share/plymouth/themes/mote/mote.plymouth ] || fail "Mote Plymouth theme missing"
+[ -f /usr/share/plymouth/themes/mote/mote.script ] || fail "Mote Plymouth script missing"
+grep -Eq '^Theme=mote' /etc/plymouth/plymouthd.conf || fail "Plymouth default theme is not Mote"
+grep -q 'plymouth' /etc/mkinitcpio.conf.d/archiso.conf || fail "live mkinitcpio.conf.d lacks plymouth hook"
+[ -f /usr/share/mote/wallpapers/mote-grid.png ] || fail "Mote Grid wallpaper missing"
+[ -f /usr/share/mote/config/mako ] || fail "Mote mako defaults missing"
+[ -f /usr/share/mote/config/ironbar/config.json ] || fail "Mote Ironbar defaults missing"
+[ -x /usr/bin/mote-wallpaper ] || fail "mote-wallpaper helper missing"
+[ -x /usr/bin/mote-screensaver ] || fail "mote-screensaver missing"
+[ -x /usr/bin/mote-idle ] || fail "mote-idle manager missing"
+[ -f /etc/xdg/fuzzel/fuzzel.ini ] || fail "Mote fuzzel defaults missing"
+[ -f /etc/xdg/foot/foot.ini ] || fail "Mote foot defaults missing"
+[ -f /usr/share/themes/Mote/labwc/themerc ] || fail "Mote Labwc theme missing"
 
 echo "== offline source artifact =="
 for f in /opt/mote/source/manifest.json /opt/mote/source/manifest.json.sig /opt/mote/source/root.squashfs /usr/share/mote/offline-keyring.gpg; do
     [ -f "$f" ] || fail "offline source file missing: $f"
 done
 command -v gpgv >/dev/null || fail "gpgv missing in live environment"
+pacman -Q ttf-nerd-fonts-symbols >/dev/null || fail "Nerd Font symbols missing for Ironbar icons"
 gpgv --keyring /usr/share/mote/offline-keyring.gpg /opt/mote/source/manifest.json.sig /opt/mote/source/manifest.json >/dev/null     || fail "offline manifest signature verification failed"
 python3 - <<'PYSRC'
 import hashlib, json, os, sys
@@ -52,7 +72,7 @@ with open("/opt/mote/source/root.squashfs", "rb") as f:
 assert h.hexdigest() == m["image_sha256"], "offline image digest mismatch"
 assert os.path.getsize("/opt/mote/source/root.squashfs") == m["image_size"]
 names = {p["name"] for p in m.get("packages", [])}
-for required in ("mote-desktop", "mote-session", "mote-branding", "foot", "thunar"):
+for required in ("mote-desktop", "mote-session", "mote-screensaver", "mote-branding", "mote-plymouth", "plymouth", "swaybg", "foot", "thunar"):
     assert required in names, f"offline manifest missing package {required}"
 if os.path.exists("/opt/mote/source/DEV_UNSIGNED"):
     print("WARN: development-only embedded offline signing key")

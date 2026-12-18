@@ -8,7 +8,7 @@ fail() { echo "installed-check: FAIL: $*" >&2; exit 1; }
     home=$(mktemp -d)
     trap 'rm -rf "$home"' EXIT
     cd "$home"
-    pacman -Q mote-branding fastfetch >/dev/null
+    pacman -Q mote-branding plymouth mote-plymouth swaybg fastfetch >/dev/null
     test -x /usr/bin/mote-fetch
     HOME="$home" XDG_CONFIG_HOME="$home/.config" fastfetch --pipe false -s os > output
     grep -Fq "$(head -1 /usr/share/mote/fastfetch/ascii.txt)" output || fail "default Mote ASCII logo missing"
@@ -44,6 +44,26 @@ grep -q '^editor no' /boot/loader/loader.conf || fail "boot editor must be disab
 grep -q '^linux   /vmlinuz-linux' /boot/loader/entries/mote-linux.conf || fail "boot entry kernel path"
 grep -q '^initrd  /initramfs-linux.img' /boot/loader/entries/mote-linux.conf || fail "boot entry initrd path"
 grep -q 'options root=UUID=' /boot/loader/entries/mote-linux.conf || fail "boot entry root UUID missing"
+grep -q 'splash' /boot/loader/entries/mote-linux.conf || fail "boot entry lacks splash for Plymouth theme"
+[ -f /usr/share/plymouth/themes/mote/mote.plymouth ] || fail "Mote Plymouth theme missing"
+[ -f /usr/share/plymouth/themes/mote/mote.script ] || fail "Mote Plymouth script missing"
+grep -Eq '^Theme=mote' /etc/plymouth/plymouthd.conf || fail "Plymouth default theme is not Mote"
+grep -Eq '^HOOKS=.*plymouth' /etc/mkinitcpio.conf || fail "plymouth hook missing from mkinitcpio.conf"
+if command -v lsinitcpio >/dev/null 2>&1; then
+    lsinitcpio /boot/initramfs-linux.img | grep -q 'plymouth/themes/mote' || fail "initramfs does not embed Mote Plymouth theme"
+fi
+[ -f /usr/share/mote/wallpapers/mote-grid.png ] || fail "Mote Grid wallpaper missing"
+[ -f /usr/share/mote/config/mako ] || fail "Mote mako defaults missing"
+[ -f /usr/share/mote/config/ironbar/config.json ] || fail "Mote Ironbar defaults missing"
+[ -x /usr/bin/mote-wallpaper ] || fail "mote-wallpaper helper missing"
+[ -x /usr/bin/mote-screensaver ] || fail "mote-screensaver missing"
+[ -x /usr/bin/mote-idle ] || fail "mote-idle manager missing"
+grep -q '^default_timeout=300' /usr/bin/mote-idle || fail "mote-idle lacks default idle screensaver schedule"
+grep -q 'timeout "$lock_timeout"' /usr/bin/mote-idle || fail "mote-idle lacks configurable lock timeout"
+grep -q '/usr/bin/mote-idle' /usr/bin/mote-session-startup || fail "session startup does not use mote-idle"
+[ -f /etc/xdg/fuzzel/fuzzel.ini ] || fail "Mote fuzzel defaults missing"
+[ -f /etc/xdg/foot/foot.ini ] || fail "Mote foot defaults missing"
+[ -f /usr/share/themes/Mote/labwc/themerc ] || fail "Mote Labwc theme missing"
 [ -f /boot/EFI/systemd/systemd-bootx64.efi ] || fail "systemd-boot binary missing from ESP"
 [ -f /boot/EFI/BOOT/BOOTX64.EFI ] || fail "EFI fallback loader missing"
 root_uuid=$(findmnt -no UUID /)
@@ -62,6 +82,7 @@ for live_only in \
     /usr/bin/mote-installer-exec \
     /usr/local/bin/mote-live-session \
     /usr/local/bin/mote-live-startup \
+    /usr/local/bin/mote-rescue-repo \
     /etc/polkit-1/rules.d/50-mote-installer.rules \
     /usr/share/polkit-1/actions/org.motelinux.installer.policy \
     /etc/systemd/system/getty@tty1.service.d/autologin.conf \
@@ -80,7 +101,8 @@ grep -Eq '^[0-9a-f]{32}$' /etc/machine-id || fail "/etc/machine-id is not a fres
 for offline_leftover in /opt/mote/source /opt/mote/repo /usr/share/mote/offline-keyring.gpg; do
     [ ! -e "$offline_leftover" ] || fail "live-only offline source leaked into target: $offline_leftover"
 done
-pacman -Q fuzzel thunar mote-settings >/dev/null || fail "default desktop packages missing"
+pacman -Q fuzzel thunar mote-settings mote-screensaver >/dev/null || fail "default desktop packages missing"
+pacman -Q ttf-nerd-fonts-symbols >/dev/null || fail "Nerd Font symbols missing for Ironbar icons"
 pacman -Q swaylock swayidle brightnessctl power-profiles-daemon iwd impala pacman-contrib arch-audit fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt fcitx5-configtool >/dev/null || fail "selected desktop packages missing"
 if pacman -Q mote-launcher >/dev/null 2>&1; then fail "optional mote-launcher leaked into default target"; fi
 [ -x /usr/bin/mote-open-launcher ] || fail "single launcher entry missing"
