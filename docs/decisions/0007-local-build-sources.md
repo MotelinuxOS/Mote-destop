@@ -50,11 +50,12 @@
   - `motectl local build <PKGBUILD|dir> --id <id> [--reviewed] [--dry-run] [--offline]`：要求非 root、显式 `--reviewed`、**需要 `bwrap`（bubblewrap，可选安装，不进基线依赖）**；复制到 `$XDG_CACHE_HOME/mote/build/<id>-<hash>/` 独立工作目录，以 `bwrap --die-with-parent --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --bind <work> <work> --chdir <src>` 隔离，`HOME/XDG_CONFIG_HOME/XDG_CACHE_HOME/CARGO_HOME` 指向工作目录内，`--offline` 追加 `--unshare-net`；在沙箱内以普通用户执行 `makepkg --cleanbuild --force --noconfirm`；**不安装、不调用 pacman、不写清单**；`--dry-run` 只显示命令与目录；测试用 `MOTE_MAKEPKG_BIN`/`MOTE_BWRAP_BIN` 假脚本；
   - `motectl local install <id> [--dry-run] [--json]`：要求条目已构建且记录 `pkgbuild_sha256`/`artifact_sha256`；定位 `$XDG_CACHE_HOME/mote/build/<id>-<hash>/pkgs/` 中唯一产物并核对 SHA-256；先用只读 `pacman -Si <pkgbase>` 拒绝与官方/[mote] 仓库同名覆盖（`target not found` 才继续），再 `pacman -U --print --print-format '%n\t%v'` 预览；`--dry-run` 仅输出；实际安装经 `pkexec --disable-internal-agent /usr/bin/pacman -U --noconfirm <artifact>`（root 直接调用），成功后清单置 `status=installed` 并记录 `installed_version`；不自动更新、不进入 GUI；
   - `motectl local fetch-aur <pkgbase> [--json]` 与 `motectl local fetch-github <owner/repo> [--ref <branch|tag>] [--json]`：只读 `git clone --depth 1` / `fetch --depth 1 + reset --hard FETCH_HEAD` 到 `$XDG_CACHE_HOME/mote/local-sources/{aur,github}/...`；校验 pkgbase / owner-repo / ref 字符集与 `..`、前导 `-`，拒绝缓存目录符号链接；返回 git commit、PKGBUILD 路径及受限只读 review 结果（GitHub 无 PKGBUILD 时 `pkgbuild: null`）；不执行 PKGBUILD、不下载 release 资产、不写清单、不安装；测试用 `MOTE_GIT_BIN` 假脚本；
-  - 库/CLI 测试覆盖缺失清单、非法来源/字段、重复 id、PKGBUILD 解析不执行代码、SHA-256 向量、记录/更新/删除/备份、审阅快照与 diff、构建确认门禁、bwrap 参数、假 makepkg 产物哈希、安装前产物哈希校验/官方包冲突拒绝/pkexec 参数与清单状态更新。
+  - `motectl local check-updates [--json]`：只读检查清单中 `aur`/`github` 条目：重新拉取最新 PKGBUILD 到缓存，对比 `pkgbuild_sha256` 与 PKGBUILD 的 `pkgver-pkgrel`（对 `installed_version`），输出 `pkgbuild_changed`/`version_changed`/`latest_pkgver`/`upstream_commit`；`local` 来源标注无远程检查；GitHub 无 PKGBUILD 时只提示人工检查上游 release；**不修改清单、不执行 PKGBUILD、不构建、不安装**；任一远程检查失败时仍输出结果但退出码非零；
+  - 库/CLI 测试覆盖缺失清单、非法来源/字段、重复 id、PKGBUILD 解析不执行代码、SHA-256 向量、记录/更新/删除/备份、审阅快照与 diff、构建确认门禁、bwrap 参数、假 makepkg 产物哈希、安装前产物哈希校验/官方包冲突拒绝/pkexec 参数与清单状态更新、更新检查（变化/相同/失败，不改清单）。
 - **未实现/明确限制**：
   - 隔离构建的默认网络仍可用（下载源码需要），只有显式 `--offline` 才 `--unshare-net`；`bwrap` 不可用时拒绝真实构建（不静默回退宿主构建）；
   - `local install` 当前只支持单一产物包（多产物/split 包拒绝）；同名冲突仅以 `pkgbase` 查询官方/[mote] 仓库，不解析产物内部包名；本地包未签名，仅靠清单记录 SHA-256 校验；
-  - 未实现 GUI PKGBUILD 审阅页、更新检查（AUR/GitHub 版本对比）、GitHub Release 资产获取与 GUI 入口；`fetch-github --ref` 仅支持 git 分支/标签，不解析 release 资产；
+  - 未实现 GUI PKGBUILD 审阅页、GitHub Release 资产获取与 GUI 入口；`fetch-github --ref` 仅支持 git 分支/标签，不解析 release 资产；AUR/GitHub 更新检查按最新 PKGBUILD 的 `pkgver-pkgrel` 与清单中的 `installed_version` 简单比较，不解析 epoch/复杂版本语义，也不自动更新；
   - `local build` 不检查/安装 `makedepends` 与 `depends`，缺少构建依赖时由 makepkg 失败并按错误返回；
   - 未在 Arch/一次性 UEFI VM 中实测真实 bwrap + makepkg 构建与 `pacman -U` 安装；测试使用假 bwrap/makepkg/pacman/pkexec，仅验证命令组装、门禁与输出解析。
 - 不改变现有 `catalog.toml`、安装器、`mote-software` 默认安装/卸载流程。
