@@ -2,7 +2,10 @@
 //! Invoked via pkexec from mote-config; only supports explicit whitelisted keys.
 use std::{env::args, path::Path, process};
 
-use mote_settings::boot::{self, DEFAULT_ENTRIES_DIR};
+use mote_settings::{
+    boot::{self, DEFAULT_ENTRIES_DIR},
+    repo::{self, RepairOptions, RepoReport, RepairReport},
+};
 
 unsafe extern "C" {
     fn geteuid() -> u32;
@@ -20,77 +23,241 @@ Usage (usually via pkexec from mote-config):
   mote-system-config get boot.splash
   mote-system-config set boot.splash=on|off [--dry-run]
 
-Requires root. Only boot.splash in /boot/loader/entries/mote-linux*.conf is supported.
+  mote-system-config repo status [--json]
+  mote-system-config repo repair [--dry-run] [--repo-url URL] [--siglevel required|trustall] [--json]
+
+Requires root for changes. Boot splash only edits /boot/loader/entries/mote-linux*.conf.
+Repo repair manages the marked [mote] block in /etc/pacman.conf.
 "
     );
+}
+
+fn json_escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for ch in text.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn json_list(items: &[String]) -> String {
+    format!(
+        "[{}]",
+        items
+            .iter()
+            .map(|item| json_escape(item))
+            .collect::<Vec<_>>()
+            .join(",")
+    )
+}
+
+fn json_opt(value: Option<&str>) -> String {
+    value.map(json_escape).unwrap_or_else(|| "null".into())
+}
+
+fn print_status(report: &RepoReport, json: bool) {
+    if json {
+        println!(
+            "{{\"state\":{},\"usable\":{},\"secure\":{},\"managed_block\":{},\"server\":{},\"siglevel\":{},\"source_conf_present\":{},\"issues\":{},\"warnings\":{}}}",
+            json_escape(report.state.as_str()),
+            report.usable,
+            report.secure,
+            report.managed_block,
+            json_opt(report.server.as_deref()),
+            json_opt(report.siglevel.as_deref()),
+            report.source_conf_present,
+            json_list(&report.issues),
+            json_list(&report.warnings)
+        );
+        return;
+    }
+    println!("state: {}", report.state.as_str());
+    println!("usable: {}", report.usable);
+    println!("secure: {}", report.secure);
+    println!("managed-block: {}", report.managed_block);
+    println!("server: {}", report.server.as_deref().unwrap_or("none"));
+    println!("siglevel: {}", report.siglevel.as_deref().unwrap_or("none"));
+    for issue in &report.issues {
+        println!("issue: {issue}");
+    }
+    for warning in &report.warnings {
+        println!("warning: {warning}");
+    }
+}
+
+fn print_repair(report: &RepairReport, json: bool) {
+    if json {
+        println!(
+            "{{\"changed\":{},\"dry_run\":{},\"migrated_inline\":{},\"server\":{},\"siglevel\":{},\"state_after\":{},\"wrote\":{},\"warnings\":{}}}",
+            report.changed,
+            report.dry_run,
+            report.migrated_inline,
+            json_escape(&report.server),
+            json_escape(&report.siglevel),
+            json_escape(report.state_after.as_str()),
+            json_list(&report.wrote),
+            json_list(&report.warnings)
+        );
+        return;
+    }
+    let prefix = if report.dry_run {
+        "would change"
+    } else if report.changed {
+        "changed"
+    } else {
+        "unchanged"
+    };
+    println!(
+        "{prefix}: server={} siglevel={}",
+        report.server, report.siglevel
+    );
+    if report.migrated_inline {
+        println!("migrated inline [mote] to managed include");
+    }
+    for path in &report.wrote {
+        println!("wrote: {path}");
+    }
+    for warning in &report.warnings {
+        println!("warning: {warning}");
+    }
 }
 
 fn run() -> Result<(), String> {
     let mut json = false;
     let mut dry_run = false;
+    let mut quiet = false;
+    let mut repo_url = None;
+    let mut siglevel = None;
     let mut positionals = Vec::new();
-    for arg in args().skip(1) {
-        match arg.as_str() {
+    let raw: Vec<String> = args().skip(1).collect();
+    let mut index = 0usize;
+    while index < raw.len() {
+        match raw[index].as_str() {
             "--json" => json = true,
             "--dry-run" => dry_run = true,
+            "--quiet" => quiet = true,
+            "--repo-url" | "--siglevel" => {
+                let flag = raw[index].as_str();
+                index += 1;
+                let value = raw
+                    .get(index)
+                    .ok_or_else(|| format!("{flag} 需要一个值"))?
+                    .clone();
+                if flag == "--repo-url" {
+                    repo_url = Some(value);
+                } else {
+                    siglevel = Some(value);
+                }
+            }
             "-h" | "--help" => {
                 usage();
                 return Ok(());
             }
-            _ => positionals.push(arg),
+            other if other.starts_with("--") => {
+                return Err(format!("unknown option: {other}"));
+            }
+            other => positionals.push(other.to_string()),
         }
+        index += 1;
     }
     if positionals.is_empty() {
         usage();
         return Err("missing command".into());
     }
-    let dir = Path::new(DEFAULT_ENTRIES_DIR);
-    match positionals[0].as_str() {
-        "get" => {
-            if positionals.len() != 2 || positionals[1] != "boot.splash" {
-                return Err("only 'get boot.splash' is supported".into());
-            }
-            let enabled = boot::state(dir)?;
-            let value = if enabled { "on" } else { "off" };
-            if json {
-                println!("{{\"key\":\"boot.splash\",\"value\":\"{value}\",\"reload\":\"reboot\"}}");
-            } else {
-                println!("{value}");
-            }
-            Ok(())
+    if positionals[0] == "repo" {
+        if positionals.len() != 2 {
+            return Err("repo requires exactly one of: status, repair".into());
         }
-        "set" => {
-            if euid() != 0 {
-                return Err("must run as root (use pkexec via mote-config)".into());
+        match positionals[1].as_str() {
+            "status" => {
+                let report = repo::inspect();
+                if !quiet {
+                    print_status(&report, json);
+                }
+                if !report.usable && !quiet && !json {
+                    println!("hint: run 'sudo mote-system-config repo repair' to restore [mote]");
+                }
+                Ok(())
             }
-            if positionals.len() != 2 {
-                return Err("set requires exactly boot.splash=on|off".into());
+            "repair" => {
+                if !dry_run && euid() != 0 {
+                    return Err("repo repair must run as root (use pkexec/sudo)".into());
+                }
+                let options = RepairOptions {
+                    repo_url,
+                    siglevel,
+                    dry_run,
+                };
+                let report = repo::repair(&options)?;
+                if !quiet {
+                    print_repair(&report, json);
+                }
+                Ok(())
             }
-            let Some((key, value)) = positionals[1].split_once('=') else {
-                return Err("expected boot.splash=on|off".into());
-            };
-            if key != "boot.splash" {
-                return Err("only boot.splash is supported".into());
-            }
-            let enabled = match value {
-                "on" => true,
-                "off" => false,
-                _ => return Err("boot.splash must be on or off".into()),
-            };
-            let changed = boot::apply(dir, enabled, dry_run)?;
-            for path in &changed {
-                println!(
-                    "{} {}",
-                    if dry_run { "would update" } else { "updated" },
-                    path.display()
-                );
-            }
-            if changed.is_empty() {
-                println!("no changes");
-            }
-            Ok(())
+            other => Err(format!("unknown repo subcommand: {other}")),
         }
-        other => Err(format!("unknown command: {other}")),
+    } else {
+        if repo_url.is_some() || siglevel.is_some() {
+            return Err("--repo-url/--siglevel only apply to 'repo repair'".into());
+        }
+        let dir = Path::new(DEFAULT_ENTRIES_DIR);
+        match positionals[0].as_str() {
+            "get" => {
+                if positionals.len() != 2 || positionals[1] != "boot.splash" {
+                    return Err("only 'get boot.splash' is supported".into());
+                }
+                let enabled = boot::state(dir)?;
+                let value = if enabled { "on" } else { "off" };
+                if json {
+                    println!("{{\"key\":\"boot.splash\",\"value\":\"{value}\",\"reload\":\"reboot\"}}");
+                } else {
+                    println!("{value}");
+                }
+                Ok(())
+            }
+            "set" => {
+                if euid() != 0 {
+                    return Err("must run as root (use pkexec via mote-config)".into());
+                }
+                if positionals.len() != 2 {
+                    return Err("set requires exactly boot.splash=on|off".into());
+                }
+                let Some((key, value)) = positionals[1].split_once('=') else {
+                    return Err("expected boot.splash=on|off".into());
+                };
+                if key != "boot.splash" {
+                    return Err("only boot.splash is supported".into());
+                }
+                let enabled = match value {
+                    "on" => true,
+                    "off" => false,
+                    _ => return Err("boot.splash must be on or off".into()),
+                };
+                let changed = boot::apply(dir, enabled, dry_run)?;
+                for path in &changed {
+                    println!(
+                        "{} {}",
+                        if dry_run { "would update" } else { "updated" },
+                        path.display()
+                    );
+                }
+                if changed.is_empty() {
+                    println!("no changes");
+                }
+                Ok(())
+            }
+            other => Err(format!("unknown command: {other}")),
+        }
     }
 }
 

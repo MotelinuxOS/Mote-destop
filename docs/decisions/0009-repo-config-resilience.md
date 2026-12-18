@@ -1,0 +1,57 @@
+# ADR 0009 · `[mote]` 仓库配置的检测、迁移与自愈
+
+状态：已实现（2026-12-18），尚未在目标 Arch 系统/VM 上验收。补充 [ADR 0001](0001-arch-baseline.md)、[ADR 0004](0004-update-ownership-and-wml-update.md)、[ADR 0006](0006-release-signing.md) 与 [first-experience](../system/first-experience.md)，不改变“仅官方 Arch 仓库 + 签名 Mote 静态仓库、原生 pacman 滚动更新、无独立更新守护进程”的边界。
+
+## 背景
+
+已安装系统靠 `/etc/pacman.conf` 中的 `[mote]` 在 `pacman -Syu` 时一起升级 Mote 自研包。原机制只由安装器写一次内联配置，以下情况会让 Mote 修复静默丢失或不安全：
+
+- 用户重写/恢复默认 `/etc/pacman.conf`、手动删除 `[mote]`；
+- `pacman` 包升级产生 `.pacnew` 或管理工具改写配置；
+- 手工编辑造成重复 `[mote]`、拼写错误、`file://`、`SigLevel = Never`/`Optional TrustAll`、HTTP 仓库；
+- 安装介质构建时没有 `/usr/share/mote/repo.conf` 或该文件丢失；
+- 写入中断或写入后配置无法解析。
+
+外部 `Include = /etc/pacman.d/mote.conf` 不采用：被包含文件缺失会使 pacman 连官方源也无法解析，阻塞救援和更新。
+
+## 决策
+
+1. **唯一事实源是 `/etc/pacman.conf` 内受管标记块**：
+
+   ```ini
+   # >>> Mote repository (managed by mote-system-config)
+   [mote]
+   SigLevel = Required DatabaseOptional
+   Server = https://motelinuxos.github.io/mote-catalog/x86_64
+   # <<< Mote repository
+   ```
+
+   缺失 `[mote]` 时只是暂时收不到 Mote 包更新，官方 pacman 仍可运行；不会拖垮整机包管理。安装器当前写入的未标记内联 `[mote]` 作为 `legacy-inline` 兼容接受，并在修复时迁移为标记块。
+
+2. **统一管理入口**：`mote-settings` 包内的 `mote-system-config repo status|repair`（Rust 模块 `components/mote-settings/src/repo.rs`）。
+   - `status [--json]`：只读检查，报告 `ok` / `legacy-inline` / `missing` / `duplicate` / `invalid`、是否可用、是否安全、Server、SigLevel、问题与警告；不修改文件，不要求 root。
+   - `repair [--dry-run] [--repo-url URL] [--siglevel required|trustall] [--json]`：要求 root；原子重写，修复前保留 `/etc/pacman.conf.mote-backup`，写入后再次解析自检，失败自动回滚；幂等，重复执行无变化时不写文件。
+   - 修复保留所有官方段（`core`/`extra`、官方 `Include`、注释与其他用户配置），移除所有 `[mote]`（内联与旧块）及旧标记，只在文件末尾写一个受管块。
+   - 配置来源优先级：显式参数 > 现有有效 `[mote]` > `/usr/share/mote/repo.conf` > 内置 Pages 默认 URL；SigLevel 同理，默认强校验 `Required DatabaseOptional`。
+   - 安全约束：拒绝 `file://`、空白/控制字符、未知配置项、`Never` 等 SigLevel；强校验必须配 HTTPS；`Optional TrustAll` + HTTP 只作为开发预览并明确 `secure=false` 警告；`--dry-run` 只读。
+   - 支持的 Server 变更保留：如果现有 `Server`/`SigLevel` 本身合法，修复保留用户自定义值（如自建镜像）而不是强制改回默认。
+
+3. **事件驱动的自动修复**：`components/mote-settings/integration/90-mote-repo.hook` 安装到 `/usr/share/libalpm/hooks/`，在 `pacman`、`mote-settings`、`mote-desktop` 安装/升级事务的 `PostTransaction` 执行 `mote-system-config repo repair --quiet`。无常驻服务、无定时轮询；只在包事务结束时运行。新装 `mote-settings` 的事务中钩子未必已加载，之后命中上述包事务或手动执行 `repair` 即生效。
+
+4. **场景处理表**：
+
+| 场景 | 期望行为 |
+| --- | --- |
+| 缺 `[mote]` | `status` 报 `missing`；`repair` 从 `repo.conf`/默认值恢复；不阻塞官方 pacman |
+| 旧版内联 `[mote]` | `status` 报 `legacy-inline`（可用但警告）；`repair` 迁移为标记块并保留有效 Server/SigLevel |
+| 重复 `[mote]` | `status` 报 `duplicate`；`repair` 合并为一个块，优先保留受管块中的有效值 |
+| 用户改了合法 Server/SigLevel | 合法自定义值被保留；无改动时 `repair` 幂等不改文件 |
+| 改成无效/不安全配置（`file://`、`Never`、强校验+HTTP） | `status` 报 `invalid`，`repair` 显式报错或按来源恢复安全值，不静默降级 |
+| `pacman` 包升级生成 `.pacnew` | 原配置修改保留，官方 `.pacnew` 留给用户合并；事务后钩子重新确保 `[mote]` 块 |
+| 写入中断/自检失败 | 临时文件原子替换；保留备份；自检失败自动回滚原配置 |
+| 开发预览 TrustAll/HTTP | 可用但 `secure=false`，输出明确警告；正式发布必须补齐 `mote-keyring` 并转强校验 |
+
+5. **仍未覆盖（明确未验收）**：
+   - `mote-keyring` 包与目标系统 keyring 信任注入尚未实现；当前开发 ISO 仍使用 `Optional TrustAll`。正式发布前需让 `status` 报告 keyring 指纹/信任并可验证签名。
+   - 钩子与包本身需要在 Arch 打包、VM 安装后实测；当前仅在 macOS 上通过 `mote-settings` Rust 单元测试（16 项，含仓库配置 6 项）与现有 CLI 测试。
+   - 静态仓库旧包保留与发布原子性属于发布侧（`mote-catalog/repo.yml`），待另行加固；本次不改变发布流程。

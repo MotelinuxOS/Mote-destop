@@ -1,0 +1,12 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = pacman
+Target = mote-settings
+Target = mote-desktop
+
+[Action]
+Description = Ensuring Mote repository configuration...
+When = PostTransaction
+Exec = /usr/bin/mote-system-config repo repair --quiet

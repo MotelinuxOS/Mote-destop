@@ -1,12 +1,13 @@
 pkgname=mote-settings
 pkgver=0.1.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Mote settings center and configuration CLI"
 arch=('x86_64')
-url="https://github.com/MotelinuxOS/Mote-destop"
+url="https://github.com/MotelinuxOS/mote-desktop"
 license=('LicenseRef-Mote-1.0')
 options=('!lto')
 depends=('glibc' 'gcc-libs' 'glib2' 'fontconfig' 'libxkbcommon' 'hicolor-icon-theme' 'xdg-terminal-exec' 'polkit')
+optdepends=('mote-session: mote-wallpaper 立即切换桌面壁纸')
 makedepends=('rust' 'git')
 source=()
 sha256sums=()
@@ -26,4 +27,6 @@ package() {
         "$pkgdir/usr/bin/mote-system-config"
     install -Dm644 "$startdir/components/mote-settings/integration/mote-settings.desktop" \
         "$pkgdir/usr/share/applications/mote-settings.desktop"
+    install -Dm644 "$startdir/components/mote-settings/integration/90-mote-repo.hook" \
+        "$pkgdir/usr/share/libalpm/hooks/90-mote-repo.hook"
 }
