@@ -72,6 +72,10 @@ impl Environment {
         self.config.join("mote/launcher")
     }
 
+    fn bar_file(&self) -> PathBuf {
+        self.config.join("mote/bar")
+    }
+
     fn wallpaper_file(&self) -> PathBuf {
         self.config.join("mote/wallpaper")
     }
@@ -105,6 +109,7 @@ fn defaults_schema_and_info() {
     assert!(list.contains("appearance.accent=iris"));
     assert!(list.contains("appearance.motion=normal"));
     assert!(list.contains("launcher.program=auto"));
+    assert!(list.contains("bar.provider=ironbar"));
     assert!(list.contains("wallpaper.image=/usr/share/mote/wallpapers/mote-grid.png"));
     assert!(list.contains("wallpaper.mode=fill"));
     assert!(list.contains("wallpaper.color=101015"));
@@ -123,6 +128,8 @@ fn defaults_schema_and_info() {
     assert!(schema.contains("fill|fit|stretch|center|tile"));
     assert!(schema.contains("RRGGBB"));
     assert!(schema.contains("reload: wallpaper"));
+    assert!(schema.contains("bar.provider"));
+    assert!(schema.contains("ironbar|mote-shell"));
     assert!(schema.contains("screensaver.enabled"));
     assert!(schema.contains("screensaver.timeout"));
     assert!(schema.contains("screensaver.lock_timeout"));
@@ -135,6 +142,7 @@ fn defaults_schema_and_info() {
     assert!(info.contains("\"appearance\""));
     assert!(info.contains("\"mode\":\"light\""));
     assert!(info.contains("\"fuzzel\":false"));
+    assert!(info.contains("\"bar\":{\"provider\":\"ironbar\""));
     assert!(info.contains("\"boot_splash\""));
     assert!(info.contains("\"wallpaper\":{\"image\""));
     assert!(info.contains(
@@ -142,6 +150,7 @@ fn defaults_schema_and_info() {
     ));
     assert!(!env.appearance_file().exists());
     assert!(!env.launcher_file().exists());
+    assert!(!env.bar_file().exists());
     assert!(!env.wallpaper_file().exists());
     assert!(!env.screensaver_file().exists());
 }
@@ -228,6 +237,46 @@ fn launcher_requires_executable_when_selected() {
 
     let info = env.stdout(&["info", "--json"]);
     assert!(info.contains("\"fuzzel\":true"));
+}
+
+#[test]
+fn bar_provider_switches_with_fallback() {
+    let env = Environment::new("bar-provider");
+    let output = env.run(&["set", "bar.provider=mote-shell"]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("not executable"));
+    assert!(!env.bar_file().exists());
+
+    env.add_executable("mote-shell");
+    let output = env.stdout(&["set", "bar.provider=mote-shell"]);
+    assert!(output.contains("set bar.provider"));
+    assert_eq!(read(&env.bar_file()).trim(), "provider=mote-shell");
+    assert_eq!(env.stdout(&["get", "bar.provider"]).trim(), "mote-shell");
+    let diff = env.stdout(&["diff"]);
+    assert!(diff.contains("bar.provider: ironbar (default) -> mote-shell (current)"));
+    let info = env.stdout(&["info", "--json"]);
+    assert!(info.contains("\"provider\":\"mote-shell\""));
+    assert!(info.contains("\"mote-shell\":true"));
+
+    fs::write(env.bar_file(), "future=keep\nprovider=mote-shell\n").unwrap();
+    env.stdout(&["set", "bar.provider=ironbar"]);
+    let text = read(&env.bar_file());
+    assert!(text.contains("future=keep"));
+    assert!(text.contains("provider=ironbar"));
+    assert!(read(&env.bar_file().with_extension("bak")).contains("provider=mote-shell"));
+    env.stdout(&["set", "bar.provider=mote-shell"]);
+    env.stdout(&["unset", "bar.provider"]);
+    assert_eq!(env.stdout(&["get", "bar.provider"]).trim(), "ironbar");
+    let text = read(&env.bar_file());
+    assert!(!text.contains("provider="));
+    assert!(text.contains("future=keep"));
+
+    let output = env.run(&["set", "bar.provider=waybar"]);
+    assert!(!output.status.success());
+    fs::write(env.bar_file(), "provider=bogus\n").unwrap();
+    let output = env.run(&["validate"]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("bar.provider"));
 }
 
 #[test]

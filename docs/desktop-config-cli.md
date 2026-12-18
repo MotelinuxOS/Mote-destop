@@ -1,6 +1,6 @@
 # 桌面配置的标准 CLI 接口（提案）
 
-状态：**第一版已实现**（2026-12-18）：`mote-config` CLI 随 `mote-settings` 包安装，覆盖 `appearance.*`、`launcher.program`、`boot.splash`、`wallpaper.*` 与 `screensaver.*`、`info`/`schema`/`list`/`get`/`set`/`unset`/`validate`/`diff`，含集成测试；隔离预览 `mote-preview` 与当前会话受控应用/恢复 `mote-session-control`、`mote-bar.service`、`mote-idle.service` 随 `mote-session` 包安装（见 §4.1、§4.2）。其余键与 GUI 共用库为后续提案。目标：让用户和 AI 助手通过固定的、可校验的命令调整 Mote 桌面外观与行为，而不是猜测配置文件格式或执行任意脚本。遵守 [Mote Grid 交互规范](grid-desktop.md) 与 [ADR 0001](decisions/0001-arch-baseline.md)（无常驻服务、事件驱动、不新增第二套数据源）。
+状态：**第一版已实现**（2026-12-18）：`mote-config` CLI 随 `mote-settings` 包安装，覆盖 `appearance.*`、`launcher.program`、`bar.provider`、`boot.splash`、`wallpaper.*` 与 `screensaver.*`、`info`/`schema`/`list`/`get`/`set`/`unset`/`validate`/`diff`，含集成测试；隔离预览 `mote-preview` 与当前会话受控应用/恢复 `mote-session-control`、`mote-bar.service`、`mote-idle.service` 随 `mote-session` 包安装（见 §4.1、§4.2）。其余键与 GUI 共用库为后续提案。目标：让用户和 AI 助手通过固定的、可校验的命令调整 Mote 桌面外观与行为，而不是猜测配置文件格式或执行任意脚本。遵守 [Mote Grid 交互规范](grid-desktop.md) 与 [ADR 0001](decisions/0001-arch-baseline.md)（无常驻服务、事件驱动、不新增第二套数据源）。
 
 ## 1. 问题
 
@@ -48,7 +48,7 @@ mote-config diff                          # 当前值 vs 默认值
 mote-config build-receipt [--json]        # 读取 /usr/share/mote/build-receipt.json，用离线公钥环验签并展示构建来源
 ```
 
-`--reload` 自动重启组件尚未实现；`set`/`unset` 只返回 `reload: relogin|next-launch|reboot|wallpaper|none` 提示。`wallpaper.*` 修改后由 `mote-wallpaper apply` 显式切换当前会话（无守护进程）。`screensaver.*` 由 `mote-idle` 在下次登录启动 `swayidle` 时读取；关闭屏保不会关闭 `swaylock` 空闲锁屏。`validate` 目前只校验本地文件，不接受任意路径参数。
+`--reload` 自动重启组件尚未实现；`set`/`unset` 只返回 `reload: relogin|next-launch|reboot|wallpaper|none` 提示。`wallpaper.*` 修改后由 `mote-wallpaper apply` 显式切换当前会话（无守护进程）。`bar.provider` 写入 `$XDG_CONFIG_HOME/mote/bar`，选择 `ironbar`（默认）或实验性 `mote-shell`（需在 PATH 安装）；`mote-session-control apply` 重启 `mote-bar.service` 时生效，provider 缺失或反复崩溃会自动回退 Ironbar。`screensaver.*` 由 `mote-idle` 在下次登录启动 `swayidle` 时读取；关闭屏保不会关闭 `swaylock` 空闲锁屏。`validate` 目前只校验本地文件，不接受任意路径参数。
 
 首批键（均有现成实现或明确来源）：
 
@@ -58,6 +58,7 @@ mote-config build-receipt [--json]        # 读取 /usr/share/mote/build-receipt
 | `appearance.accent` | `mote/appearance` | `iris`、`ocean`、`mono`、`amber`、`rose`、`mint` | 同上 |
 | `appearance.motion` | `mote/appearance` | `normal`、`reduced` | 同上 |
 | `launcher.program` | `mote/launcher` | `auto`、`fuzzel`、`mote-launcher` | 下次打开启动器 |
+| `bar.provider` | `mote/bar` | `ironbar`（默认）、`mote-shell`（实验性原生 CPUI 顶栏，需可执行文件） | 重登或 `mote-session-control apply` 重启 bar；mote-shell 缺失/反复崩溃自动回退 Ironbar |
 | `wallpaper.image` | `mote/wallpaper` | 绝对路径 PNG/JPEG（保存前校验可读与文件头） | `mote-wallpaper apply`（保存后立即） |
 | `wallpaper.mode` | `mote/wallpaper` | `fill`、`fit`、`stretch`、`center`、`tile` | 同上 |
 | `wallpaper.color` | `mote/wallpaper` | 六位十六进制 `RRGGBB`（无壁纸时底色） | 同上 |
@@ -98,11 +99,11 @@ mote-session-control recover [--dry-run] [--json]
 mote-session-control snapshot [--if-missing] [--quiet] [--json]
 ```
 
-- **单一 bar 所有者**：`mote-session-startup` 优先停止旧 `ironbar.service` 并启动 `mote-bar.service`（unit `Conflicts=ironbar.service`、`PartOf=graphical-session.target`、`ConditionEnvironment=WAYLAND_DISPLAY`）。`mote-bar` 用 `$XDG_RUNTIME_DIR/mote-session/bar.lock` 保证只有一个实例，真正进程由 systemd 持有，终端退出不结束它。它先运行 `ironbar --validate-config`，再启动 `ironbar -c ... -t ...`；状态写入 `$XDG_RUNTIME_DIR/mote-session/bar.state`（`starting|normal|fallback|failed|stopped`、pid、reason）。
+- **单一 bar 所有者**：`mote-session-startup` 优先停止旧 `ironbar.service` 并启动 `mote-bar.service`（unit `Conflicts=ironbar.service`、`PartOf=graphical-session.target`、`ConditionEnvironment=WAYLAND_DISPLAY`）。`mote-bar` 用 `$XDG_RUNTIME_DIR/mote-session/bar.lock` 保证只有一个实例，真正进程由 systemd 持有，终端退出不结束它。默认启动 Ironbar；`$XDG_CONFIG_HOME/mote/bar` 的 `provider=mote-shell` 经 `mote-config bar.provider=mote-shell` 设置后启动实验性原生 CPUI 顶栏，不可用或反复崩溃回退 Ironbar。Ironbar 启动前先运行 `ironbar --validate-config`；状态写入 `$XDG_RUNTIME_DIR/mote-session/bar.state`（`starting|normal|fallback|failed|stopped`、provider、pid、reason）。
 - **限次重启与简化 fallback**：正常配置在 30 秒窗口内失败 3 次（或校验失败）即切换到最小 fallback 配置 `/usr/share/mote/config/ironbar/fallback.json` + `fallback.css`（仅 Mote 菜单与时钟，不依赖可选模块）；fallback 也连续失败则标记 `failed` 并退出，由 systemd `StartLimitBurst` 限制总重启次数。会话仍保留 Labwc 键盘入口、终端和注销。
 - **`apply` 语义**：先校验用户配置白名单：`mote-config validate`（存在时）、用户 `ironbar/config.json`（`ironbar --validate-config`）、用户 `foot/foot.ini`（`foot --check-config`）、用户 `fuzzel/fuzzel.ini`（`fuzzel --check-config`，对应工具已安装时）；停止旧 `ironbar.service`、当前 `mote-bar.service` 以及同一 `WAYLAND_DISPLAY`/`XDG_RUNTIME_DIR` 下的重复 `ironbar` 进程；启动 `mote-bar.service` 并等待状态为 `normal`。若启动失败或进入 `fallback`，自动从 last-good 快照回滚配置（当前坏配置先备份）并重试；成功后重新应用壁纸（`mote-wallpaper apply`）并重启 `mote-idle.service`（屏保超时/锁屏时间可即时生效），最后更新 last-good 快照。默认不触碰 `boot.splash`、系统服务或其它用户配置。
 - **自动快照与 `recover`**：首次正常启动（`snapshot --if-missing`）与每次成功 `apply` 会把用户配置白名单（`mote`、`ironbar`、`labwc`、`fuzzel`、`foot`、`mako`、`fcitx5`）保存到 `${XDG_STATE_HOME:-~/.local/state}/mote/session/last-good/`（`format=2` manifest 记录时间戳、来源与每个目录是否存在；旧版仅 `mote`/`ironbar` 的快照仍可恢复）。`recover --dry-run` 只显示计划；实际恢复前把当前白名单配置完整备份到 `.../backups/<label>-<timestamp>/`，按快照恢复目录集合（快照中不存在的白名单目录会从用户配置中移除，但保留在备份中），并回读执行同一组配置校验；校验失败自动还原刚备份的当前配置。恢复后重新启动 bar、壁纸与 idle。
-- **状态与重复检测**：`status [--json]` 报告 active Mote session owner（`owner_pid`/`owner_session_id`/`owner_active`）、bar unit/模式/PID、idle unit、壁纸 PID、配置校验、last-good 时间戳，以及当前 Wayland 会话中同用户 `ironbar` 进程数量（`duplicate_bar`）。`apply`/`recover` 会清理当前会话的重复 Ironbar；不会终止其它用户或其它 Wayland display 的进程。
+- **状态与重复检测**：`status [--json]` 报告 active Mote session owner（`owner_pid`/`owner_session_id`/`owner_active`）、bar unit/provider/模式/PID、idle unit、壁纸 PID、配置校验、last-good 时间戳，以及当前 Wayland 会话中同用户 `ironbar` 进程数量（`duplicate_bar`）。`apply`/`recover` 会清理当前会话的重复 Ironbar；不会终止其它用户或其它 Wayland display 的进程。
 - **每用户单活动会话（D3 方案 A）**：`mote-session` 在启动 labwc 前取得 `$XDG_RUNTIME_DIR/mote-session/owner` owner 锁；第二个并发 Mote 会话被拒绝并记录在 `refused.log`，不杀已有会话；owner 退出后下一次登录清理 stale 记录。`mote-session-startup` 验证 owner token，非 owner 会话不启动 Mote 角色。
 - **权限边界**：这是“当前用户会话应用/恢复权限”：只读写当前用户 XDG 配置白名单（`mote`、`ironbar`、`labwc`、`fuzzel`、`foot`、`mako`、`fcitx5`）及 `mote-bar.service`/`mote-idle.service` 两个已知用户单元，不要求 root、不调用 polkit、不改包/合成器/认证/引导、不修改 `/boot`。`mote-session-startup` 在已有 mako/mako.service、polkit-gnome 代理、fcitx5 或 swayidle 进程时不重复启动；`mote-idle` 自身也检查已有 swayidle；每用户只允许一个活动 Mote 会话 owner（D3 方案 A）。AI 不应直接 `systemctl --user restart ironbar.service`、在终端前台启动 bar 或手动杀 bar；应调用 `mote-session-control apply/recover/status`。
 - **验证**：`tests/desktop/session-scripts` 含 stub 测试（正常启动、崩溃 3 次进 fallback、非法配置 fallback、snapshot/apply/失败回滚/recover/status JSON、参数与隔离静态检查）；真实 Arch + systemd --user + headless labwc + Ironbar 0.19.1 VM 已实测单会话 owner/第二会话拒绝、bar/swaybg/swayidle 状态、7 项白名单 recover 与备份、真实 foot/fuzzel/ironbar 校验拒绝、重复 provider 防护、模板补种和升级 `.pacnew`/用户配置保留，见 [evidence/session-ownership](evidence/session-ownership/README.md)。

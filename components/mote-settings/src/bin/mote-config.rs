@@ -9,11 +9,12 @@ use std::{
     process,
 };
 
-const KEYS: [&str; 11] = [
+const KEYS: [&str; 12] = [
     "appearance.mode",
     "appearance.accent",
     "appearance.motion",
     "launcher.program",
+    "bar.provider",
     "boot.splash",
     "wallpaper.image",
     "wallpaper.mode",
@@ -67,6 +68,12 @@ fn launcher_path() -> Result<PathBuf, String> {
         .ok_or_else(|| "XDG_CONFIG_HOME/HOME is not set to an absolute path".into())
 }
 
+fn bar_path() -> Result<PathBuf, String> {
+    config_home()
+        .map(|p| p.join("mote/bar"))
+        .ok_or_else(|| "XDG_CONFIG_HOME/HOME is not set to an absolute path".into())
+}
+
 fn available(name: &str) -> bool {
     env::split_paths(&env::var_os("PATH").unwrap_or_default()).any(|p| {
         p.is_absolute()
@@ -102,6 +109,7 @@ fn default_value(key: &str) -> Result<&'static str, String> {
             "normal"
         }),
         "launcher.program" => Ok("auto"),
+        "bar.provider" => Ok("ironbar"),
         "boot.splash" => Ok("on"),
         "wallpaper.image" => Ok(wallpaper::DEFAULT_IMAGE),
         "wallpaper.mode" => Ok(wallpaper::DEFAULT_MODE),
@@ -119,6 +127,7 @@ fn allowed(key: &str) -> Result<Vec<&'static str>, String> {
         "appearance.accent" => Ok(accented_keys()),
         "appearance.motion" => Ok(vec!["normal", "reduced"]),
         "launcher.program" => Ok(vec!["auto", "fuzzel", "mote-launcher"]),
+        "bar.provider" => Ok(vec!["ironbar", "mote-shell"]),
         "boot.splash" => Ok(vec!["on", "off"]),
         "wallpaper.image" => Ok(vec![]),
         "wallpaper.mode" => Ok(wallpaper::MODES.to_vec()),
@@ -135,6 +144,7 @@ fn description(key: &str) -> &'static str {
         "appearance.accent" => "界面强调色",
         "appearance.motion" => "是否减少动画",
         "launcher.program" => "面板/快捷键使用的应用启动器",
+        "bar.provider" => "顶栏 provider（默认 ironbar；实验性 mote-shell 需安装）",
         "boot.splash" => "开机 Plymouth 启动画面/动画（需系统授权，重启生效）",
         "wallpaper.image" => "桌面壁纸图片绝对路径（PNG/JPEG）；修改后运行 mote-wallpaper apply",
         "wallpaper.mode" => "壁纸缩放方式",
@@ -150,6 +160,7 @@ fn reload_hint(key: &str) -> &'static str {
     match key {
         "appearance.mode" | "appearance.accent" | "appearance.motion" => "relogin",
         "launcher.program" => "next-launch",
+        "bar.provider" => "relogin",
         "boot.splash" => "reboot",
         "wallpaper.image" | "wallpaper.mode" | "wallpaper.color" => "wallpaper",
         "screensaver.enabled" | "screensaver.timeout" | "screensaver.lock_timeout" => "relogin",
@@ -231,6 +242,32 @@ fn launcher_program() -> Result<String, String> {
     }
 }
 
+fn bar_provider() -> Result<String, String> {
+    let path = bar_path()?;
+    let Some(text) = read_text(&path)? else {
+        return Ok("ironbar".into());
+    };
+    let mut value = None;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if let Some((key, raw)) = trimmed.split_once('=')
+            && key.trim() == "provider"
+        {
+            value = Some(raw.trim().to_string());
+        }
+    }
+    match value.as_deref() {
+        None | Some("") | Some("ironbar") => Ok("ironbar".into()),
+        Some("mote-shell") => Ok("mote-shell".into()),
+        Some(other) => Err(format!(
+            "bar.provider must be ironbar or mote-shell, got {other:?}"
+        )),
+    }
+}
+
 fn current_value(key: &str) -> Result<String, String> {
     match key {
         "appearance.mode" => Ok(if Style::load().dark { "dark" } else { "light" }.into()),
@@ -242,6 +279,7 @@ fn current_value(key: &str) -> Result<String, String> {
         }
         .into()),
         "launcher.program" => launcher_program(),
+        "bar.provider" => bar_provider(),
         "boot.splash" => boot_splash(),
         "wallpaper.image" => Ok(wallpaper::load()?.image),
         "wallpaper.mode" => Ok(wallpaper::load()?.mode),
@@ -257,6 +295,7 @@ fn file_for(key: &str) -> Result<PathBuf, String> {
     match key {
         "appearance.mode" | "appearance.accent" | "appearance.motion" => appearance_path(),
         "launcher.program" => launcher_path(),
+        "bar.provider" => bar_path(),
         "boot.splash" => Ok(PathBuf::from(DEFAULT_ENTRIES_DIR)),
         "wallpaper.image" | "wallpaper.mode" | "wallpaper.color" => wallpaper_path(),
         "screensaver.enabled" | "screensaver.timeout" | "screensaver.lock_timeout" => {
@@ -282,6 +321,9 @@ fn normalize_value(key: &str, value: &str) -> Result<String, String> {
     }
     if key == "launcher.program" && value != "auto" && !available(value) {
         return Err(format!("launcher {value:?} is not executable in PATH"));
+    }
+    if key == "bar.provider" && value == "mote-shell" && !available(value) {
+        return Err(format!("bar provider {value:?} is not executable in PATH"));
     }
     Ok(value.to_owned())
 }
@@ -388,6 +430,7 @@ fn apply_changes(
 ) -> Result<(Vec<String>, String, String, String), String> {
     let mut appearance_lines: Option<Vec<String>> = None;
     let mut launcher_value: Option<Option<String>> = None;
+    let mut bar_lines: Option<Vec<String>> = None;
     let mut boot_value: Option<Option<String>> = None;
     let mut wallpaper_changes: Vec<(String, Option<String>)> = Vec::new();
     let mut screensaver_changes: Vec<(String, Option<String>)> = Vec::new();
@@ -428,6 +471,17 @@ fn apply_changes(
             edit_lines(lines, short, value.as_deref());
         } else if key == "launcher.program" {
             launcher_value = Some(value.clone());
+        } else if key == "bar.provider" {
+            let lines = match &mut bar_lines {
+                Some(lines) => lines,
+                None => {
+                    let path = bar_path()?;
+                    let text = read_text(&path)?.unwrap_or_default();
+                    bar_lines = Some(normalized_lines(&text));
+                    bar_lines.as_mut().unwrap()
+                }
+            };
+            edit_lines(lines, "provider", value.as_deref());
         }
     }
 
@@ -456,6 +510,24 @@ fn apply_changes(
                             .map_err(|e| format!("cannot remove {}: {e}", path.display()))?;
                     }
                 }
+            }
+        }
+    }
+    if let Some(lines) = bar_lines {
+        let mut content = lines.join("\n");
+        if !content.trim().is_empty() {
+            content.push('\n');
+        }
+        let path = bar_path()?;
+        touched.push(path.display().to_string());
+        if !dry_run {
+            if content.trim().is_empty() {
+                if path.exists() {
+                    fs::remove_file(&path)
+                        .map_err(|e| format!("cannot remove {}: {e}", path.display()))?;
+                }
+            } else {
+                write_atomic(&path, &content)?;
             }
         }
     }
@@ -727,6 +799,7 @@ fn cmd_validate() -> Result<(), String> {
             }
         }
     }
+    let _ = bar_provider()?;
     wallpaper::validate_file()?;
     screensaver::validate_file()?;
     println!("OK");
@@ -771,6 +844,11 @@ fn cmd_diff() -> Result<(), String> {
     let launcher = launcher_program()?;
     if launcher != "auto" {
         println!("launcher.program: auto (default) -> {launcher} (current)");
+        differences += 1;
+    }
+    let bar = bar_provider()?;
+    if bar != "ironbar" {
+        println!("bar.provider: ironbar (default) -> {bar} (current)");
         differences += 1;
     }
     if let Ok(splash) = boot_splash()
@@ -834,6 +912,8 @@ fn cmd_info(json: bool) -> Result<(), String> {
     let launcher = launcher_program()?;
     let appearance_file = appearance_path()?.display().to_string();
     let launcher_file = launcher_path()?.display().to_string();
+    let bar_file = bar_path()?.display().to_string();
+    let bar = bar_provider()?;
     let wallpaper_file = wallpaper_path()?.display().to_string();
     let wall = wallpaper::load().unwrap_or_default();
     let screensaver_file = screensaver::config_path()?.display().to_string();
@@ -845,6 +925,8 @@ fn cmd_info(json: bool) -> Result<(), String> {
     let desktop = env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     let fuzzel = available("fuzzel");
     let mote_launcher = available("mote-launcher");
+    let ironbar = available("ironbar");
+    let mote_shell = available("mote-shell");
     let splash = boot_splash().ok();
     let splash_json = splash
         .as_deref()
@@ -859,9 +941,11 @@ fn cmd_info(json: bool) -> Result<(), String> {
                 "\"current_desktop\":{},",
                 "\"appearance_file\":{},",
                 "\"launcher_file\":{},",
+                "\"bar_file\":{},",
                 "\"wallpaper_file\":{},",
                 "\"screensaver_file\":{},",
                 "\"launchers\":{{\"fuzzel\":{},\"mote-launcher\":{}}},",
+                "\"bar\":{{\"provider\":{},\"available\":{{\"ironbar\":{},\"mote-shell\":{}}}}},",
                 "\"appearance\":{{\"mode\":{},\"accent\":{},\"motion\":{}}},",
                 "\"launcher\":{{\"program\":{}}},",
                 "\"wallpaper\":{{\"image\":{},\"mode\":{},\"color\":{}}},",
@@ -874,10 +958,14 @@ fn cmd_info(json: bool) -> Result<(), String> {
             json_escape(&desktop),
             json_escape(&appearance_file),
             json_escape(&launcher_file),
+            json_escape(&bar_file),
             json_escape(&wallpaper_file),
             json_escape(&screensaver_file),
             json_bool(fuzzel),
             json_bool(mote_launcher),
+            json_escape(&bar),
+            json_bool(ironbar),
+            json_bool(mote_shell),
             json_escape(if style.dark { "dark" } else { "light" }),
             json_escape(style.accent.key()),
             json_escape(if style.reduced_motion {
@@ -900,6 +988,7 @@ fn cmd_info(json: bool) -> Result<(), String> {
         println!("desktop: {desktop}");
         println!("appearance_file: {appearance_file}");
         println!("launcher_file: {launcher_file}");
+        println!("bar_file: {bar_file}");
         println!("wallpaper_file: {wallpaper_file}");
         println!("screensaver_file: {screensaver_file}");
         println!(
@@ -914,6 +1003,7 @@ fn cmd_info(json: bool) -> Result<(), String> {
         );
         println!("launcher: program={launcher}");
         println!("available_launchers: fuzzel={fuzzel} mote-launcher={mote_launcher}");
+        println!("bar: provider={bar} ironbar={ironbar} mote-shell={mote_shell}");
         println!(
             "wallpaper: image={} mode={} color={}",
             wall.image, wall.mode, wall.color
@@ -1043,10 +1133,11 @@ Usage:
   mote-config validate
   mote-config diff
 
-Keys: appearance.mode, appearance.accent, appearance.motion, launcher.program, boot.splash, wallpaper.image, wallpaper.mode, wallpaper.color, screensaver.enabled, screensaver.timeout, screensaver.lock_timeout
-Config files: $XDG_CONFIG_HOME/mote/appearance, $XDG_CONFIG_HOME/mote/launcher, $XDG_CONFIG_HOME/mote/wallpaper, $XDG_CONFIG_HOME/mote/screensaver
+Keys: appearance.mode, appearance.accent, appearance.motion, launcher.program, bar.provider, boot.splash, wallpaper.image, wallpaper.mode, wallpaper.color, screensaver.enabled, screensaver.timeout, screensaver.lock_timeout
+Config files: $XDG_CONFIG_HOME/mote/appearance, $XDG_CONFIG_HOME/mote/launcher, $XDG_CONFIG_HOME/mote/bar, $XDG_CONFIG_HOME/mote/wallpaper, $XDG_CONFIG_HOME/mote/screensaver
 System key boot.splash edits /boot/loader/entries/mote-linux*.conf via pkexec (reboot required)
 Wallpaper changes return reload: wallpaper; run 'mote-wallpaper apply' to switch the current session
+Bar provider changes return reload: relogin; run 'mote-session-control apply' to restart the current bar
 Screensaver changes return reload: relogin; they drive swayidle at the next login
 "
     );

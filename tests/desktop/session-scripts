@@ -41,6 +41,7 @@ grep -q 'seed_user_config /usr/share/mote/config/foot/foot.ini' packages/mote-se
 grep -q 'seed_user_config /usr/share/mote/config/fuzzel/fuzzel.ini' packages/mote-session/mote-session-startup || fail "session startup does not seed fuzzel default"
 grep -q 'swayidle -w' packages/mote-session/mote-session-startup || fail "session startup does not start swayidle"
 grep -q 'LC_ALL=C.UTF-8 fuzzel --check-config' packages/mote-session/mote-session-control || fail "mote-session-control does not validate fuzzel under UTF-8 locale"
+grep -q 'bar.provider' components/mote-settings/src/bin/mote-config.rs || fail "mote-config lacks bar.provider key"
 grep -q 'ironbar_style=/usr/share/mote/config/ironbar/style.css' packages/mote-session/mote-session-control || fail "mote-session-control lacks system ironbar style validation fallback"
 grep -q 'has_process swayidle' packages/mote-session/mote-session-startup || fail "session startup lacks existing swayidle guard"
 grep -q 'existing-swayidle' packages/mote-session/mote-session-startup || fail "session startup does not log existing swayidle skip"
@@ -633,6 +634,7 @@ fi
 grep -q 'IRONBAR --validate-config' "$ctl/run.log" || fail "apply did not validate ironbar config"
 run_ctl status --json > "$ctl/status.json"
 grep -q '"duplicate_bar":false' "$ctl/status.json" || fail "status JSON missing duplicate_bar"
+grep -q '"provider":"ironbar"' "$ctl/status.json" || fail "status JSON missing bar provider"
 grep -q '"available":true' "$ctl/status.json" || fail "status JSON missing last-good availability"
 
 # --- mote-userdirs: fresh locale init, explicit migration, conflict refusal, rollback ---

@@ -374,6 +374,7 @@ cmd_status() {
     fi
 
     mode=$(state_value mode)
+    provider=$(state_value provider)
     pid=$(state_value pid)
     reason=$(state_value reason)
     updated=$(state_value updated)
@@ -410,13 +411,14 @@ cmd_status() {
     fi
 
     if [ "$want_json" = 1 ]; then
-        printf '{"session":{"wayland_display":"%s","runtime_dir":"%s","owner_pid":"%s","owner_active":%s,"owner_session_id":"%s"},"bar":{"owner":"%s","unit_active":"%s","mode":"%s","pid":"%s","reason":"%s","updated":"%s"},"idle":{"unit_active":"%s"},"wallpaper":{"state":"%s","pid":"%s"},"config":{"validation":"%s"},"last_good":{"timestamp":"%s","available":%s},"session_ironbar_processes":%s,"duplicate_bar":%s}\n' \
+        printf '{"session":{"wayland_display":"%s","runtime_dir":"%s","owner_pid":"%s","owner_active":%s,"owner_session_id":"%s"},"bar":{"owner":"%s","provider":"%s","unit_active":"%s","mode":"%s","pid":"%s","reason":"%s","updated":"%s"},"idle":{"unit_active":"%s"},"wallpaper":{"state":"%s","pid":"%s"},"config":{"validation":"%s"},"last_good":{"timestamp":"%s","available":%s},"session_ironbar_processes":%s,"duplicate_bar":%s}\n' \
             "$(json_escape "${WAYLAND_DISPLAY:-}")" \
             "$(json_escape "$runtime_dir")" \
             "$(json_escape "$owner_pid")" \
             "$owner_active" \
             "$(json_escape "$owner_session")" \
             "$bar_unit" \
+            "$(json_escape "$provider")" \
             "$bar_active" \
             "$(json_escape "$mode")" \
             "$(json_escape "$pid")" \
@@ -433,7 +435,8 @@ cmd_status() {
     else
         printf 'session: wayland=%s runtime=%s owner=%s active=%s session_id=%s\n' \
             "${WAYLAND_DISPLAY:-unset}" "$runtime_dir" "${owner_pid:-none}" "$owner_active" "${owner_session:-none}"
-        printf 'bar: unit=%s active=%s mode=%s pid=%s reason=%s\n' "$bar_unit" "$bar_active" "${mode:-none}" "${pid:-none}" "${reason:-none}"
+        printf 'bar: unit=%s provider=%s active=%s mode=%s pid=%s reason=%s\n' \
+            "$bar_unit" "${provider:-none}" "$bar_active" "${mode:-none}" "${pid:-none}" "${reason:-none}"
         printf 'idle: unit=%s active=%s\n' "$idle_unit" "$idle_active"
         printf 'wallpaper: state=%s pid=%s\n' "$wallpaper_state" "${wallpaper_pid:-none}"
         printf 'config: validation=%s\n' "$validation"
