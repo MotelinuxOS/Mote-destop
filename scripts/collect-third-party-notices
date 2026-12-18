@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Collect third-party license and notice texts for Rust components.
+
+Reads `cargo metadata --locked --format-version 1` for each component directory,
+collects LICENSE/COPYING/NOTICE files from the resolved dependency sources
+(registry and git checkouts), and writes one deterministic notice file.
+It never downloads crates, never edits sources, and never executes package code.
+
+Usage:
+  scripts/collect-third-party-notices <output-file> <component-dir>...
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+FILE_PREFIXES = ("license", "copying", "notice", "unlicense")
+
+
+def run_metadata(component: Path) -> dict:
+    proc = subprocess.run(
+        ["cargo", "metadata", "--locked", "--format-version", "1"],
+        cwd=component,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        raise SystemExit(
+            f"collect-third-party-notices: cargo metadata failed for {component}: {proc.stderr.strip()}"
+        )
+    return json.loads(proc.stdout)
+
+
+def license_files(directory: Path) -> list[Path]:
+    if not directory.is_dir():
+        return []
+    found: list[Path] = []
+    for entry in sorted(directory.iterdir(), key=lambda p: p.name):
+        lower = entry.name.lower()
+        if lower.startswith(FILE_PREFIXES) and entry.is_file() and not entry.is_symlink():
+            found.append(entry)
+    licenses_dir = directory / "LICENSES"
+    if licenses_dir.is_dir():
+        for entry in sorted(licenses_dir.rglob("*")):
+            if entry.is_file() and not entry.is_symlink():
+                found.append(entry)
+    return found
+
+
+def package_license_files(manifest: Path) -> tuple[Path, list[Path]]:
+    """Find license files in the crate directory, or the git checkout root."""
+    directory = manifest.parent
+    found = license_files(directory)
+    if "/git/checkouts/" in manifest.as_posix():
+        current = directory
+        while current != current.parent:
+            if (current / ".cargo-ok").is_file():
+                for path in license_files(current):
+                    if path not in found:
+                        found.append(path)
+                return current, found
+            current = current.parent
+    return directory, found
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) < 3:
+        print(
+            "Usage: collect-third-party-notices <output-file> <component-dir>...",
+            file=sys.stderr,
+        )
+        return 2
+    output = Path(argv[1])
+    components = [Path(arg) for arg in argv[2:]]
+
+    package_entries: dict[tuple[str, str, str], dict] = {}
+    component_lines: list[str] = []
+    for component in components:
+        if not (component / "Cargo.toml").is_file():
+            raise SystemExit(f"collect-third-party-notices: not a Rust component: {component}")
+        lock = component / "Cargo.lock"
+        lock_hash = (
+            hashlib.sha256(lock.read_bytes()).hexdigest() if lock.is_file() else "no Cargo.lock"
+        )
+        component_lines.append(f"- {component} (Cargo.lock sha256 {lock_hash})")
+        metadata = run_metadata(component)
+        for pkg in metadata.get("packages", []):
+            source = pkg.get("source")
+            if not source:
+                continue
+            key = (pkg["name"], pkg["version"], source)
+            package_entries.setdefault(
+                key,
+                {
+                    "name": pkg["name"],
+                    "version": pkg["version"],
+                    "license": pkg.get("license") or "UNKNOWN",
+                    "source": source,
+                    "manifest_path": pkg.get("manifest_path") or "",
+                },
+            )
+
+    packages = [package_entries[k] for k in sorted(package_entries)]
+    texts: dict[str, dict] = {}
+    no_files: list[dict] = []
+    for pkg in packages:
+        manifest = Path(pkg["manifest_path"])
+        base, files = package_license_files(manifest) if manifest.name else (manifest.parent, [])
+        if not files:
+            no_files.append(pkg)
+            continue
+        for file in files:
+            try:
+                text = file.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n").strip()
+            except OSError as exc:
+                print(
+                    f"collect-third-party-notices: warning: cannot read {file}: {exc}",
+                    file=sys.stderr,
+                )
+                continue
+            if not text:
+                continue
+            digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            entry = texts.setdefault(digest, {"text": text, "files": [], "applies": []})
+            try:
+                relative = file.relative_to(base).as_posix()
+            except ValueError:
+                relative = file.name
+            if relative not in entry["files"]:
+                entry["files"].append(relative)
+            attribution = f"{pkg['name']} {pkg['version']} (SPDX: {pkg['license']}; {pkg['source']})"
+            if attribution not in entry["applies"]:
+                entry["applies"].append(attribution)
+
+    lines: list[str] = []
+    lines.append("Mote third-party notices")
+    lines.append("Generated by scripts/collect-third-party-notices; do not edit by hand.")
+    lines.append("")
+    lines.append("Components:")
+    lines.extend(component_lines)
+    lines.append("")
+    lines.append(f"Third-party packages: {len(packages)}")
+    lines.append("")
+    lines.append("Package index (name version | SPDX | source):")
+    for pkg in packages:
+        note = " [no license file in crate; see SPDX]" if pkg in no_files else ""
+        lines.append(f"{pkg['name']} {pkg['version']} | {pkg['license']} | {pkg['source']}{note}")
+    lines.append("")
+    lines.append("License and notice texts:")
+    for digest in sorted(texts):
+        entry = texts[digest]
+        lines.append("")
+        lines.append("=" * 72)
+        lines.append("Files: " + ", ".join(sorted(entry["files"])))
+        lines.append("Applies to:")
+        for attribution in sorted(entry["applies"]):
+            lines.append("  - " + attribution)
+        lines.append("=" * 72)
+        lines.append(entry["text"])
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temp = output.with_name(output.name + ".tmp")
+    temp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    temp.replace(output)
+    print(
+        f"collect-third-party-notices: wrote {output} "
+        f"({len(packages)} packages, {len(texts)} unique texts, {len(no_files)} without file)"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

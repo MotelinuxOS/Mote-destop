@@ -33,7 +33,8 @@
 ## 4. 发布前核对清单（逐项留证）
 
 - [ ] 逐个包核对 `PKGBUILD` 的 `license=`：Mote 原创加 `LicenseRef-Mote-1.0`；包含 MIT 旧资产时同时列 `MIT`；不把 Mote 许可加到上游包。
-- [ ] 二进制包安装 `/usr/share/licenses/<pkgname>/`：至少包含适用的 `MOTE-LICENSE.txt`、`MIT-legacy.txt`、CPUI 的 Apache-2.0 LICENSE/NOTICE、以及 Rust/Flea 等第三方通知（当前多数 Mote 包尚未生成第三方通知清单，发布前必须补齐）。
+- [ ] 二进制包安装 `/usr/share/licenses/<pkgname>/`：至少包含适用的 `MOTE-LICENSE.txt`、`MIT-legacy.txt`、CPUI 的 Apache-2.0 LICENSE/NOTICE、以及 Rust/Flea 等第三方通知（当前多数 Mote 包尚未在 PKGBUILD 中安装第三方通知清单，发布前必须补齐）。
+  - 生成工具：`scripts/collect-third-party-notices <output> <component-dir>...`（2026-12-18 新增，纯只读；需要已填充的 cargo 缓存或可联网解析 `Cargo.lock`）。它读取 `cargo metadata --locked`，收集 registry/git checkout 中的 `LICENSE*/COPYING*/NOTICE*`（git 依赖会包含 checkout 根的 LICENSE/NOTICE，例如 CPUI 的 Apache-2.0 与 NOTICE），输出包索引、SPDX、来源、去重后的许可全文，并标记没有随包许可文件的 crate 供人工复核（`mote-settings` 示例：333 个第三方包、148 份去重文本、44 个需人工复核）。尚未接入 `build-packages.sh`/PKGBUILD；发布前将输出作为 `THIRD-PARTY-NOTICES` 安装进包并审阅缺文件项。
 - [ ] Flea 若进入发布物：保留 `LICENSE`、`THIRD-PARTY-LICENSES.txt` 与 MIT 声明。
 - [ ] 离线 ISO/镜像中分发的 Arch 包：确认保留上游包内许可文件；不修改其元数据或声明。
 - [ ] 可选 GPL 组件单独打包、单独列出源码获取方式；不与 Mote 许可代码混写。
