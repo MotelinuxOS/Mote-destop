@@ -34,3 +34,11 @@
 - **极低资源/事件驱动**：`shorin-pac` 启动时拉取 AUR 列表/Flatpak 列表并做缓存与 fzf 交互，不适合默认常驻；Mote 软件中心按需启动、以本机 pacman 数据库为事实源。
 - **安全边界**：残留清理必须家目录限域、拒绝符号链接/敏感目录、默认只扫描、删除走回收站；不允许 AI 输出直接触发删除或提权。
 - **许可**：`shorin-pac` 为 GPL-3.0-or-later；Mote 自研代码按 `MOTE-LICENSE.txt`，两者不能混写。需要代码时只能作为独立 GPL 包发布并附源码，不得把 GPL 代码并入受限许可模块。
+
+## 4. Mote 内实施进度（2026-12-18）
+
+三项借鉴均按 Mote 许可在 `mote-catalog` 独立实现，未复制 `shorin-pac` 代码：
+
+- **残留清理**（`software/src/leftover.rs`、`software/src/detail.rs`、`software/src/main.rs`）：卸载前用 `pacman -Ql` 收集包名/二进制/desktop ID 关键词；仅扫描家目录顶层与允许目录，拒绝符号链接、受保护目录和越界路径；卸载后展示候选，默认全部不勾选，确认后再次校验并仅用 `gio trash`。CLI 保留 `--leftover-scan <package>`。
+- **事务预览与孤儿清理**（`src/lib.rs`、`software/src/detail.rs`、`software/src/main.rs`）：`preview_remove` 用 `pacman -R --recursive --print` 拆分目标包与可清理的孤儿依赖；卸载计划卡片展示孤儿列表，复选框默认不勾选，勾选后执行 `pacman -R --recursive --noconfirm`，不传 `-n` 以保留 `.pacsave`。
+- **第三方来源风险提示**（`src/risk.rs`、`src/local.rs`、`src/main.rs`、`software/src/local_page.rs`）：纯固定规则（无模型、无网络、无执行）对 PKGBUILD 定级 `low`/`medium`/`high`，每条发现附规则名、行号与原文引用；已接入 `motectl local review/fetch-*` 的 JSON/文本输出与 GUI 本地来源审阅页。风险结果仅作提示，不替代 `--reviewed` 人工确认，也不改变“默认仅官方源”的策略。
