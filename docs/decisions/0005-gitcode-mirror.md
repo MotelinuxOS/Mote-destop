@@ -92,6 +92,6 @@ GitCode 无 Pages，无法直接复制 GitHub Pages 的静态仓库形态。可�
 2. GitCode 访问令牌：具备仓库写入、Release 与附件上传权限；只存 GitHub Actions Secrets 的受保护发布环境（建议名 `GITCODE_TOKEN`），不入库、不放 GitCode。
 3. 分发仓库 `MotelinuxOS/mote-releases` 已在 GitHub 与 GitCode 建立；是否同时承载 `[mote]` 静态仓库镜像待 GitCode 承载方式验证。
 4. 向 GitCode 确认：Release 附件单文件/单仓库大小上限与总配额、匿名下载与带宽限制、raw 直链的匿名访问与限流、是否允许作为发行版软件仓库镜像；若有限制，确定替代承载（例如仅镜像 ISO，`[mote]` 保留主源）。
-5. 镜像方式选择：在 GitCode 网页开启原生 Pull 镜像（并处理当前 `mote-catalog`/`mote-design`/`MotelinuxOS.github.io`/`Mote-destop` 漂移），或提供 `GITCODE_TOKEN` 走 GitHub Actions 推送。
+5. 镜像方式选择：GitCode 网页 Pull 镜像已有部分开启（`Mote-destop`/`mote-catalog`/`mote-branding`/`mote-cursors`/`MotelinuxOS.github.io` 为 enabled=true；`mote-design`、`.github` 仍为 enabled=false）。GitCode 在开启后需有新提交触发同步；当前 `Mote-destop`/`mote-catalog`/`mote-design`/`MotelinuxOS.github.io` 仍与 GitHub 有引用漂移，需补齐开关并触发重同步。也可提供 `GITCODE_TOKEN` 走 GitHub Actions 推送。
 6. `Mote-destop` 已公开并已在 GitCode 创建镜像仓库；`mote-ci` 仍保持私有不镜像。
 7. 官网是否增加 GitCode 镜像入口与更新说明（`mote-site`）。
