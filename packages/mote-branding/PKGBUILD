@@ -4,9 +4,9 @@ pkgrel=4
 license=('LicenseRef-Mote-1.0' 'MIT')
 pkgdesc="Mote Linux desktop icons, display font, installer artwork and Fastfetch defaults"
 arch=('any')
-depends=('hicolor-icon-theme' 'fontconfig' 'mote-cursors')
+depends=('hicolor-icon-theme' 'fontconfig')
 makedepends=('librsvg')
-optdepends=('fastfetch: terminal system information and mote-fetch')
+optdepends=('fastfetch: terminal system information and mote-fetch' 'mote-cursors: Mote Crystal cursor theme')
 backup=('etc/fastfetch/config.jsonc')
 source=(mote-logo.svg mote-logo-symbolic.svg mote-logo-white.svg
         logo.txt small.txt ascii.txt config.jsonc mote-fetch os-release
