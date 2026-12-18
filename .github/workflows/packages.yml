@@ -50,7 +50,7 @@ jobs:
       - name: Install build tools
         run: |
           pacman -Syu --noconfirm --needed \
-            archlinux-keyring git librsvg hicolor-icon-theme fastfetch namcap rust
+            archlinux-keyring git librsvg hicolor-icon-theme fastfetch namcap rust fontconfig ttf-dejavu
 
       - name: Installer static checks
         run: |

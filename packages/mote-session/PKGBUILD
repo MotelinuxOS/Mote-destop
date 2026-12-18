@@ -1,11 +1,11 @@
 pkgname=mote-session
 pkgver=0.1.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Mote Linux Labwc session wrapper, desktop defaults and baseline network config"
 arch=('any')
 url="https://github.com/MotelinuxOS/mote-desktop"
 license=('LicenseRef-Mote-1.0' 'MIT')
-makedepends=('librsvg')
+makedepends=('librsvg' 'fontconfig' 'ttf-dejavu')
 optdepends=(
     'swaybg: default Mote Grid wallpaper'
     'mote-screensaver: Mote Grid idle screensaver animation'
@@ -60,6 +60,7 @@ depends=(
     'fcitx5-gtk'
     'fcitx5-qt'
     'fcitx5-configtool'
+    'mote-cursors'
 )
 backup=(
     'etc/xdg/labwc/rc.xml'
@@ -104,18 +105,18 @@ source=(
     'fcitx5-profile'
 )
 sha256sums=(
-    '7bda3a66c5da49eb7a4529f14d6996dcead322dbfa0b275f57b19b70db2692ee'
-    'e0c00e82d335c7cb3b2fa40ccb3bf0e6506259449bb8cab324a60df506677e87'
+    '13cb0b4e9465902dcba8aa26c53ee1585a6bc695a80f7ec7abf447d1dad6d579'
+    'c916b8cec7c8ec798e3cd28e85d945c247b618071bb8e4d93d9398b46d870d9b'
     '87f4668e46a8b2af5226ef7be2bbba8fc1c2c9ab0efa9ccfc612e292dd2985a9'
-    'ea09edbfa7c3eabc59b9510caaa82c98f0f905e1b8c085b8433d0fdad3d47244'
+    'c7b789fa9939813a52ad7ac5aa382fd5ef688aad159e7f171ff615f65b187c15'
     '8d44bc5506351fe7b0847d8fcbc32d2bc3241f5cb0be8f07ee12a202e23b2ff0'
-    'e68ea8722185843249de915f8c65599899b0aca990536ca9c478c45f89a50ec1'
-    'e776a7af2d64d210c68972825f3604ee732c8b7b80067e88d0c523d4299de917'
+    '3341022895c0250fcf756a57f0a8f41fe3eca0d75ea8d6152be95056e81d418e'
+    '8b4808d2af255e94bff4afa84eea852ce4b316fecbef4ab0c80f507a44739255'
     'cc0ac33343505713ab174ad9ba575eb6ececadc77ecef8b0324a0072f4bf0ae7'
     '68acbe505de5fd362b028f3c691b40f9ab13ec6a2aee35f3227539dfb37a746b'
     '3e3603d5de24ac41c1d55ce41bfb37f932b4bb8e627f5e5660505a57a68781e3'
-    'fbfb787a63b7551509d4a72c504218bfcc31f9bc389c21c9811beb2b6f9eac77'
-    '66053586d57f713d46561dc3d160ba68b13a870f646e54f76896a7633ab9fdd5'
+    '8da2de7a6680361ccabe4e756b1cbdfcd062353cc27e849ba501be35e598d171'
+    '5cdc160a3ef4091cbebc46c6d56ec7d69dc84a836307562b87b80ae183b903f4'
     'b64e950f1f59efcd1226c178c725619f3adea2bb096ca57487930d5a00a48a1b'
     '40d6f662b3979970bcd67a86cdb58cd46cbf2e62a67f92805125588db248a030'
     '6a1b301c1ee4a927712e29c8a6a0885292b95b40d3446b1b4d32fddccc0faf08'
@@ -135,7 +136,7 @@ sha256sums=(
     'aaa0eaba675652136c72c4f37e6d6978eadf2504f7621c02c33c928cd55532d6'
     'b6bb3c55b78054128847efad369c118fab7bbcfe4557ced25f060b98290fa50b'
     'e5fc6a4b7109839381563b0d3636056f69dcfed4bc0a226d31f1a97c7430d5b6'
-    '8b3afd7cbca9eb84fe7b5b37baae1f00b6673c7fb3c6296d76f04e194bb45829'
+    'b23d5cfbebb86f0d8c358dcce04c8e8fdb0a3e1ab9efce9a969e436f7925e593'
     '80c68e86ac2fcdd8adebe49c88d277f025fb32451603b58c92413d1f8d836bd7'
     'e05dfb6392c8f6b3dbfcf475fe44cb4fc389f2e2f4bb7c7017df44e3fe5a2fd3'
 )

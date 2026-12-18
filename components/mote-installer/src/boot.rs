@@ -36,7 +36,7 @@ fn valid_uuid(value: &str) -> bool {
 }
 
 pub fn greetd_config() -> String {
-    "[terminal]\nvt = 1\n\n[default_session]\ncommand = \"tuigreet --time --cmd /usr/bin/mote-session\"\nuser = \"greeter\"\n".into()
+    "[terminal]\nvt = 1\n\n[default_session]\ncommand = \"tuigreet --time --time-format '%Y-%m-%d %H:%M' --greeting 'Mote Linux' --cmd /usr/bin/mote-session\"\nuser = \"greeter\"\n".into()
 }
 
 pub fn locale_gen() -> String {
@@ -170,7 +170,11 @@ mod tests {
     fn graphical_login_uses_greetd_tuigreet_with_mote_session() {
         let c = greetd_config();
         assert!(c.contains("[default_session]"));
-        assert!(c.contains("command = \"tuigreet --time --cmd /usr/bin/mote-session\""));
+        assert!(
+            c.contains(
+                "command = \"tuigreet --time --time-format '%Y-%m-%d %H:%M' --greeting 'Mote Linux' --cmd /usr/bin/mote-session\""
+            )
+        );
         assert!(c.contains("user = \"greeter\""));
     }
 

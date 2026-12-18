@@ -3,7 +3,7 @@
   <theme>
     <name>Mote</name>
     <cornerRadius>0</cornerRadius>
-    <font name="sans" size="10" />
+    <font name="Mote Display" size="10" />
   </theme>
   <keyboard>
     <default />

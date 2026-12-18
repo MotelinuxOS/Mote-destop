@@ -5,7 +5,7 @@ use cpui::{Bitmap, Waker};
 use std::{
     collections::{HashMap, HashSet},
     sync::mpsc::{self, Sender},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use zbus::{
     MatchRule,
@@ -240,6 +240,9 @@ fn spawn_item_events(tx: Sender<Event>) {
     });
 }
 
+const COALESCE_WINDOW: Duration = Duration::from_millis(50);
+const RECONCILE_QUIET: Duration = Duration::from_millis(300);
+
 fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<()> {
     let conn = session()?;
     let watcher = zbus::blocking::proxy::Builder::<Proxy<'_>>::new(&conn)
@@ -258,12 +261,59 @@ fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<()> {
     let mut owners = HashMap::new();
     let mut items: Vec<Item> = Vec::new();
     let mut last_items: Option<Vec<Item>> = None;
+    let mut pending: HashSet<String> = HashSet::new();
     let mut need_full = true;
     let mut dirty = true;
+    let mut flush_at = Some(Instant::now());
+    let mut reconcile_at: Option<Instant> = None;
     loop {
-        if need_full {
+        let now = Instant::now();
+        if need_full || (!pending.is_empty() && flush_at.is_some_and(|due| due <= now)) {
+            if let Some(due) = flush_at
+                && due > now
+                && !need_full
+            {
+                // Wait for the coalescing window to expire before flushing item updates.
+            } else if need_full {
+                items = load_items(&conn, &watcher, &mut cache, &mut owners)?;
+                pending.clear();
+                need_full = false;
+                flush_at = None;
+                reconcile_at = None;
+                dirty = true;
+            } else {
+                for address in pending.drain() {
+                    match load_item(&conn, &address, &mut cache) {
+                        Ok(Some(item)) => {
+                            if let Some(existing) =
+                                items.iter_mut().find(|i| i.address == address)
+                            {
+                                *existing = item;
+                            } else {
+                                items.push(item);
+                            }
+                        }
+                        Ok(None) => {
+                            items.retain(|item| item.address != address);
+                            cache.remove(&address);
+                        }
+                        Err(_) => {}
+                    }
+                }
+                flush_at = None;
+                dirty = true;
+                if reconcile_at.is_none() {
+                    reconcile_at = Some(Instant::now() + RECONCILE_QUIET);
+                }
+            }
+        }
+        if reconcile_at.is_some_and(|due| due <= Instant::now())
+            && !need_full
+            && pending.is_empty()
+            && flush_at.is_none()
+        {
             items = load_items(&conn, &watcher, &mut cache, &mut owners)?;
-            need_full = false;
+            reconcile_at = None;
             dirty = true;
         }
         if dirty {
@@ -279,30 +329,52 @@ fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<()> {
             }
             dirty = false;
         }
-        match event_rx.recv() {
-            Ok(Event::Refresh) => need_full = true,
-            Ok(Event::Item { sender, path }) => {
-                let Some(address) = owners.get(&(sender, path)).cloned() else {
-                    continue;
-                };
-                match load_item(&conn, &address, &mut cache) {
-                    Ok(Some(item)) => {
-                        if let Some(existing) = items.iter_mut().find(|i| i.address == address) {
-                            *existing = item;
-                        } else {
-                            items.push(item);
-                        }
-                        dirty = true;
+        let wait_until = [flush_at, reconcile_at]
+            .into_iter()
+            .flatten()
+            .min();
+        let timeout = wait_until.map(|when| when.saturating_duration_since(Instant::now()));
+        let first = match timeout {
+            Some(timeout) => match event_rx.recv_timeout(timeout) {
+                Ok(event) => Some(event),
+                Err(mpsc::RecvTimeoutError::Timeout) => None,
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            },
+            None => match event_rx.recv() {
+                Ok(event) => Some(event),
+                Err(_) => break,
+            },
+        };
+        let mut events = Vec::new();
+        if let Some(event) = first {
+            events.push(event);
+            while let Ok(event) = event_rx.try_recv() {
+                events.push(event);
+            }
+        }
+        let mut ended = false;
+        for event in events {
+            let now = Instant::now();
+            match event {
+                Event::Refresh => {
+                    need_full = true;
+                }
+                Event::Item { sender, path } => {
+                    if let Some(address) = owners.get(&(sender, path)).cloned() {
+                        pending.insert(address);
                     }
-                    Ok(None) => {
-                        items.retain(|item| item.address != address);
-                        cache.remove(&address);
-                        dirty = true;
-                    }
-                    Err(_) => {}
+                    reconcile_at = Some(now + RECONCILE_QUIET);
+                }
+                Event::Ended => {
+                    ended = true;
                 }
             }
-            _ => break,
+        }
+        if ended {
+            break;
+        }
+        if (need_full || !pending.is_empty()) && flush_at.is_none() {
+            flush_at = Some(Instant::now() + COALESCE_WINDOW);
         }
     }
     Ok(())

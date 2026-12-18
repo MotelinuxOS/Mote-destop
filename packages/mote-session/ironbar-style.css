@@ -1,6 +1,6 @@
 /* Mote Grid Ironbar defaults: square corners, hairline rules, iris active state. */
 * {
-    font-family: sans-serif;
+    font-family: "Noto Sans CJK SC", "Noto Sans", sans-serif;
     font-size: 13px;
     border-radius: 0;
     border: none;
@@ -43,12 +43,14 @@ button:hover, button:active {
 .clock {
     color: #f8f8fb;
     font-weight: 600;
+    font-family: "Mote Display", "Noto Sans CJK SC", sans-serif;
 }
 
 .menu label {
     color: #70d6bc;
     font-weight: 700;
     padding: 0 6px;
+    font-family: "Mote Display", "Noto Sans CJK SC", sans-serif;
 }
 
 workspaces button {

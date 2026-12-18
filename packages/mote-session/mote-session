@@ -27,6 +27,9 @@ export GTK_IM_MODULE="${GTK_IM_MODULE:-fcitx}"
 export QT_IM_MODULE="${QT_IM_MODULE:-fcitx}"
 export XMODIFIERS="${XMODIFIERS:-@im=fcitx}"
 export SDL_IM_MODULE="${SDL_IM_MODULE:-fcitx}"
+export XCURSOR_THEME="${XCURSOR_THEME:-Mote-Crystal}"
+export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
+export GTK_THEME="${GTK_THEME:-Adwaita:dark}"
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "/run/user/$(id -u)/bus" ]; then
     DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus"
     export DBUS_SESSION_BUS_ADDRESS

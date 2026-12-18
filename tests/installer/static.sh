@@ -30,7 +30,7 @@ if grep -q 'splash' images/archiso/mote/efiboot/loader/entries/02-mote-rescue.co
     fail "rescue console entry should not hide diagnostics with splash"
 fi
 [ -f images/archiso/mote/target-packages.x86_64 ] || fail "missing clean target package list"
-for pkg in base linux mkinitcpio e2fsprogs sudo plymouth mote-branding mote-plymouth fastfetch mote-desktop mote-session mote-screensaver mote-software mote-settings thunar swaybg swaylock swayidle brightnessctl power-profiles-daemon iwd impala pacman-contrib arch-audit fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt fcitx5-configtool; do
+for pkg in base linux mkinitcpio e2fsprogs sudo plymouth mote-branding mote-cursors mote-plymouth fastfetch mote-desktop mote-session mote-screensaver mote-software mote-settings thunar swaybg swaylock swayidle brightnessctl power-profiles-daemon iwd impala pacman-contrib arch-audit fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt fcitx5-configtool; do
     grep -qx "$pkg" images/archiso/mote/target-packages.x86_64 || fail "target package list missing $pkg"
 done
 if grep -qx 'mote-launcher' images/archiso/mote/target-packages.x86_64; then
@@ -51,6 +51,14 @@ grep -q 'mote-keyring.asc' scripts/build-iso.sh || fail "build-iso does not stag
 grep -q 'MOTE_REPO_KEYRING' scripts/build-iso.sh || fail "build-iso ignores MOTE_REPO_KEYRING"
 grep -q 'mote-keyring.asc' .github/workflows/iso.yml || fail "iso workflow does not fetch Mote repository keyring"
 grep -q 'MOTE_REPO_KEYRING' .github/workflows/iso.yml || fail "iso workflow does not pass MOTE_REPO_KEYRING"
+grep -q 'MoteDisplay-Regular.ttf' packages/mote-branding/PKGBUILD || fail "mote-branding does not install Mote Display font"
+grep -q 'gtk-icon-theme-name=Mote' packages/mote-branding/PKGBUILD || fail "mote-branding lacks Mote GTK icon theme defaults"
+grep -q 'XCURSOR_THEME=.*Mote-Crystal' packages/mote-session/mote-session || fail "session does not select Mote Crystal cursor"
+grep -q '^pkgname=mote-cursors' packages/mote-cursors/PKGBUILD || fail "missing mote-cursors PKGBUILD"
+[ -f packages/mote-cursors/Mote-Crystal/cursors/default ] || fail "mote-cursors theme missing"
+grep -q 'Mote Display' packages/mote-session/rc.xml || fail "labwc title font is not Mote Display"
+grep -q 'DejaVu Sans' packages/mote-session/mote-grid.svg || fail "wallpaper text font is not pinned to avoided tofu"
+grep -q 'time-format' components/mote-installer/src/boot.rs || fail "greetd tuigreet time format is not pinned"
 grep -q 'fn select_mirrorlist' components/mote-installer/src/net.rs || fail "installer lacks mirror ranking"
 grep -q 'net::select_mirrorlist' components/mote-installer/src/exec.rs || fail "installer does not rank target Arch mirrors"
 grep -q 'mirror-candidates/arch.mirrorlist' components/mote-installer/src/exec.rs || fail "installer does not stage mirror candidates for installed selection"

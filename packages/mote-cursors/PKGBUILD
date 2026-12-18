@@ -1,0 +1,19 @@
+pkgname=mote-cursors
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Mote Crystal cursor theme (Xcursor, Adwaita fallback)"
+arch=('any')
+url="https://github.com/MotelinuxOS/mote-cursors"
+license=('LicenseRef-Mote-1.0')
+options=('!strip')
+depends=('hicolor-icon-theme')
+source=()
+sha256sums=()
+
+package() {
+    mkdir -p "$pkgdir/usr/share/licenses/$pkgname" "$pkgdir/usr/share/icons"
+    install -m644 "$startdir/MOTE-LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/MOTE-LICENSE.txt"
+    cp -a "$startdir/Mote-Crystal" "$pkgdir/usr/share/icons/"
+    find "$pkgdir/usr/share/icons/Mote-Crystal" -type d -exec chmod 755 {} +
+    find "$pkgdir/usr/share/icons/Mote-Crystal" -type f -exec chmod 644 {} +
+}

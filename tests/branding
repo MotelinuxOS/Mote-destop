@@ -13,6 +13,7 @@ source packages/mote-branding/PKGBUILD
 pkgdir="$work/image"
 mkdir "$work/src"
 cp branding/icons/mote-logo{,-symbolic,-white}.svg branding/fastfetch/{logo.txt,small.txt,ascii.txt,config.jsonc} \
+    branding/display/MoteDisplay-Regular.ttf \
     branding/crystal/{mote-files,mote-settings,mote-store,mote-terminal,search-symbolic,battery-symbolic,volume-symbolic,wifi-symbolic}.svg \
     branding/{MOTE-LICENSE,MIT-legacy}.txt branding/{mote-fetch,os-release} "$work/src/"
 cd "$work/src"
@@ -38,6 +39,12 @@ done
 for f in MOTE-LICENSE.txt MIT-legacy.txt; do
     cmp "$f" "$pkgdir/usr/share/licenses/mote-branding/$f"
 done
+cmp MoteDisplay-Regular.ttf "$pkgdir/usr/share/fonts/truetype/mote/MoteDisplay-Regular.ttf"
+grep -qx 'Name=Mote' "$pkgdir/usr/share/icons/Mote/index.theme"
+grep -qx 'Inherits=Adwaita,hicolor' "$pkgdir/usr/share/icons/Mote/index.theme"
+grep -qx 'gtk-icon-theme-name=Mote' "$pkgdir/etc/gtk-3.0/settings.ini"
+grep -qx 'gtk-cursor-theme-name=Mote-Crystal' "$pkgdir/etc/gtk-3.0/settings.ini"
+grep -qx 'gtk-application-prefer-dark-theme=1' "$pkgdir/etc/gtk-4.0/settings.ini"
 cd "$work"
 for cmd in "$root/branding/mote-fetch" "$pkgdir/usr/bin/mote-fetch"; do
     "$cmd" --pipe false -s os > output

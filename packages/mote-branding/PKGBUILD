@@ -1,10 +1,10 @@
 pkgname=mote-branding
 pkgver=0.1.0
-pkgrel=3
+pkgrel=4
 license=('LicenseRef-Mote-1.0' 'MIT')
-pkgdesc="Mote Linux desktop icons, installer artwork and Fastfetch defaults"
+pkgdesc="Mote Linux desktop icons, display font, installer artwork and Fastfetch defaults"
 arch=('any')
-depends=('hicolor-icon-theme')
+depends=('hicolor-icon-theme' 'fontconfig' 'mote-cursors')
 makedepends=('librsvg')
 optdepends=('fastfetch: terminal system information and mote-fetch')
 backup=('etc/fastfetch/config.jsonc')
@@ -12,6 +12,7 @@ source=(mote-logo.svg mote-logo-symbolic.svg mote-logo-white.svg
         logo.txt small.txt ascii.txt config.jsonc mote-fetch os-release
         mote-files.svg mote-settings.svg mote-store.svg mote-terminal.svg
         search-symbolic.svg battery-symbolic.svg volume-symbolic.svg wifi-symbolic.svg
+        MoteDisplay-Regular.ttf
         MOTE-LICENSE.txt MIT-legacy.txt)
 sha256sums=(
     '6f3f1c5280284a6f6a9a4618229220ba766cd10eec45c9e2a8c91d828eb670f4'
@@ -31,6 +32,7 @@ sha256sums=(
     'e619952899fb6fc453dadf732d4b0d898fb1ca079ef49da0106c40d1deb03567'
     'c6a46da968d159aa9b505ed8436c0ae24ed6ea181c2fda2f8db3e251cd5d4dc7'
     'fe30282588f7100bd7a85fc37ff0dd8d8171e8e519866aaa5a0c2e2c8ba293bd'
+    '2066d18a4dc85546ec93f4fe44e4681d04a0c4bd7ad063d8e7dad78e7b36022c'
     '441811d216084a5e1994899e45f660da61141ed4fc234960468a3f25457ee0ca'
     '1f462683ee3995ad70540f4a64f7e8fa5c4989e482eaa715568924da8dbb9186'
 )
@@ -62,6 +64,50 @@ package() {
     install -m644 search-symbolic.svg "$icons/scalable/actions/mote-search-symbolic.svg"
     for f in {battery,volume,wifi}-symbolic.svg; do
         install -m644 "$f" "$icons/scalable/status/mote-$f"
+    done
+    mkdir -p "$pkgdir/usr/share/fonts/truetype/mote"
+    install -m644 MoteDisplay-Regular.ttf "$pkgdir/usr/share/fonts/truetype/mote/MoteDisplay-Regular.ttf"
+    mote_icons="$pkgdir/usr/share/icons/Mote"
+    mkdir -p "$mote_icons/scalable" "$pkgdir/etc/gtk-3.0" "$pkgdir/etc/gtk-4.0"
+    cp -a "$icons/scalable/." "$mote_icons/scalable/"
+    cat > "$mote_icons/index.theme" <<'MOTE_ICON_THEME'
+[Icon Theme]
+Name=Mote
+Comment=Mote Linux icon theme (inherits Adwaita)
+Inherits=Adwaita,hicolor
+Directories=scalable/apps,scalable/actions,scalable/status
+
+[scalable/apps]
+Size=48
+MinSize=8
+MaxSize=512
+Type=Scalable
+Context=Applications
+
+[scalable/actions]
+Size=16
+MinSize=8
+MaxSize=128
+Type=Scalable
+Context=Actions
+
+[scalable/status]
+Size=16
+MinSize=8
+MaxSize=128
+Type=Scalable
+Context=Status
+MOTE_ICON_THEME
+    for gtk_dir in gtk-3.0 gtk-4.0; do
+        cat > "$pkgdir/etc/$gtk_dir/settings.ini" <<'MOTE_GTK_SETTINGS'
+[Settings]
+gtk-icon-theme-name=Mote
+gtk-theme-name=Adwaita
+gtk-application-prefer-dark-theme=1
+gtk-font-name=Noto Sans CJK SC 10
+gtk-cursor-theme-name=Mote-Crystal
+gtk-cursor-theme-size=24
+MOTE_GTK_SETTINGS
     done
     install -m644 MOTE-LICENSE.txt MIT-legacy.txt "$pkgdir/usr/share/licenses/$pkgname/"
     install -m644 config.jsonc "$pkgdir/etc/fastfetch/config.jsonc"
