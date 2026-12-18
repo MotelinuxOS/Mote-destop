@@ -52,11 +52,14 @@ for pkgdir in "$ROOT"/packages/*/; do
     case "$pkgname" in
         mote-branding)
             # Existing branding package uses its own wrapper because sources live in branding/.
-            rm -f "$ROOT"/dist/mote-branding-*.pkg.tar.zst
+            rm -f "$ROOT"/dist/mote-branding-*.pkg.tar.zst "$ROOT"/dist/mote-branding-*.pkg.tar.zst.sig
             MOTE_SIGN_KEY="$SIGN_KEY" "$ROOT/scripts/build-branding" -f
             for f in "$ROOT"/dist/mote-branding-*.pkg.tar.zst; do
                 [ -e "$f" ] || { echo "build-packages: mote-branding produced no package" >&2; exit 1; }
                 cp -f "$f" "$REPO_DIR/"
+                if [ -f "$f.sig" ]; then
+                    cp -f "$f.sig" "$REPO_DIR/"
+                fi
             done
             ;;
         mote-installer)
