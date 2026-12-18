@@ -20,7 +20,7 @@ while [ $# -gt 0 ]; do
         --build-packages) BUILD_PACKAGES=1; shift ;;
         -h|--help)
             echo "Usage: $0 [--build-packages]"
-            echo "  Env: OUT_DIR WORK_DIR REPO_DIR OFFLINE_OUT TARGET_PACKAGES MOTE_UNSIGNED_DEV=1 (dev only) MOTE_REPO_URL MOTE_REPO_SIGLEVEL SOURCE_DATE_EPOCH"
+            echo "  Env: OUT_DIR WORK_DIR REPO_DIR OFFLINE_OUT TARGET_PACKAGES MOTE_UNSIGNED_DEV=1 (dev only) MOTE_REPO_URL MOTE_REPO_SIGLEVEL MOTE_REPO_KEYRING SOURCE_DATE_EPOCH"
             exit 0 ;;
         *) echo "build-iso: unknown option $1" >&2; exit 1 ;;
     esac
@@ -108,6 +108,18 @@ cp "$OFFLINE_OUT/root.squashfs" "$OFFLINE_OUT/manifest.json" "$OFFLINE_OUT/manif
     "$OFFLINE_OUT/build-receipt.json" "$OFFLINE_OUT/build-receipt.json.sig" \
     "$STAGE/airootfs/opt/mote/source/"
 cp "$OFFLINE_OUT/offline-keyring.gpg" "$STAGE/airootfs/usr/share/mote/offline-keyring.gpg"
+if [ -n "${MOTE_REPO_URL:-}" ]; then
+    repo_key=${MOTE_REPO_KEYRING:-"$OUT_DIR/mote-keyring.asc"}
+    [ -f "$repo_key" ] || {
+        echo "build-iso: MOTE_REPO_URL is set but Mote repository keyring is missing: $repo_key" >&2
+        exit 1
+    }
+    grep -q 'BEGIN PGP PUBLIC KEY BLOCK' "$repo_key" || {
+        echo "build-iso: $repo_key is not an ASCII-armored PGP public key" >&2
+        exit 1
+    }
+    install -Dm644 "$repo_key" "$STAGE/airootfs/usr/share/mote/mote-keyring.asc"
+fi
 if [ -f "$OFFLINE_OUT/DEV_UNSIGNED" ]; then
     cp "$OFFLINE_OUT/DEV_UNSIGNED" "$STAGE/airootfs/opt/mote/source/DEV_UNSIGNED"
 fi

@@ -62,14 +62,7 @@ if [ -n "${MOTE_REPO_URL:-}" ]; then
     case "$MOTE_REPO_URL" in
         *[[:space:]]*) die "MOTE_REPO_URL must not contain whitespace" ;;
     esac
-    repo_siglevel=${MOTE_REPO_SIGLEVEL:-}
-    if [ -z "$repo_siglevel" ]; then
-        if [ "${MOTE_UNSIGNED_DEV:-0}" = "1" ]; then
-            repo_siglevel="Optional TrustAll"
-        else
-            repo_siglevel="Required DatabaseOptional"
-        fi
-    fi
+    repo_siglevel=${MOTE_REPO_SIGLEVEL:-Required DatabaseOptional}
     case "$repo_siglevel" in
         "Required DatabaseOptional"|"Optional TrustAll") ;;
         *) die "unsupported MOTE_REPO_SIGLEVEL: $repo_siglevel" ;;

@@ -15,7 +15,7 @@ EOF
 ISO=""
 BUILD_EPOCH=""
 OFFLINE_SOURCE=""
-REQUIRED_PACKAGES=(base linux mkinitcpio mkinitcpio-archiso arch-install-scripts sudo fastfetch mote-branding mote-session mote-desktop mote-installer mote-software)
+REQUIRED_PACKAGES=(base linux mkinitcpio mkinitcpio-archiso arch-install-scripts sudo fastfetch plymouth mote-branding mote-plymouth mote-session mote-screensaver mote-desktop mote-installer mote-software)
 
 while [ $# -gt 0 ]; do
     case "$1" in
