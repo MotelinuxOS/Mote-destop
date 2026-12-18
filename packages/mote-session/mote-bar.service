@@ -1,0 +1,17 @@
+[Unit]
+Description=Mote Grid top bar supervisor
+PartOf=graphical-session.target
+After=graphical-session.target
+Conflicts=ironbar.service
+ConditionEnvironment=WAYLAND_DISPLAY
+StartLimitIntervalSec=60
+StartLimitBurst=2
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/mote-bar
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

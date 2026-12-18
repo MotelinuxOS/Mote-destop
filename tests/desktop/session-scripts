@@ -30,6 +30,36 @@ grep -q '^default_lock_timeout=600' packages/mote-session/mote-idle || fail "mot
 grep -q 'mote-screensaver stop' packages/mote-session/mote-idle || fail "mote-idle does not stop screensaver before lock"
 grep -q 'mote-wallpaper lock' packages/mote-session/mote-idle || fail "mote-idle does not lock via mote-wallpaper"
 grep -q 'mote-screensaver' packages/mote-session/PKGBUILD || fail "mote-session package does not declare mote-screensaver optional dependency"
+grep -q 'mote-preview' packages/mote-session/PKGBUILD || fail "mote-session package does not install mote-preview"
+[ -x packages/mote-session/mote-preview ] || fail "mote-preview is not executable"
+sh -n packages/mote-session/mote-preview || fail "mote-preview shell syntax error"
+grep -q 'WLR_BACKENDS=headless' packages/mote-session/mote-preview || fail "mote-preview does not isolate the Wayland backend"
+grep -q 'dbus-run-session' packages/mote-session/mote-preview || fail "mote-preview does not isolate the D-Bus session"
+if grep -q 'systemctl --user' packages/mote-session/mote-preview; then
+    fail "mote-preview must not touch the live user systemd session"
+fi
+grep -q 'GTK_A11Y=none' packages/mote-session/mote-preview || fail "mote-preview does not suppress accessibility activation"
+grep -q '"position": "top"' packages/mote-session/ironbar-config.json || fail "Ironbar default bar must be anchored to the top"
+grep -q '"height": 42' packages/mote-session/ironbar-config.json || fail "Ironbar default bar height must be 42px"
+grep -q 'background-image: none' packages/mote-session/ironbar-style.css || fail "Ironbar default style must reset GTK theme background images"
+grep -q 'mote-bar' packages/mote-session/PKGBUILD || fail "mote-session package does not install mote-bar"
+[ -x packages/mote-session/mote-bar ] || fail "mote-bar is not executable"
+sh -n packages/mote-session/mote-bar || fail "mote-bar shell syntax error"
+grep -q 'mote-session-control' packages/mote-session/PKGBUILD || fail "mote-session package does not install mote-session-control"
+[ -x packages/mote-session/mote-session-control ] || fail "mote-session-control is not executable"
+sh -n packages/mote-session/mote-session-control || fail "mote-session-control shell syntax error"
+grep -q 'ExecStart=/usr/bin/mote-bar' packages/mote-session/mote-bar.service || fail "mote-bar.service does not start mote-bar"
+grep -q 'Conflicts=ironbar.service' packages/mote-session/mote-bar.service || fail "mote-bar.service does not conflict with legacy ironbar.service"
+grep -q 'Restart=on-failure' packages/mote-session/mote-bar.service || fail "mote-bar.service does not restart on failure"
+grep -q 'ExecStart=/usr/bin/mote-idle' packages/mote-session/mote-idle.service || fail "mote-idle.service does not start mote-idle"
+grep -q 'cat mote-bar.service' packages/mote-session/mote-session-startup || fail "session startup does not use mote-bar.service"
+grep -q 'start mote-bar.service' packages/mote-session/mote-session-startup || fail "session startup does not start mote-bar.service"
+grep -q 'cat mote-idle.service' packages/mote-session/mote-session-startup || fail "session startup does not use mote-idle.service"
+grep -q 'start mote-idle.service' packages/mote-session/mote-session-startup || fail "session startup does not start mote-idle.service"
+grep -q 'snapshot --if-missing' packages/mote-session/mote-bar || fail "mote-bar does not capture the initial last-good snapshot"
+grep -q 'stop_stray_bars' packages/mote-session/mote-session-control || fail "mote-session-control does not clean duplicate session bars"
+grep -q 'recover' packages/mote-session/mote-session-control || fail "mote-session-control lacks recovery"
+grep -q 'ironbar-fallback.json' packages/mote-session/PKGBUILD || fail "mote-session package does not install fallback bar config"
 grep -q 'mote-wallpaper' packages/mote-session/PKGBUILD || fail "mote-session package does not install mote-wallpaper"
 [ -x packages/mote-session/mote-wallpaper ] || fail "mote-wallpaper is not executable"
 grep -q 'mako -c /usr/share/mote/config/mako' packages/mote-session/mote-session-startup || fail "session startup does not apply Mote mako defaults"
@@ -287,4 +317,202 @@ run_idle log4
 grep -Fq -- "timeout 300" "$idle/log4" || fail "mote-idle cross-invalid config did not fall back to 300s"
 grep -Fq -- "timeout 600" "$idle/log4" || fail "mote-idle cross-invalid config did not fall back to 600s"
 
-echo "OK: desktop launcher, session shortcuts, wallpaper helper and idle manager checks"
+# --- mote-preview: reject unsafe keys/options before touching any session ---
+if ! packages/mote-session/mote-preview --help >/dev/null 2>&1; then
+    fail "mote-preview --help failed"
+fi
+if packages/mote-session/mote-preview --set boot.splash=off >/dev/null 2>&1; then
+    fail "mote-preview accepted a system boot key"
+fi
+if packages/mote-session/mote-preview --wait not-a-number >/dev/null 2>&1; then
+    fail "mote-preview accepted an invalid wait value"
+fi
+if packages/mote-session/mote-preview --set "$(printf 'appearance.accent=ocean\nboot.splash=off')" >/dev/null 2>&1; then
+    fail "mote-preview accepted a newline in --set"
+fi
+
+# --- mote-bar: single owner, retry limit and simplified fallback ---
+bar="$work/bar"
+mkdir -p "$bar/bin" "$bar/home/.config/ironbar" "$bar/sys" "$bar/run"
+printf '{"position":"top"}\n' > "$bar/home/.config/ironbar/config.json"
+printf '* { }\n' > "$bar/home/.config/ironbar/style.css"
+printf '{"position":"top"}\n' > "$bar/sys/config.json"
+printf '* { }\n' > "$bar/sys/style.css"
+printf '{"position":"top"}\n' > "$bar/sys/fallback.json"
+printf '* { }\n' > "$bar/sys/fallback.css"
+cat > "$bar/bin/ironbar" <<'STUB'
+#!/bin/sh
+cfg=; prev=; validate=0
+for a in "$@"; do
+    case "$a" in --validate-config|-v) validate=1 ;; esac
+    [ "$prev" = "-c" ] && cfg=$a
+    prev=$a
+done
+if [ "$validate" = 1 ]; then
+    [ -n "$cfg" ] && [ -r "$cfg" ] || exit 1
+    if grep -q INVALID "$cfg"; then exit 1; fi
+    exit 0
+fi
+printf 'RUN %s\n' "$cfg" >> "$MOTE_TEST_LOG"
+case "$cfg" in
+    */fallback.json) ;;
+    *) [ "${STUB_CRASH_NORMAL:-0}" = 1 ] && exit 1 ;;
+esac
+trap 'printf "TERM %s\n" "$cfg" >> "$MOTE_TEST_LOG"; exit 0' TERM INT
+while :; do sleep 0.05; done
+STUB
+chmod +x "$bar/bin/ironbar"
+cat > "$bar/bin/mote-session-control" <<'STUB'
+#!/bin/sh
+printf 'CONTROL %s\n' "$*" >> "$MOTE_TEST_LOG"
+exit 0
+STUB
+chmod +x "$bar/bin/mote-session-control"
+run_bar_case() {
+    local name=$1 crash=${2:-0}
+    local log="$bar/$name.log" state i=0
+    local statefile="$bar/run/mote-session/bar.state"
+    : > "$log"
+    rm -rf "$bar/run/mote-session"
+    env -i HOME="$bar/home" XDG_CONFIG_HOME="$bar/home/.config" XDG_RUNTIME_DIR="$bar/run" \
+        MOTE_BAR_SYSTEM_CONFIG_DIR="$bar/sys" PATH="$bar/bin:/usr/bin:/bin" \
+        MOTE_TEST_LOG="$log" STUB_CRASH_NORMAL="$crash" \
+        MOTE_BAR_RETRY_DELAY=0.05 MOTE_BAR_STARTUP_GRACE=0.1 \
+        "$root/packages/mote-session/mote-bar" >"$bar/$name.out" 2>"$bar/$name.err" &
+    local bp=$!
+    state=
+    while [ "$i" -lt 100 ]; do
+        if [ -f "$statefile" ]; then
+            state=$(sed -n 's/^mode=//p' "$statefile" | tail -n 1)
+        fi
+        case "$state" in normal|fallback) break ;; esac
+        sleep 0.05
+        i=$((i + 1))
+    done
+    printf '%s' "$state" > "$bar/$name.state"
+    sleep 0.15
+    local child
+    child=$(sed -n 's/^pid=//p' "$statefile" 2>/dev/null | tail -n 1)
+    kill -TERM "$bp" 2>/dev/null || true
+    wait "$bp" 2>/dev/null || true
+    sleep 0.1
+    [ ! -d "$bar/run/mote-session/bar.lock" ] || fail "mote-bar left its runtime lock"
+    if [ -n "$child" ] && kill -0 "$child" 2>/dev/null; then
+        fail "mote-bar left Ironbar running after TERM"
+    fi
+}
+run_bar_case normal 0
+[ "$(cat "$bar/normal.state")" = normal ] || fail "mote-bar did not enter normal mode"
+grep -q 'CONTROL snapshot --if-missing' "$bar/normal.log" || fail "mote-bar did not request the initial snapshot"
+run_bar_case crash 1
+[ "$(cat "$bar/crash.state")" = fallback ] || fail "mote-bar did not enter fallback after repeated crashes"
+grep -q "$bar/sys/fallback.json" "$bar/crash.log" || fail "mote-bar crash fallback did not use fallback config"
+[ "$(grep -c "^RUN .*/config.json$" "$bar/crash.log")" -eq 3 ] || fail "mote-bar did not limit normal retries"
+printf '{"position":"top","INVALID":1}\n' > "$bar/home/.config/ironbar/config.json"
+run_bar_case invalid 0
+[ "$(cat "$bar/invalid.state")" = fallback ] || fail "mote-bar did not fall back for invalid config"
+grep -q "$bar/sys/fallback.json" "$bar/invalid.log" || fail "mote-bar invalid config did not use fallback config"
+
+# --- mote-session-control: snapshot, apply, rollback, recover and status ---
+ctl="$work/ctl"
+mkdir -p "$ctl/bin" "$ctl/home/.config/mote" "$ctl/home/.config/ironbar" "$ctl/state" "$ctl/run"
+printf 'image=/tmp/a.png\nmode=fill\n' > "$ctl/home/.config/mote/wallpaper"
+printf '{"position":"top","v":1}\n' > "$ctl/home/.config/ironbar/config.json"
+cat > "$ctl/bin/systemctl" <<'STUB'
+#!/bin/sh
+printf 'SYSTEMCTL %s\n' "$*" >> "$MOTE_TEST_LOG"
+[ "$1" = "--user" ] || exit 0
+shift
+case "$1" in
+    show-environment|cat|stop|reset-failed|is-active) exit 0 ;;
+    start)
+        if [ "$2" = mote-bar.service ]; then
+            mode=normal; reason=normal; pid=4242
+            if [ "${STUB_BAR_FAIL:-0}" = 1 ]; then
+                mode=fallback; reason=normal-crashed; pid=0
+            elif [ "${STUB_BAR_FAIL_ONCE:-0}" = 1 ] && [ ! -f "$STUB_FAIL_MARK" ]; then
+                : > "$STUB_FAIL_MARK"
+                mode=fallback; reason=normal-crashed; pid=0
+            fi
+            mkdir -p "$XDG_RUNTIME_DIR/mote-session"
+            printf 'mode=%s\nprovider=ironbar\npid=%s\nunit=mote-bar.service\nupdated=1\nreason=%s\n' \
+                "$mode" "$pid" "$reason" > "$XDG_RUNTIME_DIR/mote-session/bar.state"
+        fi
+        exit 0
+        ;;
+    restart)
+        [ "$2" = mote-idle.service ] && [ "${STUB_IDLE_FAIL:-0}" = 1 ] && exit 1
+        exit 0
+        ;;
+    *) exit 0 ;;
+esac
+STUB
+cat > "$ctl/bin/mote-config" <<'STUB'
+#!/bin/sh
+printf 'MOTE-CONFIG %s\n' "$*" >> "$MOTE_TEST_LOG"
+[ "$1" = validate ] && [ "${STUB_CONFIG_INVALID:-0}" = 1 ] && exit 1
+exit 0
+STUB
+cat > "$ctl/bin/mote-wallpaper" <<'STUB'
+#!/bin/sh
+printf 'WALLPAPER %s\n' "$*" >> "$MOTE_TEST_LOG"
+exit 0
+STUB
+cat > "$ctl/bin/pgrep" <<'STUB'
+#!/bin/sh
+exit 1
+STUB
+chmod +x "$ctl/bin/"*
+run_ctl() {
+    local log="$ctl/run.log"
+    local extra=()
+    : > "$log"
+    while [ $# -gt 0 ] && [[ "$1" == *=* ]]; do
+        extra+=("$1")
+        shift
+    done
+    env -i HOME="$ctl/home" XDG_CONFIG_HOME="$ctl/home/.config" XDG_STATE_HOME="$ctl/state" \
+        XDG_RUNTIME_DIR="$ctl/run" PATH="$ctl/bin:/usr/bin:/bin" MOTE_TEST_LOG="$log" \
+        STUB_FAIL_MARK="$ctl/fail.marker" "${extra[@]}" \
+        "$root/packages/mote-session/mote-session-control" "$@"
+}
+
+run_ctl snapshot --json > "$ctl/snapshot.json"
+grep -q '"ok":true' "$ctl/snapshot.json" || fail "mote-session-control snapshot failed"
+[ -f "$ctl/state/mote/session/last-good/manifest" ] || fail "snapshot manifest missing"
+printf '{"position":"top","v":2}\n' > "$ctl/home/.config/ironbar/config.json"
+run_ctl apply --json > "$ctl/apply.json"
+grep -q '"ok":true' "$ctl/apply.json" || fail "mote-session-control apply failed"
+grep -q '"bar_mode":"normal"' "$ctl/apply.json" || fail "apply did not report normal bar"
+grep -q 'WALLPAPER apply' "$ctl/run.log" || fail "apply did not reapply wallpaper"
+grep -q 'restart mote-idle.service' "$ctl/run.log" || fail "apply did not restart mote-idle.service"
+[ "$(grep -c '"v":2' "$ctl/state/mote/session/last-good/ironbar/config.json")" -eq 1 ] || fail "apply did not update last-good snapshot"
+
+printf '{"position":"top","v":3}\n' > "$ctl/home/.config/ironbar/config.json"
+if run_ctl STUB_BAR_FAIL_ONCE=1 apply --json > "$ctl/rollback.json"; then
+    fail "apply unexpectedly succeeded on bar failure"
+fi
+grep -q '"rolled_back":true' "$ctl/rollback.json" || fail "apply did not roll back on bar failure"
+grep -q '"v":2' "$ctl/home/.config/ironbar/config.json" || fail "apply rollback did not restore last-good config"
+ls "$ctl/state/mote/session/backups"/*/manifest >/dev/null 2>&1 || fail "apply rollback did not preserve current config backup"
+
+printf '{"position":"top","BROKEN":1}\n' > "$ctl/home/.config/ironbar/config.json"
+run_ctl recover --dry-run > "$ctl/dryrun.out"
+grep -q 'dry-run' "$ctl/dryrun.out" || fail "recover dry-run did not report plan"
+grep -q 'BROKEN' "$ctl/home/.config/ironbar/config.json" || fail "recover dry-run modified config"
+rm -f "$ctl/fail.marker"
+run_ctl recover --json > "$ctl/recover.json"
+grep -q '"ok":true' "$ctl/recover.json" || fail "recover failed"
+grep -q '"v":2' "$ctl/home/.config/ironbar/config.json" || fail "recover did not restore last-good config"
+if grep -q 'BROKEN' "$ctl/home/.config/ironbar/config.json"; then fail "recover left broken config in place"; fi
+
+before=$(cat "$ctl/home/.config/ironbar/config.json")
+if run_ctl STUB_CONFIG_INVALID=1 apply --json >/dev/null 2>&1; then
+    fail "apply accepted invalid config"
+fi
+[ "$before" = "$(cat "$ctl/home/.config/ironbar/config.json")" ] || fail "invalid apply changed config"
+run_ctl status --json > "$ctl/status.json"
+grep -q '"duplicate_bar":false' "$ctl/status.json" || fail "status JSON missing duplicate_bar"
+grep -q '"available":true' "$ctl/status.json" || fail "status JSON missing last-good availability"
+
+echo "OK: desktop launcher, session shortcuts, wallpaper helper, idle manager, isolated preview and session control checks"

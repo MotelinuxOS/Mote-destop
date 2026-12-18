@@ -25,7 +25,12 @@ dbus-update-activation-environment --systemd $vars 2>/dev/null || true
 
 systemctl --user start graphical-session.target 2>/dev/null || true
 systemctl --user --no-block start labwc-session.target 2>/dev/null || true
-systemctl --user --no-block start ironbar.service 2>/dev/null || true
+if systemctl --user cat mote-bar.service >/dev/null 2>&1; then
+    systemctl --user --no-block stop ironbar.service 2>/dev/null || true
+    systemctl --user --no-block start mote-bar.service 2>/dev/null || true
+else
+    systemctl --user --no-block start ironbar.service 2>/dev/null || true
+fi
 systemctl --user --no-block start pipewire.service pipewire-pulse.service wireplumber.service 2>/dev/null || true
 
 # Mote Grid wallpaper: helper reads user/default config and starts one swaybg.
@@ -56,7 +61,11 @@ fi
 if command -v swayidle >/dev/null 2>&1 && command -v swaylock >/dev/null 2>&1; then
     if [ -x /usr/bin/mote-idle ]; then
         # mote-idle reads $XDG_CONFIG_HOME/mote/screensaver and execs swayidle.
-        /usr/bin/mote-idle >/dev/null 2>&1 &
+        if systemctl --user cat mote-idle.service >/dev/null 2>&1; then
+            systemctl --user --no-block start mote-idle.service 2>/dev/null || true
+        else
+            /usr/bin/mote-idle >/dev/null 2>&1 &
+        fi
     elif [ -x /usr/bin/mote-wallpaper ]; then
         swayidle -w \
             timeout 600 '/usr/bin/mote-wallpaper lock' \

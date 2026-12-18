@@ -1,0 +1,563 @@
+#!/bin/sh
+# mote-session-control — apply, recover and inspect the current Mote Wayland session.
+# Only manages the current user's Mote/Ironbar config and the known systemd --user
+# units mote-bar.service / mote-idle.service; no root and no arbitrary commands.
+set -eu
+
+usage() {
+    cat <<'EOF'
+Usage: mote-session-control <command> [options]
+
+Commands:
+  status [--json]                 Show bar/idle/session owner and last-good snapshot
+  apply [--no-wallpaper] [--no-idle] [--json]
+                                  Validate config, replace the single bar owner via
+                                  systemd --user, re-apply wallpaper/idle, and save
+                                  a last-good snapshot; roll back on bar failure
+  recover [--dry-run] [--json]    Restore the last-good Mote/Ironbar config, keep a
+                                  backup of the broken files, and restart the session
+  snapshot [--if-missing] [--quiet] [--json]
+                                  Save the current Mote/Ironbar config as last-good
+
+Safety:
+  Only $XDG_CONFIG_HOME/mote and $XDG_CONFIG_HOME/ironbar are backed up/restored.
+  No sudo, no package changes, no compositor/auth changes. Mote records state in
+  $XDG_STATE_HOME/mote/session and $XDG_RUNTIME_DIR/mote-session.
+EOF
+}
+
+fail() {
+    printf 'mote-session-control: %s\n' "$*" >&2
+    exit 1
+}
+
+trim() {
+    printf '%s' "$1" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+}
+
+json_escape() {
+    printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr '\n\r\t' '   '
+}
+
+umask 077
+
+config_home=${XDG_CONFIG_HOME:-}
+if [ -z "$config_home" ] || [ "${config_home#/}" = "$config_home" ]; then
+    if [ -n "${HOME:-}" ] && [ "${HOME#/}" != "$HOME" ]; then
+        config_home="$HOME/.config"
+    else
+        fail "HOME/XDG_CONFIG_HOME is not an absolute path"
+    fi
+fi
+
+state_base=${XDG_STATE_HOME:-}
+if [ -z "$state_base" ] || [ "${state_base#/}" = "$state_base" ]; then
+    if [ -n "${HOME:-}" ] && [ "${HOME#/}" != "$HOME" ]; then
+        state_base="$HOME/.local/state"
+    else
+        fail "HOME/XDG_STATE_HOME is not an absolute path"
+    fi
+fi
+
+runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+state_dir="$state_base/mote/session"
+last_good="$state_dir/last-good"
+backups_dir="$state_dir/backups"
+runtime_state_dir="$runtime_dir/mote-session"
+bar_state="$runtime_state_dir/bar.state"
+bar_unit=mote-bar.service
+idle_unit=mote-idle.service
+last_backup=
+
+state_value() {
+    key=$1
+    [ -r "$bar_state" ] || return 0
+    sed -n "s/^${key}=//p" "$bar_state" 2>/dev/null | tail -n 1
+}
+
+snapshot_exists() {
+    [ -r "$last_good/manifest" ]
+}
+
+snapshot_timestamp() {
+    [ -r "$last_good/manifest" ] || return 0
+    sed -n 's/^timestamp=//p' "$last_good/manifest" | tail -n 1
+}
+
+has_systemd_user() {
+    command -v systemctl >/dev/null 2>&1 || return 1
+    systemctl --user show-environment >/dev/null 2>&1
+}
+
+unit_exists() {
+    command -v systemctl >/dev/null 2>&1 || return 1
+    systemctl --user cat "$1" >/dev/null 2>&1
+}
+
+validate_config() {
+    if command -v mote-config >/dev/null 2>&1; then
+        mote-config validate >/dev/null 2>&1
+    else
+        return 0
+    fi
+}
+
+create_snapshot() {
+    snapshot_source=$1
+    snapshot_if_missing=${2:-0}
+    if [ "$snapshot_if_missing" = 1 ] && snapshot_exists; then
+        return 0
+    fi
+    mkdir -p "$state_dir"
+    chmod 700 "$state_dir"
+    tmp="$state_dir/last-good.tmp.$$"
+    rm -rf "$tmp"
+    mkdir -p "$tmp"
+    chmod 700 "$tmp"
+    had_mote=0
+    if [ -d "$config_home/mote" ]; then
+        cp -R "$config_home/mote" "$tmp/mote"
+        had_mote=1
+    fi
+    had_ironbar=0
+    if [ -d "$config_home/ironbar" ]; then
+        cp -R "$config_home/ironbar" "$tmp/ironbar"
+        had_ironbar=1
+    fi
+    {
+        printf 'timestamp=%s\n' "$(date +%s)"
+        printf 'source=%s\n' "$snapshot_source"
+        printf 'mote_present=%s\n' "$had_mote"
+        printf 'ironbar_present=%s\n' "$had_ironbar"
+    } > "$tmp/manifest"
+    chmod -R go-rwx "$tmp" 2>/dev/null || true
+    old="$state_dir/last-good.old.$$"
+    rm -rf "$old"
+    if [ -d "$last_good" ]; then
+        mv "$last_good" "$old"
+    fi
+    mv "$tmp" "$last_good"
+    rm -rf "$old"
+}
+
+restore_config_from() {
+    restore_src=$1
+    restore_label=$2
+    [ -r "$restore_src/manifest" ] || return 1
+    stamp="$(date +%Y%m%d-%H%M%S)-$$"
+    backup="$backups_dir/${restore_label}-${stamp}"
+    mkdir -p "$backup"
+    chmod 700 "$backups_dir" "$backup"
+    backup_had_mote=0
+    if [ -d "$config_home/mote" ]; then
+        cp -R "$config_home/mote" "$backup/mote" || return 1
+        backup_had_mote=1
+    fi
+    backup_had_ironbar=0
+    if [ -d "$config_home/ironbar" ]; then
+        cp -R "$config_home/ironbar" "$backup/ironbar" || return 1
+        backup_had_ironbar=1
+    fi
+    {
+        printf 'timestamp=%s\n' "$(date +%s)"
+        printf 'source=before-%s\n' "$restore_label"
+        printf 'mote_present=%s\n' "$backup_had_mote"
+        printf 'ironbar_present=%s\n' "$backup_had_ironbar"
+    } > "$backup/manifest"
+    chmod -R go-rwx "$backup" 2>/dev/null || true
+    last_backup=$backup
+
+    restore_one() {
+        restore_dir_name=$1
+        if [ -d "$restore_src/$restore_dir_name" ]; then
+            rm -rf "$config_home/$restore_dir_name"
+            mkdir -p "$config_home"
+            cp -R "$restore_src/$restore_dir_name" "$config_home/$restore_dir_name" || return 1
+            chmod -R go-rwx "$config_home/$restore_dir_name" 2>/dev/null || true
+        else
+            rm -rf "$config_home/$restore_dir_name"
+        fi
+        return 0
+    }
+
+    restore_one mote || return 1
+    restore_one ironbar || return 1
+    return 0
+}
+
+session_ironbar_pids() {
+    command -v pgrep >/dev/null 2>&1 || return 0
+    for pid in $(pgrep -u "$(id -u)" -x ironbar 2>/dev/null || true); do
+        [ -r "/proc/$pid/environ" ] || continue
+        env_text=$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null || true)
+        process_display=$(printf '%s\n' "$env_text" | sed -n 's/^WAYLAND_DISPLAY=//p' | tail -n 1)
+        process_runtime=$(printf '%s\n' "$env_text" | sed -n 's/^XDG_RUNTIME_DIR=//p' | tail -n 1)
+        if [ -n "${WAYLAND_DISPLAY:-}" ] && [ "$process_display" = "$WAYLAND_DISPLAY" ] && [ "$process_runtime" = "$runtime_dir" ]; then
+            printf '%s\n' "$pid"
+        fi
+    done
+}
+
+stop_stray_bars() {
+    stray_pids=$(session_ironbar_pids || true)
+    [ -n "$stray_pids" ] || return 0
+    for pid in $stray_pids; do
+        kill "$pid" 2>/dev/null || true
+    done
+    i=0
+    while [ "$i" -lt 20 ]; do
+        still=0
+        for pid in $stray_pids; do
+            if kill -0 "$pid" 2>/dev/null; then
+                still=1
+                break
+            fi
+        done
+        [ "$still" = 0 ] && return 0
+        sleep 0.1
+        i=$((i + 1))
+    done
+    for pid in $stray_pids; do
+        kill -KILL "$pid" 2>/dev/null || true
+    done
+    return 0
+}
+
+stop_legacy_and_stray_bars() {
+    systemctl --user stop ironbar.service >/dev/null 2>&1 || true
+    systemctl --user stop "$bar_unit" >/dev/null 2>&1 || true
+    stop_stray_bars
+    rm -f "$bar_state"
+}
+
+restart_bar_wait() {
+    systemctl --user reset-failed "$bar_unit" >/dev/null 2>&1 || true
+    systemctl --user start "$bar_unit" >/dev/null 2>&1 || return 1
+    i=0
+    while [ "$i" -lt 100 ]; do
+        if systemctl --user is-active --quiet "$bar_unit"; then
+            current_mode=$(state_value mode)
+            case "$current_mode" in
+                normal)
+                    return 0
+                    ;;
+                fallback|failed)
+                    return 1
+                    ;;
+            esac
+        fi
+        sleep 0.1
+        i=$((i + 1))
+    done
+    return 1
+}
+
+apply_wallpaper() {
+    command -v mote-wallpaper >/dev/null 2>&1 || return 0
+    output=$(mote-wallpaper apply 2>&1) || {
+        printf '%s\n' "$output" >&2
+        return 1
+    }
+    return 0
+}
+
+restart_idle() {
+    if unit_exists "$idle_unit"; then
+        systemctl --user reset-failed "$idle_unit" >/dev/null 2>&1 || true
+        systemctl --user restart "$idle_unit" >/dev/null 2>&1 || return 1
+    fi
+    return 0
+}
+
+print_apply_result() {
+    result_ok=$1
+    result_rolled=$2
+    result_error=$3
+    result_json=$4
+    result_wallpaper=$5
+    result_idle=$6
+    if [ "$result_json" = 1 ]; then
+        printf '{"ok":%s,"bar_owner":"%s","bar_mode":"%s","wallpaper":"%s","idle":"%s","rolled_back":%s,"last_backup":"%s","snapshot":"%s","error":"%s"}\n' \
+            "$result_ok" \
+            "$bar_unit" \
+            "$(json_escape "$(state_value mode)")" \
+            "$result_wallpaper" \
+            "$result_idle" \
+            "$result_rolled" \
+            "$(json_escape "${last_backup:-}")" \
+            "$(json_escape "$(snapshot_timestamp)")" \
+            "$(json_escape "$result_error")"
+    else
+        if [ "$result_ok" = true ]; then
+            printf 'applied: bar=%s mode=%s\n' "$bar_unit" "$(state_value mode)"
+        else
+            printf 'mote-session-control: apply failed: %s\n' "$result_error" >&2
+        fi
+        [ "$result_wallpaper" = skipped ] || printf 'wallpaper: %s\n' "$result_wallpaper"
+        [ "$result_idle" = skipped ] || printf 'idle: %s\n' "$result_idle"
+        [ "$result_rolled" = true ] && printf 'rolled back to last-good snapshot\n'
+        [ -n "$last_backup" ] && printf 'previous config backup: %s\n' "$last_backup"
+    fi
+}
+
+cmd_status() {
+    want_json=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --json) want_json=1 ;;
+            -h|--help) usage; exit 0 ;;
+            *) fail "status: unknown option: $1" ;;
+        esac
+        shift
+    done
+
+    bar_active=inactive
+    idle_active=inactive
+    if command -v systemctl >/dev/null 2>&1; then
+        if systemctl --user is-active --quiet "$bar_unit" 2>/dev/null; then
+            bar_active=active
+        fi
+        if systemctl --user is-active --quiet "$idle_unit" 2>/dev/null; then
+            idle_active=active
+        fi
+    fi
+
+    mode=$(state_value mode)
+    pid=$(state_value pid)
+    reason=$(state_value reason)
+    updated=$(state_value updated)
+    if [ "$mode" = normal ] && [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+        mode=stale
+    fi
+
+    validation=unknown
+    if command -v mote-config >/dev/null 2>&1; then
+        if mote-config validate >/dev/null 2>&1; then
+            validation=ok
+        else
+            validation=failed
+        fi
+    fi
+
+    wallpaper_pid=$(cat "$runtime_dir/mote-wallpaper.pid" 2>/dev/null || true)
+    wallpaper_state=stopped
+    if [ -n "$wallpaper_pid" ] && kill -0 "$wallpaper_pid" 2>/dev/null; then
+        wallpaper_state=running
+    fi
+
+    snapshot_ts=$(snapshot_timestamp)
+    bar_count=$(session_ironbar_pids | wc -l | tr -d ' ')
+    duplicate=false
+    [ "${bar_count:-0}" -gt 1 ] && duplicate=true
+
+    if [ "$want_json" = 1 ]; then
+        printf '{"session":{"wayland_display":"%s","runtime_dir":"%s"},"bar":{"owner":"%s","unit_active":"%s","mode":"%s","pid":"%s","reason":"%s","updated":"%s"},"idle":{"unit_active":"%s"},"wallpaper":{"state":"%s","pid":"%s"},"config":{"validation":"%s"},"last_good":{"timestamp":"%s","available":%s},"session_ironbar_processes":%s,"duplicate_bar":%s}\n' \
+            "$(json_escape "${WAYLAND_DISPLAY:-}")" \
+            "$(json_escape "$runtime_dir")" \
+            "$bar_unit" \
+            "$bar_active" \
+            "$(json_escape "$mode")" \
+            "$(json_escape "$pid")" \
+            "$(json_escape "$reason")" \
+            "$(json_escape "$updated")" \
+            "$idle_active" \
+            "$wallpaper_state" \
+            "$(json_escape "$wallpaper_pid")" \
+            "$validation" \
+            "$(json_escape "$snapshot_ts")" \
+            "$(snapshot_exists && printf true || printf false)" \
+            "${bar_count:-0}" \
+            "$duplicate"
+    else
+        printf 'session: wayland=%s runtime=%s\n' "${WAYLAND_DISPLAY:-unset}" "$runtime_dir"
+        printf 'bar: unit=%s active=%s mode=%s pid=%s reason=%s\n' "$bar_unit" "$bar_active" "${mode:-none}" "${pid:-none}" "${reason:-none}"
+        printf 'idle: unit=%s active=%s\n' "$idle_unit" "$idle_active"
+        printf 'wallpaper: state=%s pid=%s\n' "$wallpaper_state" "${wallpaper_pid:-none}"
+        printf 'config: validation=%s\n' "$validation"
+        if snapshot_exists; then
+            printf 'last-good: available (timestamp=%s)\n' "$snapshot_ts"
+        else
+            printf 'last-good: unavailable\n'
+        fi
+        if [ "$duplicate" = true ]; then
+            printf 'warning: %s Ironbar processes are attached to this session; run apply or recover to make mote-bar the single owner\n' "$bar_count"
+        fi
+    fi
+}
+
+cmd_snapshot() {
+    if_missing=0
+    quiet=0
+    want_json=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --if-missing) if_missing=1 ;;
+            --quiet) quiet=1 ;;
+            --json) want_json=1 ;;
+            -h|--help) usage; exit 0 ;;
+            *) fail "snapshot: unknown option: $1" ;;
+        esac
+        shift
+    done
+    create_snapshot manual "$if_missing"
+    if [ "$quiet" = 0 ]; then
+        if [ "$want_json" = 1 ]; then
+            printf '{"ok":true,"snapshot":"%s"}\n' "$(json_escape "$last_good")"
+        else
+            printf 'last-good snapshot saved: %s\n' "$last_good"
+        fi
+    fi
+}
+
+cmd_apply() {
+    no_wallpaper=0
+    no_idle=0
+    want_json=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --no-wallpaper) no_wallpaper=1 ;;
+            --no-idle) no_idle=1 ;;
+            --json) want_json=1 ;;
+            -h|--help) usage; exit 0 ;;
+            *) fail "apply: unknown option: $1" ;;
+        esac
+        shift
+    done
+
+    validate_config || fail "config validation failed; run mote-config validate"
+    has_systemd_user || fail "systemd --user is not available in this session"
+
+    stop_legacy_and_stray_bars
+    if ! restart_bar_wait; then
+        error_text="bar failed to start"
+        rolled=false
+        rollback_wall=skipped
+        rollback_idle=skipped
+        if snapshot_exists; then
+            if restore_config_from "$last_good" apply-rollback; then
+                stop_legacy_and_stray_bars
+                if restart_bar_wait; then
+                    rolled=true
+                    if [ "$no_wallpaper" = 0 ]; then
+                        if apply_wallpaper >/dev/null 2>&1; then rollback_wall=applied; else rollback_wall=failed; fi
+                    fi
+                    if [ "$no_idle" = 0 ]; then
+                        if restart_idle >/dev/null 2>&1; then rollback_idle=applied; else rollback_idle=failed; fi
+                    fi
+                    error_text="bar failed; rolled back to last-good"
+                else
+                    error_text="bar failed; last-good rollback also failed to start"
+                fi
+            else
+                error_text="bar failed; could not restore last-good config"
+            fi
+        else
+            error_text="bar failed; no last-good snapshot is available"
+        fi
+        print_apply_result false "$rolled" "$error_text" "$want_json" "$rollback_wall" "$rollback_idle"
+        exit 1
+    fi
+
+    wall_status=applied
+    if [ "$no_wallpaper" = 1 ]; then
+        wall_status=skipped
+    elif ! apply_wallpaper; then
+        wall_status=failed
+    fi
+
+    idle_status=applied
+    if [ "$no_idle" = 1 ]; then
+        idle_status=skipped
+    elif ! restart_idle; then
+        idle_status=failed
+    fi
+
+    create_snapshot apply
+    if [ "$wall_status" = failed ] || [ "$idle_status" = failed ]; then
+        error_text="bar applied but wallpaper or idle update failed"
+        print_apply_result false false "$error_text" "$want_json" "$wall_status" "$idle_status"
+        exit 1
+    fi
+    print_apply_result true false "" "$want_json" "$wall_status" "$idle_status"
+}
+
+cmd_recover() {
+    dry_run=0
+    want_json=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --dry-run) dry_run=1 ;;
+            --json) want_json=1 ;;
+            -h|--help) usage; exit 0 ;;
+            *) fail "recover: unknown option: $1" ;;
+        esac
+        shift
+    done
+
+    snapshot_exists || fail "no last-good snapshot is available"
+    snapshot_ts=$(snapshot_timestamp)
+    if [ "$dry_run" = 1 ]; then
+        if [ "$want_json" = 1 ]; then
+            printf '{"ok":true,"dry_run":true,"restore_from":"%s","snapshot_timestamp":"%s"}\n' "$(json_escape "$last_good")" "$(json_escape "$snapshot_ts")"
+        else
+            printf 'dry-run: would restore %s (timestamp %s), backing up current config first\n' "$last_good" "$snapshot_ts"
+        fi
+        return 0
+    fi
+
+    has_systemd_user || fail "systemd --user is not available in this session"
+    restore_config_from "$last_good" recover || fail "could not restore last-good config"
+    if ! validate_config; then
+        if [ -n "$last_backup" ]; then
+            restore_config_from "$last_backup" recover-validation-rollback || true
+        fi
+        fail "restored config failed validation; current config backup is $last_backup"
+    fi
+
+    stop_legacy_and_stray_bars
+    bar_ok=true
+    if ! restart_bar_wait; then
+        bar_ok=false
+    fi
+    wall_status=applied
+    if ! apply_wallpaper; then
+        wall_status=failed
+    fi
+    idle_status=applied
+    if ! restart_idle; then
+        idle_status=failed
+    fi
+
+    if [ "$want_json" = 1 ]; then
+        printf '{"ok":%s,"bar_ok":%s,"wallpaper":"%s","idle":"%s","restored_from":"%s","snapshot_timestamp":"%s","previous_config_backup":"%s"}\n' \
+            "$bar_ok" "$bar_ok" "$wall_status" "$idle_status" \
+            "$(json_escape "$last_good")" "$(json_escape "$snapshot_ts")" "$(json_escape "${last_backup:-}")"
+    else
+        if [ "$bar_ok" = true ]; then
+            printf 'recovered: restored last-good snapshot (%s)\n' "$snapshot_ts"
+            printf 'previous config backup: %s\n' "${last_backup:-none}"
+            printf 'wallpaper: %s\n' "$wall_status"
+            printf 'idle: %s\n' "$idle_status"
+        else
+            printf 'mote-session-control: recover restored config but bar failed to start\n' >&2
+            printf 'previous config backup: %s\n' "${last_backup:-none}" >&2
+        fi
+    fi
+    [ "$bar_ok" = true ] && [ "$wall_status" = applied ] && [ "$idle_status" = applied ]
+}
+
+command=${1:-}
+if [ -z "$command" ]; then
+    usage
+    exit 2
+fi
+shift
+
+case "$command" in
+    status) cmd_status "$@" ;;
+    apply) cmd_apply "$@" ;;
+    recover) cmd_recover "$@" ;;
+    snapshot) cmd_snapshot "$@" ;;
+    -h|--help|help) usage ;;
+    *) printf 'mote-session-control: unknown command: %s\n' "$command" >&2; usage >&2; exit 2 ;;
+esac

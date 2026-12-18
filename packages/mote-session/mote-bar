@@ -1,0 +1,229 @@
+#!/bin/sh
+# mote-bar — supervised Mote Grid top bar.
+# Started by mote-bar.service (systemd --user), never tied to a terminal.
+# Single owner via a runtime lock; validates and starts Ironbar, retries
+# limited crashes, then switches to a minimal fallback bar and records state.
+set -eu
+
+runtime_base=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+runtime_dir="$runtime_base/mote-session"
+state_file="$runtime_dir/bar.state"
+lock_dir="$runtime_dir/bar.lock"
+lock_owned=0
+child_pid=
+stop_requested=0
+
+config_home=${XDG_CONFIG_HOME:-}
+if [ -z "$config_home" ] || [ "${config_home#/}" = "$config_home" ]; then
+    if [ -n "${HOME:-}" ] && [ "${HOME#/}" != "$HOME" ]; then
+        config_home="$HOME/.config"
+    else
+        config_home=
+    fi
+fi
+
+system_config_dir=${MOTE_BAR_SYSTEM_CONFIG_DIR:-/usr/share/mote/config/ironbar}
+user_cfg="$config_home/ironbar/config.json"
+user_css="$config_home/ironbar/style.css"
+system_cfg="$system_config_dir/config.json"
+system_css="$system_config_dir/style.css"
+fallback_cfg="$system_config_dir/fallback.json"
+fallback_css="$system_config_dir/fallback.css"
+
+retry_delay=${MOTE_BAR_RETRY_DELAY:-1}
+startup_grace=${MOTE_BAR_STARTUP_GRACE:-1}
+max_failures=${MOTE_BAR_MAX_FAILURES:-3}
+fallback_max_failures=${MOTE_BAR_FALLBACK_MAX_FAILURES:-2}
+
+umask 077
+mkdir -p "$runtime_dir"
+chmod 700 "$runtime_dir"
+
+cleanup() {
+    if [ -n "${child_pid:-}" ]; then
+        kill "$child_pid" 2>/dev/null || true
+        wait "$child_pid" 2>/dev/null || true
+        child_pid=
+    fi
+    if [ "$lock_owned" = 1 ]; then
+        rm -rf "$lock_dir"
+        lock_owned=0
+    fi
+}
+
+write_state() {
+    state_mode=$1
+    state_pid=$2
+    state_reason=$3
+    tmp="$state_file.tmp.$$"
+    {
+        printf 'mode=%s\n' "$state_mode"
+        printf 'provider=ironbar\n'
+        printf 'pid=%s\n' "$state_pid"
+        printf 'unit=mote-bar.service\n'
+        printf 'updated=%s\n' "$(date +%s)"
+        printf 'reason=%s\n' "$state_reason"
+    } > "$tmp"
+    mv -f "$tmp" "$state_file"
+}
+
+on_signal() {
+    stop_requested=1
+    write_state stopped 0 signal 2>/dev/null || true
+    exit 0
+}
+
+trap cleanup EXIT
+trap on_signal TERM INT HUP
+
+if ! mkdir "$lock_dir" 2>/dev/null; then
+    old_pid=$(cat "$lock_dir/pid" 2>/dev/null || true)
+    if [ -n "$old_pid" ] && kill -0 "$old_pid" 2>/dev/null; then
+        printf 'mote-bar: another owner is already running (pid %s)\n' "$old_pid" >&2
+        exit 0
+    fi
+    rm -rf "$lock_dir" 2>/dev/null || true
+    if ! mkdir "$lock_dir" 2>/dev/null; then
+        printf 'mote-bar: cannot acquire runtime lock\n' >&2
+        exit 1
+    fi
+fi
+lock_owned=1
+printf '%s\n' "$$" > "$lock_dir/pid"
+
+command -v ironbar >/dev/null 2>&1 || {
+    write_state failed 0 ironbar-missing
+    printf 'mote-bar: ironbar is not installed\n' >&2
+    exit 1
+}
+
+choose_normal() {
+    normal_cfg=
+    normal_css=
+    if [ -n "$config_home" ] && [ -r "$user_cfg" ]; then
+        normal_cfg=$user_cfg
+    elif [ -r "$system_cfg" ]; then
+        normal_cfg=$system_cfg
+    fi
+    if [ -n "$config_home" ] && [ -r "$user_css" ]; then
+        normal_css=$user_css
+    elif [ -r "$system_css" ]; then
+        normal_css=$system_css
+    fi
+}
+
+validate_bar() {
+    validate_cfg=$1
+    validate_css=$2
+    if [ -n "$validate_css" ]; then
+        ironbar --validate-config -c "$validate_cfg" -t "$validate_css" >/dev/null 2>&1
+    else
+        ironbar --validate-config -c "$validate_cfg" >/dev/null 2>&1
+    fi
+}
+
+start_bar() {
+    start_cfg=$1
+    start_css=$2
+    if [ -n "$start_css" ]; then
+        ironbar -c "$start_cfg" -t "$start_css" >/dev/null 2>&1 &
+    else
+        ironbar -c "$start_cfg" >/dev/null 2>&1 &
+    fi
+    child_pid=$!
+    sleep "$startup_grace"
+    if kill -0 "$child_pid" 2>/dev/null; then
+        started_alive=1
+    else
+        started_alive=0
+    fi
+}
+
+wait_bar() {
+    wait_rc=0
+    if [ -n "${child_pid:-}" ]; then
+        wait "$child_pid" || wait_rc=$?
+        child_pid=
+    fi
+}
+
+choose_normal
+normal_reason=normal
+if [ -z "$normal_cfg" ] || ! validate_bar "$normal_cfg" "$normal_css"; then
+    normal_reason=invalid-config
+    normal_cfg=
+fi
+
+if [ -n "$normal_cfg" ]; then
+    failures=0
+    last_failure=0
+    while :; do
+        write_state starting 0 normal
+        start_bar "$normal_cfg" "$normal_css"
+        if [ "$started_alive" = 1 ]; then
+            write_state normal "$child_pid" normal
+            if command -v mote-session-control >/dev/null 2>&1; then
+                mote-session-control snapshot --if-missing --quiet >/dev/null 2>&1 || true
+            fi
+        fi
+        wait_bar
+        [ "$stop_requested" = 1 ] && exit 0
+        now=$(date +%s)
+        if [ "$last_failure" -gt 0 ] && [ $((now - last_failure)) -gt 30 ]; then
+            failures=0
+        fi
+        failures=$((failures + 1))
+        last_failure=$now
+        if [ "$failures" -ge "$max_failures" ]; then
+            normal_reason=normal-crashed
+            break
+        fi
+        sleep "$retry_delay"
+    done
+fi
+
+if [ -r "$fallback_cfg" ]; then
+    safe_cfg=$fallback_cfg
+    if [ -r "$fallback_css" ]; then
+        safe_css=$fallback_css
+    elif [ -r "$system_css" ]; then
+        safe_css=$system_css
+    else
+        safe_css=
+    fi
+elif [ -r "$system_cfg" ]; then
+    safe_cfg=$system_cfg
+    if [ -r "$system_css" ]; then
+        safe_css=$system_css
+    else
+        safe_css=
+    fi
+else
+    write_state failed 0 "$normal_reason"
+    printf 'mote-bar: no fallback Ironbar config is available\n' >&2
+    exit 1
+fi
+
+fallback_failures=0
+last_fallback_failure=0
+while :; do
+    write_state starting 0 "$normal_reason"
+    start_bar "$safe_cfg" "$safe_css"
+    if [ "$started_alive" = 1 ]; then
+        write_state fallback "$child_pid" "$normal_reason"
+    fi
+    wait_bar
+    [ "$stop_requested" = 1 ] && exit 0
+    now=$(date +%s)
+    if [ "$last_fallback_failure" -gt 0 ] && [ $((now - last_fallback_failure)) -gt 30 ]; then
+        fallback_failures=0
+    fi
+    fallback_failures=$((fallback_failures + 1))
+    last_fallback_failure=$now
+    if [ "$fallback_failures" -ge "$fallback_max_failures" ]; then
+        write_state failed 0 "$normal_reason"
+        printf 'mote-bar: fallback bar failed repeatedly\n' >&2
+        exit 1
+    fi
+    sleep "$retry_delay"
+done

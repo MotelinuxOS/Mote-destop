@@ -1,0 +1,14 @@
+[Unit]
+Description=Mote idle screensaver and lock timer
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/mote-idle
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

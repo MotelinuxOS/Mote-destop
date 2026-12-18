@@ -1,4 +1,6 @@
 {
+  "position": "top",
+  "height": 42,
   "start": [
     {
       "type": "menu",

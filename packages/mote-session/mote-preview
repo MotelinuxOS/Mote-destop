@@ -1,0 +1,334 @@
+#!/bin/sh
+# mote-preview — isolated one-shot Mote desktop preview.
+# Launches a private headless labwc session with a temporary copy of the user's
+# Mote/Ironbar configuration, starts wallpaper and one bar inside that private
+# session, captures PNG with grim, and tears everything down before exiting.
+# It never touches the live session, never adds a second bar there, and exits
+# after the capture so a terminal or an AI shell does not need to stay open.
+set -eu
+
+usage() {
+    cat <<'EOF'
+Usage: mote-preview [--out FILE] [--wait SECONDS] [--set key=value]...
+
+  --out FILE          Write preview PNG
+                      (default: ${XDG_RUNTIME_DIR:-/tmp}/mote-preview.png)
+  --wait SECONDS      Wait after starting wallpaper/bar before capture (default: 2)
+  --set key=value     Apply appearance.*, wallpaper.* or launcher.program only
+                      in the temporary preview config (repeatable)
+  -h, --help          Show this help
+
+The preview uses a private headless labwc display, private runtime directory,
+private D-Bus session when dbus-run-session is available, and a temporary copy
+of the config. It never modifies the live session or user configuration.
+EOF
+}
+
+trim() {
+    printf '%s' "$1" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+}
+
+fail() {
+    printf 'mote-preview: %s\n' "$*" >&2
+    exit 1
+}
+
+cleanup_inner() {
+    if [ -n "${IRONBAR_PID:-}" ]; then
+        kill "$IRONBAR_PID" 2>/dev/null || true
+    fi
+    if [ -n "${SWAYBG_PID:-}" ]; then
+        kill "$SWAYBG_PID" 2>/dev/null || true
+    fi
+    if command -v mote-wallpaper >/dev/null 2>&1; then
+        mote-wallpaper stop >/dev/null 2>&1 || true
+    fi
+    if [ -n "${LABWC_PID:-}" ]; then
+        kill "$LABWC_PID" 2>/dev/null || true
+    fi
+    if [ -n "${IRONBAR_PID:-}" ]; then
+        wait "$IRONBAR_PID" 2>/dev/null || true
+    fi
+    if [ -n "${SWAYBG_PID:-}" ]; then
+        wait "$SWAYBG_PID" 2>/dev/null || true
+    fi
+    if [ -n "${LABWC_PID:-}" ]; then
+        wait "$LABWC_PID" 2>/dev/null || true
+    fi
+}
+
+inner_main() {
+    config=${MOTE_PREVIEW_CONFIG:?}
+    runtime=${MOTE_PREVIEW_RUNTIME:?}
+    shot=${MOTE_PREVIEW_OUT:?}
+    wait_seconds=${MOTE_PREVIEW_WAIT:-2}
+    sets_file=${MOTE_PREVIEW_SETS:-}
+
+    if [ -n "${MOTE_PREVIEW_PIDFILE:-}" ]; then
+        printf '%s\n' "$$" > "$MOTE_PREVIEW_PIDFILE"
+    fi
+    export XDG_CONFIG_HOME="$config"
+    export XDG_RUNTIME_DIR="$runtime"
+    export XDG_CURRENT_DESKTOP=labwc
+    export XDG_SESSION_TYPE=wayland
+    export XDG_SESSION_DESKTOP=mote
+    export GTK_A11Y=none
+    export NO_AT_BRIDGE=1
+
+    if [ -n "$sets_file" ] && [ -s "$sets_file" ]; then
+        command -v mote-config >/dev/null 2>&1 || fail "mote-config is required for --set"
+        set --
+        while IFS= read -r assignment; do
+            [ -n "$assignment" ] || continue
+            case "$assignment" in
+                appearance.*=*|wallpaper.*=*|launcher.program=*) ;;
+                *) fail "preview --set only accepts appearance.*, wallpaper.* and launcher.program" ;;
+            esac
+            set -- "$@" "$assignment"
+        done < "$sets_file"
+        if [ $# -gt 0 ]; then
+            mote-config set "$@" >/dev/null
+        fi
+    fi
+
+    command -v labwc >/dev/null 2>&1 || fail "labwc is not installed"
+    command -v grim >/dev/null 2>&1 || fail "grim is not installed"
+
+    WLR_BACKENDS=headless WLR_RENDERER=pixman \
+        WLR_LIBINPUT_NO_DEVICES=1 labwc >/dev/null 2>&1 &
+    LABWC_PID=$!
+    IRONBAR_PID=
+    SWAYBG_PID=
+    trap cleanup_inner EXIT
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+
+    sock=
+    i=0
+    while [ "$i" -lt 60 ]; do
+        for candidate in "$runtime"/wayland-*; do
+            if [ -S "$candidate" ]; then
+                sock=$candidate
+                break
+            fi
+        done
+        [ -n "$sock" ] && break
+        kill -0 "$LABWC_PID" 2>/dev/null || fail "headless labwc exited before creating WAYLAND_DISPLAY"
+        i=$((i + 1))
+        sleep 0.1
+    done
+    [ -n "$sock" ] || fail "headless labwc did not create WAYLAND_DISPLAY"
+    WAYLAND_DISPLAY=$(basename "$sock")
+    export WAYLAND_DISPLAY
+    sleep 0.2
+
+    if command -v mote-wallpaper >/dev/null 2>&1; then
+        if ! mote-wallpaper apply >/dev/null 2>&1; then
+            if command -v swaybg >/dev/null 2>&1; then
+                swaybg -c '#101015' >/dev/null 2>&1 &
+                SWAYBG_PID=$!
+            fi
+        fi
+    elif command -v swaybg >/dev/null 2>&1; then
+        swaybg -c '#101015' >/dev/null 2>&1 &
+        SWAYBG_PID=$!
+    fi
+
+    if command -v ironbar >/dev/null 2>&1; then
+        if [ -r "$config/ironbar/config.json" ]; then
+            IRONBAR_CONFIG="$config/ironbar/config.json"
+            export IRONBAR_CONFIG
+        elif [ -r /usr/share/mote/config/ironbar/config.json ]; then
+            IRONBAR_CONFIG=/usr/share/mote/config/ironbar/config.json
+            export IRONBAR_CONFIG
+        fi
+        if [ -r "$config/ironbar/style.css" ]; then
+            IRONBAR_CSS="$config/ironbar/style.css"
+            export IRONBAR_CSS
+        elif [ -r /usr/share/mote/config/ironbar/style.css ]; then
+            IRONBAR_CSS=/usr/share/mote/config/ironbar/style.css
+            export IRONBAR_CSS
+        fi
+        ironbar >/dev/null 2>&1 &
+        IRONBAR_PID=$!
+        i=0
+        while [ "$i" -lt 100 ]; do
+            [ -S "$runtime/ironbar-ipc.sock" ] && break
+            kill -0 "$IRONBAR_PID" 2>/dev/null || break
+            i=$((i + 1))
+            sleep 0.1
+        done
+    else
+        printf 'mote-preview: ironbar is not installed; preview will not include a bar\n' >&2
+    fi
+
+    sleep "$wait_seconds"
+    if [ -n "${IRONBAR_PID:-}" ] && ! kill -0 "$IRONBAR_PID" 2>/dev/null; then
+        printf 'mote-preview: ironbar exited during preview\n' >&2
+    fi
+    grim "$shot" >/dev/null
+    [ -s "$shot" ] || fail "grim produced an empty preview"
+}
+
+if [ "${1:-}" = "--inner" ]; then
+    shift
+    inner_main
+    exit 0
+fi
+
+out=
+wait_seconds=2
+sets=
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --out|-o)
+            [ $# -ge 2 ] || { usage >&2; exit 2; }
+            out=$2
+            shift 2
+            ;;
+        --wait)
+            [ $# -ge 2 ] || { usage >&2; exit 2; }
+            wait_seconds=$2
+            shift 2
+            ;;
+        --set)
+            [ $# -ge 2 ] || { usage >&2; exit 2; }
+            assignment=$2
+            case "$assignment" in
+                appearance.*=*|wallpaper.*=*|launcher.program=*) ;;
+                *)
+                    printf 'mote-preview: --set supports only appearance.*, wallpaper.* and launcher.program\n' >&2
+                    exit 2
+                    ;;
+            esac
+            if [ -z "${assignment#*=}" ]; then
+                printf 'mote-preview: --set expects key=value\n' >&2
+                exit 2
+            fi
+            if [ "$(printf '%s\n' "$assignment" | wc -l)" -ne 1 ]; then
+                printf 'mote-preview: --set must not contain newlines\n' >&2
+                exit 2
+            fi
+            sets="${sets}${assignment}
+"
+            shift 2
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            printf 'mote-preview: unknown option: %s\n' "$1" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
+case "$wait_seconds" in
+    ''|*[!0-9.]*|.*|*.|*.*.*)
+        printf 'mote-preview: --wait must be a number of seconds\n' >&2
+        exit 2
+        ;;
+esac
+
+case "$0" in
+    */*) self=$0 ;;
+    *) self=$(command -v -- "$0" 2>/dev/null || printf '%s' "$0") ;;
+esac
+
+if [ -z "$out" ]; then
+    if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ]; then
+        out="$XDG_RUNTIME_DIR/mote-preview.png"
+    else
+        out="${TMPDIR:-/tmp}/mote-preview.png"
+    fi
+fi
+
+case "${XDG_CONFIG_HOME:-}" in
+    /*) src_config=$XDG_CONFIG_HOME ;;
+    *)
+        case "${HOME:-}" in
+            /*) src_config="$HOME/.config" ;;
+            *) src_config= ;;
+        esac
+        ;;
+esac
+
+root=$(mktemp -d "${TMPDIR:-/tmp}/mote-preview.XXXXXX") || fail "cannot create temporary preview directory"
+chmod 700 "$root"
+cleanup_outer() {
+    if [ -f "$root/inner.pid" ]; then
+        ipid=$(cat "$root/inner.pid" 2>/dev/null || true)
+        if [ -n "$ipid" ] && kill -0 "$ipid" 2>/dev/null; then
+            kill -TERM "$ipid" 2>/dev/null || true
+            n=0
+            while kill -0 "$ipid" 2>/dev/null && [ "$n" -lt 30 ]; do
+                sleep 0.1
+                n=$((n + 1))
+            done
+            kill -KILL "$ipid" 2>/dev/null || true
+        fi
+    fi
+    rm -rf "$root"
+}
+trap cleanup_outer EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+config="$root/config"
+runtime="$root/runtime"
+sets_file="$root/sets"
+mkdir -p "$config" "$runtime"
+chmod 700 "$config" "$runtime"
+
+if [ -n "$src_config" ]; then
+    for dir in mote ironbar; do
+        if [ -d "$src_config/$dir" ]; then
+            cp -R "$src_config/$dir" "$config/$dir" 2>/dev/null || true
+            chmod -R go-rwx "$config/$dir" 2>/dev/null || true
+        fi
+    done
+fi
+if [ -n "$sets" ]; then
+    printf '%s' "$sets" > "$sets_file"
+fi
+
+export MOTE_PREVIEW_CONFIG="$config"
+export MOTE_PREVIEW_RUNTIME="$runtime"
+export MOTE_PREVIEW_OUT="$root/preview.png"
+export MOTE_PREVIEW_WAIT="$wait_seconds"
+export MOTE_PREVIEW_SETS="$sets_file"
+export MOTE_PREVIEW_PIDFILE="$root/inner.pid"
+
+preview_err="$root/preview.err"
+if command -v dbus-run-session >/dev/null 2>&1; then
+    if dbus-run-session -- "$self" --inner 2>"$preview_err"; then
+        inner_status=0
+    else
+        inner_status=$?
+    fi
+else
+    if "$self" --inner 2>"$preview_err"; then
+        inner_status=0
+    else
+        inner_status=$?
+    fi
+fi
+if [ "$inner_status" -ne 0 ]; then
+    grep -Ev '^(dbus-daemon\[|\(/usr/lib/xdg-desktop-portal|\(xdg-desktop-portal|SpiRegistry|$)' "$preview_err" >&2 || tail -20 "$preview_err" >&2
+    exit "$inner_status"
+fi
+grep '^mote-preview:' "$preview_err" >&2 || true
+
+[ -s "$root/preview.png" ] || fail "preview capture failed"
+out_dir=$(dirname -- "$out")
+if [ "$out_dir" != "." ] && [ ! -d "$out_dir" ]; then
+    mkdir -p "$out_dir" || fail "cannot create output directory $out_dir"
+fi
+umask 077
+mv -f "$root/preview.png" "$out" || fail "cannot write $out"
+printf 'wrote %s\n' "$out"

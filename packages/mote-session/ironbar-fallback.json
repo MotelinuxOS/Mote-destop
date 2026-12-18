@@ -1,0 +1,16 @@
+{
+  "position": "top",
+  "height": 42,
+  "start": [
+    {
+      "type": "menu",
+      "label": "Mote"
+    }
+  ],
+  "center": [
+    {
+      "type": "clock"
+    }
+  ],
+  "end": []
+}
