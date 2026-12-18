@@ -59,6 +59,12 @@
 - 顶栏 SHM/Offscreen 尺寸跟随当前输出宽度；`SlotPool` 当前按控制中心 `408×414×4` 初始化，后续可移到按需创建，减少面板进程的固定分配。
 - 需要新增 `mote-shell` 的 Arch 打包与 `mote-bar` provider 选择（默认仍 Ironbar，通过标准会话/配置切换，可随时删除回退）；不修改 Ironbar 包。
 
+## 2.4 已落地代码（2026-12-18）
+
+- `src/layer/tray.rs`：图标选择上限从 256 降到 64px、显示目标 24px；新增 `IconCache`（按 address + 像素 hash 复用 `Bitmap::clone`，item 消失时回收）；仅当 item 列表（address/title/icon）实际变化时才发送 `Notice::Tray` 并唤醒 UI，避免 watcher 无关信号触发全量重绘。尚未实现 item 级信号订阅与自带 watcher（见 2.1 第 1/4 项）。
+- `src/system.rs`：亮度读取优先直接读 `/sys/class/backlight/*/brightness` 与 `max_brightness`（无 fork、四舍五入百分比），无设备/非法值时回退原有 `brightnessctl`；新增临时目录单元测试覆盖 75%、1/3 四舍五入、max=0、缺目录。
+- 验证：`cargo test --locked --offline` 12 passed / 2 ignored；`CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=x86_64-linux-gnu-gcc cargo build --locked --release --offline --target x86_64-unknown-linux-gnu` 成功（17MB 二进制）；未联网下载。
+
 ## 3. 验证计划与判定门槛（未测前不宣称取代 Ironbar）
 
 1. **功能对等**：菜单/启动器、工作区增删与激活、时钟、托盘注册/退出/图标变化、控制中心打开/关闭、重复启动保护、无 watcher/晚启动 watcher；验证关闭控制中心后内存/连接释放。
@@ -70,8 +76,10 @@
 ## 4. 一次只验证一个点的实验清单
 
 - [ ] 在本地已有 Live ISO/Arch VM 上运行 `mote-shell --panel`（不拉新镜像），先测空配置 idle PSS/唤醒；
-- [ ] 实现/验证按项订阅 + 图标缓存，比较 tray 静止与高频更新下唤醒/PSS；
+- [x] 图标缓存/尺寸上限/无变化不唤醒（已落地单测）；
+- [ ] 实现 item 级信号订阅 + 自带 watcher，比较 tray 静止与高频更新下唤醒/PSS；
 - [ ] 验证面板内标准 `StatusNotifierWatcher` 与真实 tray 应用互操作；
-- [ ] 用 sysfs 直接读取替代亮度/电池 CLI 读取，比较控制中心耗时与进程数；
+- [x] 亮度改直读 sysfs（已落地单测，fallback 保留）；
+- [ ] 电池/蓝牙/电源配置改 sysfs/D-Bus 读取，比较控制中心耗时与进程数；
 - [ ] 去掉 `nmcli` 路径后的纯 iwd 提示与降级；
 - [ ] 补齐打包前/后，在同一 Labwc 会话做 Ironbar vs mote-shell 对照并记录原始 TSV/截图。

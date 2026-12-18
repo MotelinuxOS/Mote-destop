@@ -64,6 +64,7 @@ pub enum Action {
     Tray(String),
 }
 
+#[derive(Clone)]
 pub struct Item {
     pub address: String,
     pub title: String,

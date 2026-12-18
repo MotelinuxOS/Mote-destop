@@ -1,5 +1,8 @@
 //! Invoked only on open, explicit refresh or a user action. No shell or elevation.
-use std::process::{Command, Stdio};
+use std::{
+    fs, path::Path,
+    process::{Command, Stdio},
+};
 
 #[derive(Clone, Debug, Default)]
 pub struct State {
@@ -85,14 +88,31 @@ fn light(s: &str) -> Option<u16> {
     let n = s.split(',').nth(3)?.trim_end_matches('%').parse().ok()?;
     (n <= 100).then_some(n)
 }
+fn light_from_sysfs(root: &Path) -> Option<u16> {
+    let mut entries: Vec<_> = fs::read_dir(root).ok()?.filter_map(Result::ok).collect();
+    entries.sort_by_key(|entry| entry.file_name());
+    entries.into_iter().find_map(|entry| {
+        let dir = entry.path();
+        let current = fs::read_to_string(dir.join("brightness")).ok()?;
+        let max = fs::read_to_string(dir.join("max_brightness")).ok()?;
+        let current = current.trim().parse::<u64>().ok()?;
+        let max = max.trim().parse::<u64>().ok()?;
+        if max == 0 {
+            return None;
+        }
+        Some(((current.saturating_mul(100).saturating_add(max / 2)) / max).min(100) as u16)
+    })
+}
 fn read() -> State {
     State {
         audio: run("wpctl", &["get-volume", SINK])
             .as_deref()
             .and_then(audio),
-        light: run("brightnessctl", &["-c", "backlight", "-m", "info"])
-            .as_deref()
-            .and_then(light),
+        light: light_from_sysfs(Path::new("/sys/class/backlight")).or_else(|| {
+            run("brightnessctl", &["-c", "backlight", "-m", "info"])
+                .as_deref()
+                .and_then(light)
+        }),
         wifi: run("nmcli", &["radio", "wifi"]).and_then(|s| match s.as_str() {
             "enabled" => Some(true),
             "disabled" => Some(false),
@@ -148,5 +168,21 @@ mod tests {
         assert_eq!(audio("Volume: NaN"), None);
         assert_eq!(light("intel_backlight,backlight,501,50%,1002"), Some(50));
         assert_eq!(light("unavailable"), None);
+    }
+    #[test]
+    fn sysfs_brightness_reads_without_tools() {
+        let root = std::env::temp_dir().join(format!("mote-shell-light-{}", std::process::id()));
+        let dir = root.join("intel_backlight");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("brightness"), "75\n").unwrap();
+        fs::write(dir.join("max_brightness"), "100\n").unwrap();
+        assert_eq!(light_from_sysfs(&root), Some(75));
+        fs::write(dir.join("brightness"), "1\n").unwrap();
+        fs::write(dir.join("max_brightness"), "3\n").unwrap();
+        assert_eq!(light_from_sysfs(&root), Some(33));
+        fs::write(dir.join("max_brightness"), "0\n").unwrap();
+        assert_eq!(light_from_sysfs(&root), None);
+        assert_eq!(light_from_sysfs(&root.join("missing")), None);
+        fs::remove_dir_all(&root).unwrap();
     }
 }
