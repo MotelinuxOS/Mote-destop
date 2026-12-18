@@ -18,6 +18,32 @@ grep -q 'XMODIFIERS=.*@im=fcitx' packages/mote-session/mote-session || fail "ses
 grep -q 'fcitx5 -d' packages/mote-session/mote-session-startup || fail "session startup does not start fcitx5"
 grep -q 'swayidle -w' packages/mote-session/mote-session-startup || fail "session startup does not start swayidle"
 grep -q 'swaylock -f -c 101015' packages/mote-session/mote-session-startup || fail "session startup does not lock via swaylock"
+grep -q '/usr/bin/mote-wallpaper apply' packages/mote-session/mote-session-startup || fail "session startup does not apply wallpaper via mote-wallpaper"
+grep -q '/usr/bin/mote-wallpaper lock' packages/mote-session/mote-session-startup || fail "session startup does not lock via mote-wallpaper"
+grep -q '/usr/bin/mote-idle' packages/mote-session/mote-session-startup || fail "session startup does not use mote-idle"
+grep -q 'mote-idle' packages/mote-session/PKGBUILD || fail "mote-session package does not install mote-idle"
+[ -x packages/mote-session/mote-idle ] || fail "mote-idle is not executable"
+sh -n packages/mote-session/mote-idle || fail "mote-idle shell syntax error"
+grep -q '^default_enabled=on' packages/mote-session/mote-idle || fail "mote-idle default disabled"
+grep -q '^default_timeout=300' packages/mote-session/mote-idle || fail "mote-idle default screensaver timeout wrong"
+grep -q '^default_lock_timeout=600' packages/mote-session/mote-idle || fail "mote-idle default lock timeout wrong"
+grep -q 'mote-screensaver stop' packages/mote-session/mote-idle || fail "mote-idle does not stop screensaver before lock"
+grep -q 'mote-wallpaper lock' packages/mote-session/mote-idle || fail "mote-idle does not lock via mote-wallpaper"
+grep -q 'mote-screensaver' packages/mote-session/PKGBUILD || fail "mote-session package does not declare mote-screensaver optional dependency"
+grep -q 'mote-wallpaper' packages/mote-session/PKGBUILD || fail "mote-session package does not install mote-wallpaper"
+[ -x packages/mote-session/mote-wallpaper ] || fail "mote-wallpaper is not executable"
+grep -q 'mako -c /usr/share/mote/config/mako' packages/mote-session/mote-session-startup || fail "session startup does not apply Mote mako defaults"
+grep -q 'IRONBAR_CONFIG=/usr/share/mote/config/ironbar/config.json' packages/mote-session/mote-session-startup || fail "session startup does not apply Mote Ironbar defaults"
+grep -q '"type": "menu"' packages/mote-session/ironbar-config.json || fail "Ironbar default config lacks menu"
+if grep -q '"sys_info"' packages/mote-session/ironbar-config.json; then
+    fail "Ironbar default config introduced polling sys_info"
+fi
+grep -q '<name>Mote</name>' packages/mote-session/rc.xml || fail "Labwc default theme is not Mote"
+grep -q 'border.width: 1' packages/mote-session/themerc || fail "Mote Labwc theme lacks hairline borders"
+grep -q 'radius=0' packages/mote-session/fuzzel.ini || fail "fuzzel defaults must use square corners"
+grep -q 'border-radius=0' packages/mote-session/mako.ini || fail "mako defaults must use square corners"
+grep -q '^background=0c0e13' packages/mote-session/foot.ini || fail "foot defaults lack Mote background"
+[ -s packages/mote-session/mote-grid.svg ] || fail "missing Mote Grid wallpaper source"
 
 # Verify PKGBUILD source checksums include the new wrapper.
 if command -v sha256sum >/dev/null; then
@@ -98,4 +124,157 @@ mkdir -p "$work/home/.config/mote"
 printf 'fuzzel\n' > "$work/home/.config/mote/launcher"
 run "$work/log10" "$work/bin" XDG_CONFIG_HOME=relative ; expect_rc 0 "relative" ; [ "$(last)" = "fuzzel" ] || fail "relative XDG_CONFIG_HOME was used"
 
-echo "OK: desktop launcher entry, selection order and session shortcut checks"
+# --- mote-wallpaper helper: config, replacement, invalid config and stop ---
+wallpaper="$root/packages/mote-session/mote-wallpaper"
+sh -n "$wallpaper" || fail "mote-wallpaper shell syntax error"
+wp="$work/wp"
+mkdir -p "$wp/bin" "$wp/run" "$wp/config/mote" "$wp/home"
+cat > "$wp/bin/swaybg" <<'STUB'
+#!/bin/sh
+printf '%s\n' "$*" >> "$MOTE_TEST_LOG"
+trap 'exit 0' TERM INT
+while :; do sleep 0.2; done
+STUB
+chmod +x "$wp/bin/swaybg"
+cat > "$wp/bin/swaylock" <<'STUB'
+#!/bin/sh
+printf '%s\n' "$*" >> "$MOTE_TEST_LOG"
+exit 0
+STUB
+chmod +x "$wp/bin/swaylock"
+cat > "$wp/bin/mote-screensaver" <<'STUB'
+#!/bin/sh
+printf 'saver %s\n' "$*" >> "$MOTE_TEST_LOG"
+exit 0
+STUB
+chmod +x "$wp/bin/mote-screensaver"
+printf 'default\n' > "$wp/default.png"
+printf 'custom\n' > "$wp/custom.png"
+
+run_wp() {
+    local log_name=$1; shift
+    local log="$wp/$log_name"
+    : > "$log"
+    set +e
+    env -i HOME="$wp/home" XDG_CONFIG_HOME="$wp/config" XDG_RUNTIME_DIR="$wp/run" \
+        PATH="$wp/bin:/usr/bin:/bin" MOTE_TEST_LOG="$log" \
+        MOTE_WALLPAPER_DEFAULT_IMAGE="$wp/default.png" "$wallpaper" "$@" >/dev/null 2>"$wp/stderr"
+    wp_rc=$?
+    set -e
+    printf '%s' "$wp_rc" > "$wp/rc"
+    wp_log=$log
+}
+wp_pid() { tr -d '\n' < "$wp/run/mote-wallpaper.pid"; }
+wait_gone() {
+    local pid=$1 i=0
+    while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 20 ]; do sleep 0.1; i=$((i + 1)); done
+    ! kill -0 "$pid" 2>/dev/null
+}
+wait_log() {
+    local log=$1 pattern=$2 i=0
+    while [ "$i" -lt 30 ]; do
+        if grep -Fq -- "$pattern" "$log"; then return 0; fi
+        sleep 0.1
+        i=$((i + 1))
+    done
+    return 1
+}
+
+# Defaults: file absent uses built-in image/mode/color.
+run_wp log1 apply
+[ "$(cat "$wp/rc")" = 0 ] || fail "mote-wallpaper apply failed on defaults: $(cat "$wp/stderr")"
+wait_log "$wp_log" "-i $wp/default.png -m fill -c #101015" || fail "mote-wallpaper default args wrong"
+first_pid=$(wp_pid)
+kill -0 "$first_pid" 2>/dev/null || fail "mote-wallpaper did not keep swaybg running"
+
+# Configured image/mode/color replaces only the previous swaybg.
+printf 'image=%s\nmode=fit\ncolor=#AABBCC\n' "$wp/custom.png" > "$wp/config/mote/wallpaper"
+run_wp log2 apply
+[ "$(cat "$wp/rc")" = 0 ] || fail "mote-wallpaper apply failed on custom config: $(cat "$wp/stderr")"
+wait_log "$wp_log" "-i $wp/custom.png -m fit -c #aabbcc" || fail "mote-wallpaper custom args wrong"
+second_pid=$(wp_pid)
+[ "$second_pid" != "$first_pid" ] || fail "mote-wallpaper did not replace the old swaybg"
+wait_gone "$first_pid" || fail "mote-wallpaper left the old swaybg running"
+kill -0 "$second_pid" 2>/dev/null || fail "new swaybg is not running"
+
+# Invalid mode fails before stopping the current process.
+printf 'image=%s\nmode=bogus\n' "$wp/custom.png" > "$wp/config/mote/wallpaper"
+run_wp log3 apply
+[ "$(cat "$wp/rc")" != 0 ] || fail "invalid wallpaper.mode unexpectedly succeeded"
+[ ! -s "$wp/log3" ] || fail "invalid config started swaybg"
+[ "$(wp_pid)" = "$second_pid" ] || fail "invalid config replaced the pid file"
+kill -0 "$second_pid" 2>/dev/null || fail "invalid config stopped the existing swaybg"
+
+# stop terminates the helper's swaybg and removes the pid file.
+run_wp log4 stop
+[ "$(cat "$wp/rc")" = 0 ] || fail "mote-wallpaper stop failed"
+[ ! -f "$wp/run/mote-wallpaper.pid" ] || fail "mote-wallpaper stop left pid file"
+wait_gone "$second_pid" || fail "mote-wallpaper stop left swaybg running"
+
+# lock uses the configured image/mode/color.
+printf 'image=%s\nmode=fit\ncolor=#AABBCC\n' "$wp/custom.png" > "$wp/config/mote/wallpaper"
+run_wp log5 lock
+[ "$(cat "$wp/rc")" = 0 ] || fail "mote-wallpaper lock failed: $(cat "$wp/stderr")"
+grep -Fxq -- "saver stop" "$wp/log5" || fail "mote-wallpaper lock did not stop idle screensaver"
+grep -Fq -- "-f -c aabbcc -i $wp/custom.png -s fit" "$wp/log5" || fail "mote-wallpaper lock args wrong"
+
+# A broken wallpaper config still locks with the safe default color.
+printf 'image=/missing.png\nmode=bogus\ncolor=zzzzzz\n' > "$wp/config/mote/wallpaper"
+run_wp log6 lock
+[ "$(cat "$wp/rc")" = 0 ] || fail "mote-wallpaper lock failed on broken config: $(cat "$wp/stderr")"
+grep -Fxq -- "saver stop" "$wp/log6" || fail "mote-wallpaper lock did not stop screensaver on broken config"
+[ "$(tail -n 1 "$wp/log6")" = "-f -c 101015" ] || fail "mote-wallpaper lock did not fall back to safe default"
+
+# --- mote-idle: read screensaver config and exec swayidle ---
+idle="$work/idle"
+mkdir -p "$idle/bin" "$idle/config/mote" "$idle/home"
+for name in swayidle swaylock mote-wallpaper mote-screensaver; do
+    cat > "$idle/bin/$name" <<'STUB'
+#!/bin/sh
+printf '%s\n' "$*" >> "$MOTE_TEST_LOG"
+exit 0
+STUB
+    chmod +x "$idle/bin/$name"
+done
+run_idle() {
+    local log_name=$1
+    local log="$idle/$log_name"
+    : > "$log"
+    set +e
+    env -i HOME="$idle/home" XDG_CONFIG_HOME="$idle/config" \
+        PATH="$idle/bin:/usr/bin:/bin" MOTE_TEST_LOG="$log" \
+        "$root/packages/mote-session/mote-idle" >/dev/null 2>"$idle/stderr"
+    idle_rc=$?
+    set -e
+    printf '%s' "$idle_rc" > "$idle/rc"
+    idle_log=$log
+}
+
+run_idle log1
+[ "$(cat "$idle/rc")" = 0 ] || fail "mote-idle defaults failed: $(cat "$idle/stderr")"
+grep -Fq -- "-w timeout 300 mote-screensaver " "$idle/log1" || fail "mote-idle default screensaver timeout/resume missing"
+grep -Fq -- "resume mote-screensaver stop" "$idle/log1" || fail "mote-idle default resume command missing"
+grep -Fq -- "timeout 600 mote-screensaver stop" "$idle/log1" || fail "mote-idle default lock timeout/stop missing"
+grep -Fq -- "mote-wallpaper lock" "$idle/log1" || fail "mote-idle default lock command wrong"
+
+printf 'enabled=off\ntimeout=120\nlock_timeout=240\n' > "$idle/config/mote/screensaver"
+run_idle log2
+[ "$(cat "$idle/rc")" = 0 ] || fail "mote-idle disabled config failed: $(cat "$idle/stderr")"
+grep -Fq -- "timeout 240" "$idle/log2" || fail "mote-idle custom lock timeout missing"
+if grep -Fq -- "resume " "$idle/log2"; then fail "mote-idle disabled screensaver still registered resume"; fi
+if grep -Fq -- "timeout 120" "$idle/log2"; then fail "mote-idle disabled screensaver still registered timeout"; fi
+
+# Invalid hand-edited values fall back to safe defaults.
+printf 'enabled=maybe\ntimeout=10\nlock_timeout=5\n' > "$idle/config/mote/screensaver"
+run_idle log3
+[ "$(cat "$idle/rc")" = 0 ] || fail "mote-idle invalid config failed: $(cat "$idle/stderr")"
+grep -Fq -- "timeout 300" "$idle/log3" || fail "mote-idle invalid config did not fall back to 300s"
+grep -Fq -- "timeout 600" "$idle/log3" || fail "mote-idle invalid config did not fall back to 600s"
+
+printf 'timeout=600\nlock_timeout=300\n' > "$idle/config/mote/screensaver"
+run_idle log4
+[ "$(cat "$idle/rc")" = 0 ] || fail "mote-idle cross-invalid config failed: $(cat "$idle/stderr")"
+grep -Fq -- "timeout 300" "$idle/log4" || fail "mote-idle cross-invalid config did not fall back to 300s"
+grep -Fq -- "timeout 600" "$idle/log4" || fail "mote-idle cross-invalid config did not fall back to 600s"
+
+echo "OK: desktop launcher, session shortcuts, wallpaper helper and idle manager checks"

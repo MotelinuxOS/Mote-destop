@@ -1,0 +1,59 @@
+pkgname=mote-plymouth
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Mote Grid Plymouth boot splash theme (lightweight script theme)"
+arch=('any')
+url="https://github.com/MotelinuxOS/mote-desktop"
+license=('LicenseRef-Mote-1.0')
+depends=('plymouth')
+install='mote-plymouth.install'
+source=(
+    'mote.plymouth'
+    'mote.script'
+    'mote-mark.png'
+    'mote-wordmark.png'
+    'mote-line.png'
+    'mote-corner-tl.png'
+    'mote-corner-br.png'
+    'mote-accent-tr.png'
+    'mote-label.png'
+    'mote-cell.png'
+    'mote-cell-active.png'
+    'mote-track.png'
+    'mote-fill.png'
+    'mote-box.png'
+    'mote-entry.png'
+    'mote-bullet.png'
+    'mote-lock.png'
+    'MOTE-LICENSE.txt'
+    'mote-plymouth.install'
+)
+sha256sums=(
+    'fff2a8f78ba3c5b82455f4ee7e30b14bd11a95763460d24f52c85e71e3e4d660'
+    '30eef462db629d9d46fd913bef9516998cfebd120f21ec64e075698e9b7b5e4e'
+    '23e82d6b1a9b2838ccbf7a8b7e637f8be4d8561c77717c35cae567d073e2d926'
+    '9fcbc319b629b301b4a2eca06e739105b61932ed7d0cb6d56700b777f8441dc7'
+    '79bc419d8f0e0c063b600f7bfa998871b52e195b5d5123a53dd437450e4449a2'
+    '02ab1b44e667a56f1a337eda27221350a696008f83cb05fc654ceaf067384f1b'
+    '04b330fd89ea96f14963611f1ae79e4ebc1feb09d757e4852903ddfa76347767'
+    '982f18b2e329a674c7485d8683515451ab0b063f8bf65d95bf89d657dc31a45f'
+    'afd1f0b0681764e86b949ab83c3e0667a1bdecf4ae4924621eb36363b483cc20'
+    'e19ff0f888d024f7687f5260cb3121071028b570cfd5d97a9760f4a5803bbc1c'
+    '46c47f4363148e73e8ec3504cb59eaa06d0200c4389c38fb5fc5284e7c1536ae'
+    '54ec7d9ce95c2b6b583c5cfd917f30d854b3e6c2282233a29a6cc3e5d1750038'
+    'a8c59bdfb79052871b3a5e18855db3d6226943a0b5757e54fe5ac0bee6c25d06'
+    '64cba3a833dfc75b1771c87af9104e5da7f862ddf2df3ff67b3c4fea4570506e'
+    '5e4962e2bc6d36e83ea6d465c9120e54545512b5a99c846a73200c39203d1c5f'
+    '39337146362989ad1d1824207b775f3bcdc31f4f2e2e8057d265f26a10c219c9'
+    '46dffe78d6425704615ffa5a922504e5bd209020c65c35daf0719141ba5d4619'
+    '441811d216084a5e1994899e45f660da61141ed4fc234960468a3f25457ee0ca'
+    '7e48ff98b52979c7d5a326d78808121bf13da67ccac7d808f3f1a58c6ebe7ef3'
+)
+
+package() {
+    local dir="$pkgdir/usr/share/plymouth/themes/mote"
+    install -Dm644 MOTE-LICENSE.txt "$pkgdir/usr/share/licenses/$pkgname/MOTE-LICENSE.txt"
+    install -d "$dir"
+    install -m644 mote.plymouth mote.script "$dir/"
+    install -m644 mote-*.png "$dir/"
+}

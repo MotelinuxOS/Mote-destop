@@ -1,0 +1,352 @@
+# Mote Grid boot splash: flat #101015 canvas, 1px frame, mint hex mark,
+# Mote Display SC wordmark, iris grid-cell scan and wallpaper-style accents.
+# Raster assets come from generate-assets.py; no full-screen bitmap is used.
+
+Window.SetBackgroundTopColor(0.0627, 0.0627, 0.0824);
+Window.SetBackgroundBottomColor(0.0627, 0.0627, 0.0824);
+
+win_w = Window.GetWidth();
+win_h = Window.GetHeight();
+win_x = Window.GetX();
+win_y = Window.GetY();
+ui_scale = win_w / 1920;
+if (ui_scale < 1)
+  {
+    ui_scale = 1;
+  }
+asset_scale = 0.5 * ui_scale;
+
+# ---------------------------------------- Frame & wallpaper accents --------------------------------
+
+inset = 48 * ui_scale;
+frame_x = win_x + inset;
+frame_y = win_y + inset;
+frame_w = win_w - inset * 2;
+frame_h = win_h - inset * 2;
+
+line_src = Image("mote-line.png");
+line_h = line_src.Scale(frame_w, 1 * ui_scale);
+line_v = line_src.Scale(1 * ui_scale, frame_h);
+line_h_h = line_h.GetHeight();
+line_v_w = line_v.GetWidth();
+
+frame_top = Sprite(line_h);
+frame_top.SetPosition(frame_x, frame_y, 1);
+frame_top.SetOpacity(0.85);
+frame_bottom = Sprite(line_h);
+frame_bottom.SetPosition(frame_x, frame_y + frame_h - line_h_h, 1);
+frame_bottom.SetOpacity(0.85);
+frame_left = Sprite(line_v);
+frame_left.SetPosition(frame_x, frame_y, 1);
+frame_left.SetOpacity(0.85);
+frame_right = Sprite(line_v);
+frame_right.SetPosition(frame_x + frame_w - line_v_w, frame_y, 1);
+frame_right.SetOpacity(0.85);
+
+corner_tl_src = Image("mote-corner-tl.png");
+corner_tl_image = corner_tl_src.Scale(corner_tl_src.GetWidth() * asset_scale, corner_tl_src.GetHeight() * asset_scale);
+corner_br_src = Image("mote-corner-br.png");
+corner_br_image = corner_br_src.Scale(corner_br_src.GetWidth() * asset_scale, corner_br_src.GetHeight() * asset_scale);
+corner_w = corner_tl_image.GetWidth();
+corner_h = corner_tl_image.GetHeight();
+corner_tl = Sprite(corner_tl_image);
+corner_tl.SetPosition(frame_x, frame_y, 2);
+corner_br = Sprite(corner_br_image);
+corner_br.SetPosition(frame_x + frame_w - corner_w, frame_y + frame_h - corner_h, 2);
+
+accent_src = Image("mote-accent-tr.png");
+accent_image = accent_src.Scale(accent_src.GetWidth() * asset_scale, accent_src.GetHeight() * asset_scale);
+accent_w = accent_image.GetWidth();
+accent_h = accent_image.GetHeight();
+accent_sprite = Sprite(accent_image);
+accent_sprite.SetPosition(frame_x + frame_w - 28 * ui_scale - accent_w, frame_y + 28 * ui_scale, 2);
+accent_sprite.SetOpacity(0.86);
+
+label_src = Image("mote-label.png");
+label_image = label_src.Scale(label_src.GetWidth() * asset_scale, label_src.GetHeight() * asset_scale);
+label_w = label_image.GetWidth();
+label_h = label_image.GetHeight();
+label_sprite = Sprite(label_image);
+label_sprite.SetPosition(frame_x + 28 * ui_scale, frame_y + frame_h - 28 * ui_scale - label_h, 2);
+label_sprite.SetOpacity(0.95);
+
+# ---------------------------------------- Center lockup --------------------------------
+
+mark_src = Image("mote-mark.png");
+mark_image = mark_src.Scale(mark_src.GetWidth() * asset_scale, mark_src.GetHeight() * asset_scale);
+word_src = Image("mote-wordmark.png");
+word_image = word_src.Scale(word_src.GetWidth() * asset_scale, word_src.GetHeight() * asset_scale);
+cell_src = Image("mote-cell.png");
+cell_image = cell_src.Scale(cell_src.GetWidth() * asset_scale, cell_src.GetHeight() * asset_scale);
+active_src = Image("mote-cell-active.png");
+active_image = active_src.Scale(active_src.GetWidth() * asset_scale, active_src.GetHeight() * asset_scale);
+track_src = Image("mote-track.png");
+track_image = track_src.Scale(track_src.GetWidth() * asset_scale, track_src.GetHeight() * asset_scale);
+fill_src = Image("mote-fill.png");
+fill_original = fill_src.Scale(track_image.GetWidth(), track_image.GetHeight());
+
+mark_w = mark_image.GetWidth();
+mark_h = mark_image.GetHeight();
+word_w = word_image.GetWidth();
+word_h = word_image.GetHeight();
+cell_w = cell_image.GetWidth();
+cell_h = cell_image.GetHeight();
+cell_gap = 10 * ui_scale;
+cells_total = 11 * cell_w + 10 * cell_gap;
+track_w = track_image.GetWidth();
+track_h = track_image.GetHeight();
+
+block_h = mark_h + 24 * ui_scale + word_h + 28 * ui_scale + cell_h + 24 * ui_scale + track_h;
+center_x = win_x + win_w / 2;
+center_y = win_y + win_h / 2;
+top = center_y - block_h / 2;
+mark_y = top;
+word_y = mark_y + mark_h + 24 * ui_scale;
+cells_y = word_y + word_h + 28 * ui_scale;
+track_y = cells_y + cell_h + 24 * ui_scale;
+cells_left = center_x - cells_total / 2;
+
+mark_sprite = Sprite(mark_image);
+mark_sprite.SetPosition(center_x - mark_w / 2, mark_y, 10);
+word_sprite = Sprite(word_image);
+word_sprite.SetPosition(center_x - word_w / 2, word_y, 10);
+
+cell0 = Sprite(cell_image);
+cell0.SetPosition(cells_left + 0 * (cell_w + cell_gap), cells_y, 10);
+cell0.SetOpacity(0.85);
+cell1 = Sprite(cell_image);
+cell1.SetPosition(cells_left + 1 * (cell_w + cell_gap), cells_y, 10);
+cell1.SetOpacity(0.85);
+cell2 = Sprite(cell_image);
+cell2.SetPosition(cells_left + 2 * (cell_w + cell_gap), cells_y, 10);
+cell2.SetOpacity(0.85);
+cell3 = Sprite(cell_image);
+cell3.SetPosition(cells_left + 3 * (cell_w + cell_gap), cells_y, 10);
+cell3.SetOpacity(0.85);
+cell4 = Sprite(cell_image);
+cell4.SetPosition(cells_left + 4 * (cell_w + cell_gap), cells_y, 10);
+cell4.SetOpacity(0.85);
+cell5 = Sprite(cell_image);
+cell5.SetPosition(cells_left + 5 * (cell_w + cell_gap), cells_y, 10);
+cell5.SetOpacity(0.85);
+cell6 = Sprite(cell_image);
+cell6.SetPosition(cells_left + 6 * (cell_w + cell_gap), cells_y, 10);
+cell6.SetOpacity(0.85);
+cell7 = Sprite(cell_image);
+cell7.SetPosition(cells_left + 7 * (cell_w + cell_gap), cells_y, 10);
+cell7.SetOpacity(0.85);
+cell8 = Sprite(cell_image);
+cell8.SetPosition(cells_left + 8 * (cell_w + cell_gap), cells_y, 10);
+cell8.SetOpacity(0.85);
+cell9 = Sprite(cell_image);
+cell9.SetPosition(cells_left + 9 * (cell_w + cell_gap), cells_y, 10);
+cell9.SetOpacity(0.85);
+cell10 = Sprite(cell_image);
+cell10.SetPosition(cells_left + 10 * (cell_w + cell_gap), cells_y, 10);
+cell10.SetOpacity(0.85);
+
+active_cell_sprite = Sprite(active_image);
+active_cell_sprite.SetPosition(cells_left, cells_y, 11);
+
+track_sprite = Sprite(track_image);
+track_sprite.SetZ(10);
+track_sprite.SetOpacity(0.9);
+track_sprite.SetPosition(center_x - track_w / 2, track_y, 10);
+progress_sprite = Sprite(fill_original);
+progress_sprite.SetZ(11);
+progress_initial_w = 28 * ui_scale;
+if (progress_initial_w > track_w)
+  {
+    progress_initial_w = track_w;
+  }
+progress_sprite.SetImage(fill_original.Scale(progress_initial_w, track_h));
+progress_sprite.SetOpacity(0.9);
+progress_sprite.SetPosition(center_x - track_w / 2, track_y, 11);
+
+anim.frame = 0;
+anim.cell = 0;
+anim.tick = 0;
+
+fun refresh_callback()
+{
+  anim.frame = anim.frame + 1;
+  anim.tick = anim.tick + 1;
+  if (anim.tick > 3)
+    {
+      anim.tick = 0;
+      anim.cell = anim.cell + 1;
+      if (anim.cell > 10)
+        {
+          anim.cell = 0;
+        }
+    }
+  active_cell_sprite.SetPosition(cells_left + anim.cell * (cell_w + cell_gap), cells_y, 11);
+  mark_sprite.SetOpacity(0.92 + 0.08 * ((Math.Sin(anim.frame * 0.06) + 1) / 2));
+  accent_sprite.SetOpacity(0.72 + 0.28 * ((Math.Sin(anim.frame * 0.045 + 1.2) + 1) / 2));
+}
+
+Plymouth.SetRefreshFunction(refresh_callback);
+
+# ---------------------------------------- Progress --------------------------------
+
+progress_state.width = progress_initial_w;
+
+fun progress_callback(duration, progress)
+{
+  if (progress > 0.005)
+    {
+      w = Math.Int(track_w * progress);
+      if (w < 1)
+        {
+          w = 1;
+        }
+      if (w > track_w)
+        {
+          w = track_w;
+        }
+      if (w != progress_state.width)
+        {
+          progress_state.width = w;
+          progress_sprite.SetImage(fill_original.Scale(w, track_h));
+          progress_sprite.SetOpacity(1);
+        }
+    }
+}
+
+Plymouth.SetBootProgressFunction(progress_callback);
+
+# ---------------------------------------- Dialogue --------------------------------
+
+status = "normal";
+
+fun dialog_setup()
+{
+  local.box;
+  local.lock;
+  local.entry;
+  local.prompt;
+
+  box.image = Image("mote-box.png");
+  box.image = box.image.Scale(box.image.GetWidth() * asset_scale, box.image.GetHeight() * asset_scale);
+  lock.image = Image("mote-lock.png");
+  lock.image = lock.image.Scale(lock.image.GetWidth() * asset_scale, lock.image.GetHeight() * asset_scale);
+  entry.image = Image("mote-entry.png");
+  entry.image = entry.image.Scale(entry.image.GetWidth() * asset_scale, entry.image.GetHeight() * asset_scale);
+
+  box.sprite = Sprite(box.image);
+  box.x = win_x + win_w / 2 - box.image.GetWidth() / 2;
+  box.y = win_y + win_h / 2 - box.image.GetHeight() / 2;
+  box.z = 10000;
+  box.sprite.SetPosition(box.x, box.y, box.z);
+
+  lock.sprite = Sprite(lock.image);
+  lock.x = box.x + 26 * ui_scale;
+  lock.y = box.y + 26 * ui_scale;
+  lock.z = box.z + 1;
+  lock.sprite.SetPosition(lock.x, lock.y, lock.z);
+
+  entry.sprite = Sprite(entry.image);
+  entry.x = box.x + 64 * ui_scale;
+  entry.y = box.y + box.image.GetHeight() - entry.image.GetHeight() - 22 * ui_scale;
+  entry.z = box.z + 1;
+  entry.sprite.SetPosition(entry.x, entry.y, entry.z);
+
+  prompt.sprite = Sprite();
+  prompt.x = entry.x;
+  prompt.y = box.y + 24 * ui_scale;
+  prompt.z = box.z + 2;
+  prompt.sprite.SetPosition(prompt.x, prompt.y, prompt.z);
+
+  global.dialog.box = box;
+  global.dialog.lock = lock;
+  global.dialog.entry = entry;
+  global.dialog.prompt = prompt;
+  bullet_src = Image("mote-bullet.png");
+  global.dialog.bullet_image = bullet_src.Scale(bullet_src.GetWidth() * asset_scale, bullet_src.GetHeight() * asset_scale);
+  dialog_opacity(1);
+}
+
+fun dialog_opacity(opacity)
+{
+  dialog.box.sprite.SetOpacity(opacity);
+  dialog.lock.sprite.SetOpacity(opacity);
+  dialog.entry.sprite.SetOpacity(opacity);
+  dialog.prompt.sprite.SetOpacity(opacity);
+  for (index = 0; dialog.bullet[index]; index++)
+    {
+      dialog.bullet[index].sprite.SetOpacity(opacity);
+    }
+}
+
+fun display_normal_callback()
+{
+  global.status = "normal";
+  if (global.dialog)
+    {
+      dialog_opacity(0);
+    }
+}
+
+fun display_password_callback(prompt_text, bullets)
+{
+  global.status = "password";
+  if (!global.dialog)
+    {
+      dialog_setup();
+    }
+  else
+    {
+      dialog_opacity(1);
+    }
+  dialog.prompt.image = Image.Text(prompt_text, 0.972, 0.973, 0.984);
+  dialog.prompt.sprite.SetImage(dialog.prompt.image);
+  for (index = 0; dialog.bullet[index] || index < bullets; index++)
+    {
+      if (!dialog.bullet[index])
+        {
+          dialog.bullet[index].sprite = Sprite(dialog.bullet_image);
+          dialog.bullet[index].x = dialog.entry.x + 12 * ui_scale + index * (dialog.bullet_image.GetWidth() + 4 * ui_scale);
+          dialog.bullet[index].y = dialog.entry.y + dialog.entry.image.GetHeight() / 2 - dialog.bullet_image.GetHeight() / 2;
+          dialog.bullet[index].z = dialog.entry.z + 1;
+          dialog.bullet[index].sprite.SetPosition(dialog.bullet[index].x, dialog.bullet[index].y, dialog.bullet[index].z);
+        }
+      if (index < bullets)
+        {
+          dialog.bullet[index].sprite.SetOpacity(1);
+        }
+      else
+        {
+          dialog.bullet[index].sprite.SetOpacity(0);
+        }
+    }
+}
+
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+
+# ---------------------------------------- Message --------------------------------
+
+message_sprite = Sprite();
+message_sprite.SetPosition(win_x + 40 * ui_scale, win_y + win_h - 54 * ui_scale, 10000);
+
+fun display_message_callback(text)
+{
+  message_sprite.SetImage(Image.Text(text, 0.972, 0.973, 0.984));
+  message_sprite.SetOpacity(1);
+}
+
+fun hide_message_callback()
+{
+  message_sprite.SetOpacity(0);
+}
+
+Plymouth.SetDisplayMessageFunction(display_message_callback);
+Plymouth.SetHideMessageFunction(hide_message_callback);
+
+# ---------------------------------------- Quit --------------------------------
+
+fun quit_callback()
+{
+}
+
+Plymouth.SetQuitFunction(quit_callback);

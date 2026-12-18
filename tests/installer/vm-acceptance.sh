@@ -160,8 +160,8 @@ if [ "$mode" = "live" ] || [ "$mode" = "all" ]; then
     [ "$fresh_ovmf" -eq 1 ] && live_args+=(--fresh-ovmf)
     "$qemu_test" "${live_args[@]}"
     echo "waiting for live graphical session (serial=$serial, vnc=127.0.0.1:$vnc)..."
-    wait_log 'Started.*greetd\.service' 240
-    wait_log 'Reached target.*graphical\.target' 60 || true
+    wait_log 'Started.*(greetd\.service|Greeter daemon)' 240
+    wait_log 'Reached target.*(graphical\.target|Graphical Interface)' 240 || true
     sleep 4
     capture "$state/live.ppm" "live installer"
     echo "live_capture=live.ppm" >> "$summary"
@@ -191,7 +191,8 @@ if [ "$mode" = "installed" ] || [ "$mode" = "all" ]; then
     [ "$fresh_ovmf" -eq 1 ] && installed_args+=(--fresh-ovmf)
     "$qemu_test" "${installed_args[@]}"
     echo "waiting for installed graphical login (serial=$serial, vnc=127.0.0.1:$vnc)..."
-    wait_log 'Started.*greetd\.service' 180
+    wait_log 'Started.*(greetd\.service|Greeter daemon)' 180
+    wait_log 'Reached target.*(graphical\.target|Graphical Interface)' 240 || true
     sleep 4
     capture "$state/boot.ppm" "installed login"
     if grep -Eq 'mote-live-session|mote-live-startup|mote-installer' "$serial"; then

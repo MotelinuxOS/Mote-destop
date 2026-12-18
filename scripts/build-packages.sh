@@ -68,7 +68,7 @@ for pkgdir in "$ROOT"/packages/*/; do
             mkdir -p "$work"
             cp "$ROOT/packages/mote-installer/PKGBUILD" "$work/PKGBUILD"
             cp "$ROOT/packages/mote-installer/MOTE-LICENSE.txt" "$work/"
-            tree="$work/repo/Mote-destop"
+            tree="$work/repo/mote-desktop"
             mkdir -p "$tree/components/mote-style" "$tree/components/mote-installer" "$work/repo/mote-catalog"
             cp -a "$ROOT/components/mote-style/Cargo.toml" "$ROOT/components/mote-style/src" \
                 "$tree/components/mote-style/"
@@ -89,15 +89,21 @@ for pkgdir in "$ROOT"/packages/*/; do
             )
             rm -rf -- "$work"
             ;;
-        mote-launcher|mote-settings)
+        mote-launcher|mote-settings|mote-screensaver)
             work="$BUILD_WORK/$pkgname"
             rm -rf -- "$work"
             mkdir -p "$work/components/mote-style" "$work/components/$pkgname"
             cp "$ROOT/packages/$pkgname/PKGBUILD" "$ROOT/packages/$pkgname/MOTE-LICENSE.txt" "$work/"
+            if [ -f "$ROOT/packages/$pkgname/MIT-legacy.txt" ]; then
+                cp "$ROOT/packages/$pkgname/MIT-legacy.txt" "$work/"
+            fi
             cp -a "$ROOT/components/mote-style/Cargo.toml" "$ROOT/components/mote-style/src" \
                 "$work/components/mote-style/"
             cp -a "$ROOT/components/$pkgname/Cargo.toml" "$ROOT/components/$pkgname/Cargo.lock" \
                 "$ROOT/components/$pkgname/src" "$work/components/$pkgname/"
+            if [ -d "$ROOT/components/$pkgname/assets" ]; then
+                cp -a "$ROOT/components/$pkgname/assets" "$work/components/$pkgname/"
+            fi
             if [ -d "$ROOT/components/$pkgname/integration" ]; then
                 cp -a "$ROOT/components/$pkgname/integration" "$work/components/$pkgname/"
             fi

@@ -1,0 +1,104 @@
+#!/bin/sh
+# Mote idle manager: read $XDG_CONFIG_HOME/mote/screensaver and exec swayidle.
+# No extra daemon: exec keeps the single swayidle process owned by the session.
+# Defaults: screensaver on, 300s visual Mote Grid layer, 600s secure swaylock.
+set -eu
+
+default_enabled=on
+default_timeout=300
+default_lock_timeout=600
+enabled=$default_enabled
+timeout=$default_timeout
+lock_timeout=$default_lock_timeout
+
+config_home=
+if [ -n "${XDG_CONFIG_HOME:-}" ] && [ "${XDG_CONFIG_HOME#/}" != "$XDG_CONFIG_HOME" ]; then
+    config_home=$XDG_CONFIG_HOME
+elif [ -n "${HOME:-}" ] && [ "${HOME#/}" != "$HOME" ]; then
+    config_home=$HOME/.config
+fi
+config_file=
+if [ -n "$config_home" ]; then
+    config_file="$config_home/mote/screensaver"
+fi
+
+trim() {
+    printf '%s' "$1" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+}
+
+valid_seconds() {
+    value=$1 min=$2 max=$3
+    case "$value" in
+        ''|*[!0-9]*|??????*) return 1 ;;
+    esac
+    [ "$value" -ge "$min" ] && [ "$value" -le "$max" ]
+}
+
+if [ -n "$config_file" ] && [ -r "$config_file" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+        line=$(trim "$line")
+        case "$line" in
+            ''|'#'*) continue ;;
+            *=*) ;;
+            *) continue ;;
+        esac
+        key=$(trim "${line%%=*}")
+        value=$(trim "${line#*=}")
+        case "$key" in
+            enabled)
+                case "$value" in
+                    on|off) enabled=$value ;;
+                esac
+                ;;
+            timeout)
+                if valid_seconds "$value" 30 86400; then
+                    timeout=$value
+                fi
+                ;;
+            lock_timeout)
+                if valid_seconds "$value" 60 86400; then
+                    lock_timeout=$value
+                fi
+                ;;
+        esac
+    done < "$config_file"
+fi
+
+# Keep the session safe if a hand-edited file makes the two delays invalid.
+if [ "$lock_timeout" -le "$timeout" ]; then
+    timeout=$default_timeout
+    lock_timeout=$default_lock_timeout
+fi
+
+command -v swayidle >/dev/null 2>&1 || {
+    printf 'mote-idle: swayidle is not installed\n' >&2
+    exit 127
+}
+command -v swaylock >/dev/null 2>&1 || {
+    printf 'mote-idle: swaylock is not installed\n' >&2
+    exit 127
+}
+
+lock_cmd='swaylock -f -c 101015'
+if command -v mote-wallpaper >/dev/null 2>&1; then
+    lock_cmd='mote-wallpaper lock'
+fi
+stop_saver=
+if command -v mote-screensaver >/dev/null 2>&1; then
+    stop_saver='mote-screensaver stop >/dev/null 2>&1 || true'
+fi
+lock_action=$lock_cmd
+if [ -n "$stop_saver" ]; then
+    lock_action="$stop_saver; $lock_cmd"
+fi
+
+if [ "$enabled" = on ] && [ -n "$stop_saver" ]; then
+    exec swayidle -w \
+        timeout "$timeout" 'mote-screensaver >/dev/null 2>&1 &' \
+        resume "$stop_saver" \
+        timeout "$lock_timeout" "$lock_action" \
+        before-sleep "$lock_action"
+fi
+exec swayidle -w \
+    timeout "$lock_timeout" "$lock_action" \
+    before-sleep "$lock_action"

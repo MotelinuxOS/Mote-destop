@@ -1,0 +1,13 @@
+# remove from airootfs!
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = plymouth
+Target = mote-plymouth
+
+[Action]
+Description = Setting Mote Plymouth boot theme...
+When = PostTransaction
+Depends = plymouth
+Exec = /bin/sh -c "PLYMOUTH_PLUGIN_PATH=/usr/lib/plymouth/ /usr/bin/plymouth-set-default-theme mote"

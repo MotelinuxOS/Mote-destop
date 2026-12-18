@@ -1,0 +1,54 @@
+# Mote Grid Labwc theme: square corners, thin lines, iris focus and mint accents
+border.width: 1
+window.titlebar.padding.width: 8
+window.titlebar.padding.height: 6
+
+window.active.border.color: #ac9aff
+window.inactive.border.color: #35353e
+window.active.indicator.toggled-keybind.color: #ac9aff
+
+window.active.title.bg: Solid
+window.active.title.bg.color: #17171e
+window.inactive.title.bg: Solid
+window.inactive.title.bg.color: #101015
+
+window.active.label.text.color: #f8f8fb
+window.inactive.label.text.color: #a6a6b8
+window.label.text.justify: center
+
+window.button.width: 28
+window.button.height: 28
+window.button.spacing: 0
+window.button.hover.bg.color: #ac9aff33
+window.button.hover.bg.corner-radius: 0
+window.active.button.unpressed.image.color: #f8f8fb
+window.inactive.button.unpressed.image.color: #a6a6b8
+
+window.active.shadow.size: 24
+window.inactive.shadow.size: 12
+window.active.shadow.color: #00000080
+window.inactive.shadow.color: #00000040
+
+menu.border.width: 1
+menu.border.color: #35353e
+menu.items.bg.color: #17171e
+menu.items.text.color: #f8f8fb
+menu.items.active.bg.color: #2a2740
+menu.items.active.text.color: #f8f8fb
+menu.items.padding.x: 12
+menu.items.padding.y: 7
+menu.separator.width: 1
+menu.separator.padding.width: 6
+menu.separator.padding.height: 4
+menu.separator.color: #35353e
+menu.title.bg.color: #101015
+menu.title.text.color: #ac9aff
+menu.title.text.justify: left
+
+osd.bg.color: #17171e
+osd.border.color: #35353e
+osd.border.width: 1
+osd.label.text.color: #f8f8fb
+osd.workspace-switcher.boxes.width: 20
+osd.workspace-switcher.boxes.height: 20
+osd.workspace-switcher.boxes.border.width: 1

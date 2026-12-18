@@ -4,6 +4,20 @@ vars="WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP D
 if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     vars="$vars DBUS_SESSION_BUS_ADDRESS"
 fi
+# Mote Grid panel defaults: use a user config when present, otherwise the system copy.
+config_home="${XDG_CONFIG_HOME:-${HOME:-}/.config}"
+if [ ! -r "$config_home/ironbar/config.json" ] \
+    && [ -r /usr/share/mote/config/ironbar/config.json ]; then
+    IRONBAR_CONFIG=/usr/share/mote/config/ironbar/config.json
+    export IRONBAR_CONFIG
+    vars="$vars IRONBAR_CONFIG"
+fi
+if [ ! -r "$config_home/ironbar/style.css" ] \
+    && [ -r /usr/share/mote/config/ironbar/style.css ]; then
+    IRONBAR_CSS=/usr/share/mote/config/ironbar/style.css
+    export IRONBAR_CSS
+    vars="$vars IRONBAR_CSS"
+fi
 # shellcheck disable=SC2086
 systemctl --user import-environment $vars 2>/dev/null || true
 # shellcheck disable=SC2086
@@ -14,6 +28,23 @@ systemctl --user --no-block start labwc-session.target 2>/dev/null || true
 systemctl --user --no-block start ironbar.service 2>/dev/null || true
 systemctl --user --no-block start pipewire.service pipewire-pulse.service wireplumber.service 2>/dev/null || true
 
+# Mote Grid wallpaper: helper reads user/default config and starts one swaybg.
+if [ -x /usr/bin/mote-wallpaper ]; then
+    /usr/bin/mote-wallpaper apply >/dev/null 2>&1 || true
+fi
+
+# Notifications: keep one mako daemon, honoring a user config when present.
+if command -v mako >/dev/null 2>&1; then
+    mako_user="${XDG_CONFIG_HOME:-${HOME:-}/.config}/mako/config"
+    if [ -r "$mako_user" ]; then
+        mako >/dev/null 2>&1 &
+    elif [ -r /usr/share/mote/config/mako ]; then
+        mako -c /usr/share/mote/config/mako >/dev/null 2>&1 &
+    else
+        systemctl --user --no-block start mako.service 2>/dev/null || true
+    fi
+fi
+
 if [ -x /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 ]; then
     /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 >/dev/null 2>&1 &
 fi
@@ -23,7 +54,16 @@ if command -v fcitx5 >/dev/null 2>&1; then
 fi
 
 if command -v swayidle >/dev/null 2>&1 && command -v swaylock >/dev/null 2>&1; then
-    swayidle -w \
-        timeout 600 'swaylock -f -c 101015' \
-        before-sleep 'swaylock -f -c 101015' >/dev/null 2>&1 &
+    if [ -x /usr/bin/mote-idle ]; then
+        # mote-idle reads $XDG_CONFIG_HOME/mote/screensaver and execs swayidle.
+        /usr/bin/mote-idle >/dev/null 2>&1 &
+    elif [ -x /usr/bin/mote-wallpaper ]; then
+        swayidle -w \
+            timeout 600 '/usr/bin/mote-wallpaper lock' \
+            before-sleep '/usr/bin/mote-wallpaper lock' >/dev/null 2>&1 &
+    else
+        swayidle -w \
+            timeout 600 'swaylock -f -c 101015' \
+            before-sleep 'swaylock -f -c 101015' >/dev/null 2>&1 &
+    fi
 fi

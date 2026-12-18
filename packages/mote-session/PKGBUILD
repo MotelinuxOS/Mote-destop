@@ -3,8 +3,13 @@ pkgver=0.1.0
 pkgrel=1
 pkgdesc="Mote Linux Labwc session wrapper, desktop defaults and baseline network config"
 arch=('any')
-url="https://github.com/MotelinuxOS/Mote-destop"
-license=('LicenseRef-Mote-1.0')
+url="https://github.com/MotelinuxOS/mote-desktop"
+license=('LicenseRef-Mote-1.0' 'MIT')
+makedepends=('librsvg')
+optdepends=(
+    'swaybg: default Mote Grid wallpaper'
+    'mote-screensaver: Mote Grid idle screensaver animation'
+)
 depends=(
     'labwc'
     'ironbar'
@@ -59,6 +64,8 @@ depends=(
 backup=(
     'etc/xdg/labwc/rc.xml'
     'etc/xdg/labwc/menu.xml'
+    'etc/xdg/fuzzel/fuzzel.ini'
+    'etc/xdg/foot/foot.ini'
     'etc/systemd/network/20-ethernet.network'
     'etc/systemd/network/20-wlan.network'
 )
@@ -68,35 +75,86 @@ source=(
     'mote.desktop'
     'rc.xml'
     'menu.xml'
+    'fuzzel.ini'
+    'mako.ini'
+    'foot.ini'
+    'themerc'
+    'ironbar-config.json'
+    'ironbar-style.css'
+    'mote-grid.svg'
+    'wallpaper-flare.png'
+    'wallpaper-frost.png'
+    'wallpaper-glacier.png'
+    'wallpaper-linen.png'
+    'wallpaper-mist.png'
+    'wallpaper-prism.png'
+    'MIT-legacy.txt'
     '20-ethernet.network'
     '20-wlan.network'
     'mote-screenshot'
     'mote-open-launcher'
+    'mote-wallpaper'
+    'mote-idle'
 )
 sha256sums=(
     '84d43b1ee6b9062fb35d7bb5128ffa0b431fc5459b61278b0035935a8c8edaa2'
-    '53142b43bb79d76619129c7c81698068847d302dc16fb01c38c3f342211e4b20'
+    '6ff5250754657df08458e68a6c88644fbde0262543ce5bca16429ba4ca54e23e'
     '87f4668e46a8b2af5226ef7be2bbba8fc1c2c9ab0efa9ccfc612e292dd2985a9'
-    '8b5a363baa08d0cb54257f54051d047dd6e1ef160c659bb4ba427348d7db6c63'
+    'ea09edbfa7c3eabc59b9510caaa82c98f0f905e1b8c085b8433d0fdad3d47244'
     '8d44bc5506351fe7b0847d8fcbc32d2bc3241f5cb0be8f07ee12a202e23b2ff0'
+    'e68ea8722185843249de915f8c65599899b0aca990536ca9c478c45f89a50ec1'
+    'e776a7af2d64d210c68972825f3604ee732c8b7b80067e88d0c523d4299de917'
+    'cc0ac33343505713ab174ad9ba575eb6ececadc77ecef8b0324a0072f4bf0ae7'
+    '68acbe505de5fd362b028f3c691b40f9ab13ec6a2aee35f3227539dfb37a746b'
+    '07999e42b4af7d9c3cc146bb6bab5a83175ff2e110805a628091fc30ad10cf3e'
+    '2f89edaa5a49bb644ad1915ae8a65f14500bcbcae1a3e4e18a71eda2698e15eb'
+    '66053586d57f713d46561dc3d160ba68b13a870f646e54f76896a7633ab9fdd5'
+    'b64e950f1f59efcd1226c178c725619f3adea2bb096ca57487930d5a00a48a1b'
+    '40d6f662b3979970bcd67a86cdb58cd46cbf2e62a67f92805125588db248a030'
+    '6a1b301c1ee4a927712e29c8a6a0885292b95b40d3446b1b4d32fddccc0faf08'
+    'aea8c3d31b4b869c17e107027402a42e0a447143aa95984275ef9a218ec050ba'
+    'a0c332ffa802aeac86810dfb6f44ff32485bf7c2342a64a61d03a3ae2f41fddd'
+    '38ee1155b0102c23f1fed6654ceea8e041079aa3cc08d927e7339c5b57ec3318'
+    '1f462683ee3995ad70540f4a64f7e8fa5c4989e482eaa715568924da8dbb9186'
     '6b119e7cf9a62925e08962bf6359597a9190e745c4dbe69a88f5a268e8731f36'
     '244ab403ccc3729e002287d26ab201a81b7695b57e8b697fa9e1375e91ca536c'
     '313c1b3e42a7c84003fe3681d4267628728f047266cf08178da66c47de0e4e8b'
     'faf46ff082b11f8d13c5c907b53cb729bb051b62c69016df061c1b03dc71330d'
+    '56f120e56e905a08bd6ccf625f28a8c29e796c3cb0d674df38b1581ac7794d30'
+    '6172e22bd11475055deb5ef69a201d289528fc9fa47e9334f08bfb37d8bcdd8f'
 )
+
+build() {
+    rsvg-convert -w 1920 -h 1080 -o mote-grid.png mote-grid.svg
+}
 
 package() {
     install -Dm644 "$startdir/MOTE-LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/MOTE-LICENSE.txt"
+    install -Dm644 MIT-legacy.txt "$pkgdir/usr/share/licenses/$pkgname/MIT-legacy.txt"
     install -Dm755 mote-session "$pkgdir/usr/bin/mote-session"
     install -Dm755 mote-session-startup "$pkgdir/usr/bin/mote-session-startup"
     install -Dm755 mote-screenshot "$pkgdir/usr/bin/mote-screenshot"
     install -Dm755 mote-open-launcher "$pkgdir/usr/bin/mote-open-launcher"
+    install -Dm755 mote-wallpaper "$pkgdir/usr/bin/mote-wallpaper"
+    install -Dm755 mote-idle "$pkgdir/usr/bin/mote-idle"
     install -Dm644 mote.desktop "$pkgdir/usr/share/wayland-sessions/mote.desktop"
 
     install -Dm644 rc.xml "$pkgdir/etc/xdg/labwc/rc.xml"
     install -Dm644 menu.xml "$pkgdir/etc/xdg/labwc/menu.xml"
     install -Dm644 rc.xml "$pkgdir/etc/skel/.config/labwc/rc.xml"
     install -Dm644 menu.xml "$pkgdir/etc/skel/.config/labwc/menu.xml"
+    install -Dm644 fuzzel.ini "$pkgdir/etc/xdg/fuzzel/fuzzel.ini"
+    install -Dm644 foot.ini "$pkgdir/etc/xdg/foot/foot.ini"
+    install -Dm644 mako.ini "$pkgdir/usr/share/mote/config/mako"
+    install -Dm644 ironbar-config.json "$pkgdir/usr/share/mote/config/ironbar/config.json"
+    install -Dm644 ironbar-style.css "$pkgdir/usr/share/mote/config/ironbar/style.css"
+    install -Dm644 ironbar-config.json "$pkgdir/etc/skel/.config/ironbar/config.json"
+    install -Dm644 ironbar-style.css "$pkgdir/etc/skel/.config/ironbar/style.css"
+    install -Dm644 themerc "$pkgdir/usr/share/themes/Mote/labwc/themerc"
+    install -Dm644 mote-grid.png "$pkgdir/usr/share/mote/wallpapers/mote-grid.png"
+    for name in flare frost glacier linen mist prism; do
+        install -Dm644 "wallpaper-$name.png" "$pkgdir/usr/share/mote/wallpapers/$name.png"
+    done
 
     install -Dm644 20-ethernet.network "$pkgdir/etc/systemd/network/20-ethernet.network"
     install -Dm644 20-wlan.network "$pkgdir/etc/systemd/network/20-wlan.network"

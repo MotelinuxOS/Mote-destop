@@ -1,0 +1,28 @@
+{
+  "start": [
+    {
+      "type": "menu",
+      "label": "Mote"
+    },
+    {
+      "type": "workspaces"
+    }
+  ],
+  "center": [
+    {
+      "type": "clock"
+    }
+  ],
+  "end": [
+    {
+      "type": "battery",
+      "show_if": "ls /sys/class/power_supply/ | grep --quiet '^BAT'"
+    },
+    {
+      "type": "volume"
+    },
+    {
+      "type": "tray"
+    }
+  ]
+}

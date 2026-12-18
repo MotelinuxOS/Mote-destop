@@ -1,0 +1,100 @@
+/* Mote Grid Ironbar defaults: square corners, hairline rules, iris active state. */
+* {
+    font-family: sans-serif;
+    font-size: 13px;
+    border-radius: 0;
+    border: none;
+    box-shadow: none;
+}
+
+window, popover {
+    background-color: #101015;
+    color: #f8f8fb;
+}
+
+popover, popover contents {
+    border-radius: 0;
+    border: 1px solid #35353e;
+    padding: 0;
+}
+
+box, button, label, calendar {
+    background-color: transparent;
+}
+
+#bar {
+    background: #101015;
+    border-bottom: 1px solid #35353e;
+    padding: 0 8px;
+    min-height: 34px;
+}
+
+button {
+    padding: 4px 10px;
+    color: #f8f8fb;
+}
+
+button:hover, button:active {
+    background-color: #2a2740;
+    color: #ac9aff;
+}
+
+.clock {
+    color: #f8f8fb;
+    font-weight: 600;
+}
+
+.menu label {
+    color: #70d6bc;
+    font-weight: 700;
+    padding: 0 6px;
+}
+
+workspaces button {
+    color: #a6a6b8;
+}
+
+workspaces button.active {
+    color: #ac9aff;
+    border-bottom: 2px solid #ac9aff;
+}
+
+scale.horizontal highlight {
+    background: #70d6bc;
+}
+
+scale.vertical highlight {
+    background: #70d6bc;
+}
+
+.popup-clock .calendar-clock {
+    font-size: 20px;
+    margin-bottom: 4px;
+}
+
+.popup-clock .calendar .today {
+    background-color: #ac9aff;
+    color: #101015;
+    border-radius: 0;
+}
+
+.popup-menu .category, .popup-menu .application {
+    padding: 4px 8px;
+}
+
+.popup-menu .category.open {
+    background-color: #2a2740;
+}
+
+.popup-launcher .popup-item {
+    padding: 10px;
+    border-radius: 0;
+}
+
+.dropdown popover row:hover, .dropdown popover row:focus, .dropdown popover row:selected {
+    background-color: #2a2740;
+}
+
+#end > * + * {
+    margin-left: 4px;
+}

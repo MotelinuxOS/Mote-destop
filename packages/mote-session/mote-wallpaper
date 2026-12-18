@@ -1,0 +1,225 @@
+#!/bin/sh
+# mote-wallpaper — apply the Mote wallpaper config using one swaybg client,
+# and launch swaylock with the same image/color.
+# No daemon and no polling: reads $XDG_CONFIG_HOME/mote/wallpaper, replaces
+# only the swaybg process recorded in its own runtime PID file, then exits.
+# Usage: mote-wallpaper [apply|stop|lock]
+set -eu
+
+DEFAULT_IMAGE=${MOTE_WALLPAPER_DEFAULT_IMAGE:-/usr/share/mote/wallpapers/mote-grid.png}
+DEFAULT_MODE=fill
+DEFAULT_COLOR=101015
+
+usage() {
+    cat <<'EOF'
+Usage: mote-wallpaper [apply|stop|lock]
+
+  apply   Read $XDG_CONFIG_HOME/mote/wallpaper and (re)start one swaybg client
+  stop    Stop the swaybg client started by this helper
+  lock    Run swaylock with the configured image/color (used by swayidle)
+
+Defaults: /usr/share/mote/wallpapers/mote-grid.png, fill, color 101015.
+This helper never requires root and does not run a background service.
+EOF
+}
+
+trim() {
+    printf '%s' "$1" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+}
+
+config_home=
+if [ -n "${XDG_CONFIG_HOME:-}" ] && [ "${XDG_CONFIG_HOME#/}" != "$XDG_CONFIG_HOME" ]; then
+    config_home=$XDG_CONFIG_HOME
+elif [ -n "${HOME:-}" ] && [ "${HOME#/}" != "$HOME" ]; then
+    config_home=$HOME/.config
+fi
+config_file=
+if [ -n "$config_home" ]; then
+    config_file="$config_home/mote/wallpaper"
+fi
+
+runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+pidfile="$runtime_dir/mote-wallpaper.pid"
+
+is_swaybg() {
+    pid=$1
+    case "$pid" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    kill -0 "$pid" 2>/dev/null || return 1
+    if [ -r "/proc/$pid/cmdline" ]; then
+        cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)
+    else
+        cmd=$(ps -p "$pid" -o command= 2>/dev/null || true)
+    fi
+    case "$cmd" in
+        *swaybg*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+stop_existing() {
+    if [ -f "$pidfile" ]; then
+        old_pid=$(cat "$pidfile" 2>/dev/null || true)
+        if is_swaybg "$old_pid"; then
+            kill "$old_pid" 2>/dev/null || true
+        fi
+        rm -f "$pidfile"
+    fi
+}
+
+read_config() {
+    image=$DEFAULT_IMAGE
+    mode=$DEFAULT_MODE
+    color=$DEFAULT_COLOR
+    image_set=0
+    config_invalid=0
+    if [ -z "$config_file" ] || [ ! -r "$config_file" ]; then
+        return 0
+    fi
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            ''|'#'*) continue ;;
+        esac
+        case "$line" in
+            *=*) ;;
+            *)
+                config_invalid=1
+                continue
+                ;;
+        esac
+        key=${line%%=*}
+        value=${line#*=}
+        key=$(trim "$key")
+        value=$(trim "$value")
+        case "$key" in
+            image) image=$value; image_set=1 ;;
+            mode) mode=$value ;;
+            color) color=$value ;;
+            *) ;;
+        esac
+    done < "$config_file"
+}
+
+normalize_color() {
+    raw=$1
+    raw=${raw#\#}
+    raw=$(printf '%s' "$raw" | LC_ALL=C tr 'A-F' 'a-f')
+    if printf '%s' "$raw" | LC_ALL=C grep -Eq '^[0-9a-f]{6}$'; then
+        color=$raw
+        return 0
+    fi
+    return 1
+}
+
+validate_config() {
+    if [ "$config_invalid" -ne 0 ]; then
+        printf 'mote-wallpaper: invalid line in %s\n' "$config_file" >&2
+        exit 2
+    fi
+    case "$mode" in
+        fill|fit|stretch|center|tile) ;;
+        *)
+            printf 'mote-wallpaper: invalid wallpaper.mode: %s\n' "$mode" >&2
+            exit 2
+            ;;
+    esac
+    if ! normalize_color "$color"; then
+        printf 'mote-wallpaper: invalid wallpaper.color: %s\n' "$color" >&2
+        exit 2
+    fi
+    if [ "$image_set" -eq 1 ]; then
+        case "$image" in
+            /*) ;;
+            *)
+                printf 'mote-wallpaper: wallpaper.image must be an absolute path\n' >&2
+                exit 2
+                ;;
+        esac
+        if [ ! -f "$image" ] || [ ! -r "$image" ]; then
+            printf 'mote-wallpaper: cannot read wallpaper.image: %s\n' "$image" >&2
+            exit 2
+        fi
+    elif [ ! -f "$image" ] || [ ! -r "$image" ]; then
+        image=
+    fi
+}
+
+apply_wallpaper() {
+    command -v swaybg >/dev/null 2>&1 || {
+        printf 'mote-wallpaper: swaybg is not installed\n' >&2
+        exit 127
+    }
+    if [ ! -d "$runtime_dir" ]; then
+        mkdir -p "$runtime_dir" 2>/dev/null || {
+            printf 'mote-wallpaper: cannot create runtime dir %s\n' "$runtime_dir" >&2
+            exit 1
+        }
+    fi
+    read_config
+    validate_config
+    stop_existing
+    if [ -n "$image" ]; then
+        swaybg -i "$image" -m "$mode" -c "#$color" >/dev/null 2>&1 &
+    else
+        swaybg -c "#$color" >/dev/null 2>&1 &
+    fi
+    new_pid=$!
+    tmp="$pidfile.tmp.$$"
+    (umask 077; printf '%s\n' "$new_pid" > "$tmp")
+    mv -f "$tmp" "$pidfile"
+}
+
+stop_screensaver() {
+    if command -v mote-screensaver >/dev/null 2>&1; then
+        mote-screensaver stop >/dev/null 2>&1 || true
+    fi
+}
+
+lock_session() {
+    command -v swaylock >/dev/null 2>&1 || {
+        printf 'mote-wallpaper: swaylock is not installed\n' >&2
+        exit 127
+    }
+    stop_screensaver
+    read_config
+    # Locking must never fail because the wallpaper config is broken.
+    case "$mode" in
+        fill|fit|stretch|center|tile) ;;
+        *) mode=$DEFAULT_MODE ;;
+    esac
+    if ! normalize_color "$color"; then
+        color=$DEFAULT_COLOR
+    fi
+    if [ "$image_set" -eq 1 ]; then
+        if [ ! -f "$image" ] || [ ! -r "$image" ]; then
+            image=
+        fi
+    elif [ ! -f "$image" ] || [ ! -r "$image" ]; then
+        image=
+    fi
+    if [ -n "$image" ]; then
+        exec swaylock -f -c "$color" -i "$image" -s "$mode"
+    else
+        exec swaylock -f -c "$color"
+    fi
+}
+
+case "${1:-apply}" in
+    apply)
+        apply_wallpaper
+        ;;
+    stop)
+        stop_existing
+        ;;
+    lock)
+        lock_session
+        ;;
+    -h|--help|help)
+        usage
+        ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+esac

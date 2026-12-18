@@ -1,0 +1,9 @@
+[Plymouth Theme]
+Name=Mote
+Description=Mote Grid boot splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/mote
+ScriptFile=/usr/share/plymouth/themes/mote/mote.script
+ConsoleLogBackgroundColor=0x101015
