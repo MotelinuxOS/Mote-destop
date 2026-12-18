@@ -64,7 +64,7 @@ fi
 
 if [ -n "$OFFLINE_SOURCE" ]; then
     [ -d "$OFFLINE_SOURCE" ] || fail "offline source dir not found: $OFFLINE_SOURCE"
-    for f in manifest.json manifest.json.sig root.squashfs offline-keyring.gpg; do
+    for f in manifest.json manifest.json.sig build-receipt.json build-receipt.json.sig root.squashfs offline-keyring.gpg; do
         [ -f "$OFFLINE_SOURCE/$f" ] || fail "offline source missing $f"
     done
     command -v python3 >/dev/null || fail "python3 required for --offline-source"
@@ -84,6 +84,16 @@ PYMANIFEST
     gpgv --keyring "$OFFLINE_SOURCE/offline-keyring.gpg" \
         "$OFFLINE_SOURCE/manifest.json.sig" "$OFFLINE_SOURCE/manifest.json" >/dev/null \
         || fail "offline manifest signature verification failed"
+    gpgv --keyring "$OFFLINE_SOURCE/offline-keyring.gpg" \
+        "$OFFLINE_SOURCE/build-receipt.json.sig" "$OFFLINE_SOURCE/build-receipt.json" >/dev/null \
+        || fail "build receipt signature verification failed"
+    python3 - "$OFFLINE_SOURCE/build-receipt.json" "$OFFLINE_SOURCE/manifest.json" <<'PYRECEIPT'
+import hashlib, json, sys
+receipt = json.load(open(sys.argv[1], encoding="utf-8"))
+assert receipt.get("kind") == "mote-build-receipt"
+assert receipt.get("format_version") == 1
+assert receipt.get("manifest", {}).get("sha256") == hashlib.sha256(open(sys.argv[2], "rb").read()).hexdigest()
+PYRECEIPT
     if [ -f "$OFFLINE_SOURCE/DEV_UNSIGNED" ]; then
         echo "verify-iso: WARNING: development-only embedded offline signing key; do not publish" >&2
     fi

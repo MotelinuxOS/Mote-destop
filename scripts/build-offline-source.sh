@@ -179,9 +179,31 @@ PY
 chmod 0644 "$OUT_DIR/manifest.json"
 
 sign_key=${MOTE_SIGN_KEY:-}
+sign_key_fpr=""
+if [ -n "$sign_key" ]; then
+    sign_key_fpr=$(gpg --batch --with-colons --list-keys "$sign_key" 2>/dev/null | awk -F: '$1=="fpr"{print $10; exit}')
+    [ -n "$sign_key_fpr" ] || die "cannot resolve signing key fingerprint"
+fi
+repo_root=$(cd "$(dirname "$0")/.." && pwd)
+desktop_commit=${MOTE_DESKTOP_COMMIT:-$(git -C "$repo_root" rev-parse HEAD 2>/dev/null || echo unknown)}
+catalog_commit=${MOTE_CATALOG_COMMIT:-$(git -C "$repo_root/../mote-catalog" rev-parse HEAD 2>/dev/null || echo unknown)}
+receipt_key_id=${sign_key:-"Mote Dev Offline Source (ephemeral dev key)"}
+python3 "$repo_root/scripts/build-receipt" \
+    --manifest "$OUT_DIR/manifest.json" \
+    --out "$OUT_DIR/build-receipt.json" \
+    --version "$VERSION" \
+    --repo-root "$repo_root" \
+    --desktop-commit "$desktop_commit" \
+    --catalog-commit "$catalog_commit" \
+    --source-date-epoch "${SOURCE_DATE_EPOCH:-0}" \
+    --signing-key-id "$receipt_key_id" \
+    --signing-key-fpr "$sign_key_fpr"
+chmod 0644 "$OUT_DIR/build-receipt.json"
 if [ -n "$sign_key" ]; then
     gpg --batch --yes --detach-sign --local-user "$sign_key" \
         --output "$OUT_DIR/manifest.json.sig" "$OUT_DIR/manifest.json"
+    gpg --batch --yes --detach-sign --local-user "$sign_key" \
+        --output "$OUT_DIR/build-receipt.json.sig" "$OUT_DIR/build-receipt.json"
     gpg --batch --yes --export "$sign_key" > "$OUT_DIR/offline-keyring.gpg"
 elif [ "${MOTE_UNSIGNED_DEV:-0}" = "1" ]; then
     dev_home="$WORK_DIR/dev-gnupg"
@@ -199,6 +221,9 @@ GNUPG
     GNUPGHOME="$dev_home" gpg --batch --yes --detach-sign \
         --local-user "Mote Dev Offline Source" \
         --output "$OUT_DIR/manifest.json.sig" "$OUT_DIR/manifest.json"
+    GNUPGHOME="$dev_home" gpg --batch --yes --detach-sign \
+        --local-user "Mote Dev Offline Source" \
+        --output "$OUT_DIR/build-receipt.json.sig" "$OUT_DIR/build-receipt.json"
     GNUPGHOME="$dev_home" gpg --batch --yes --export "Mote Dev Offline Source" \
         > "$OUT_DIR/offline-keyring.gpg"
     printf 'development-only ephemeral key embedded; never release this ISO\n' > "$OUT_DIR/DEV_UNSIGNED"
@@ -207,9 +232,11 @@ GNUPG
 else
     die "MOTE_SIGN_KEY is required for release builds; set MOTE_UNSIGNED_DEV=1 only for dev"
 fi
-chmod 0644 "$OUT_DIR/manifest.json.sig" "$OUT_DIR/offline-keyring.gpg"
+chmod 0644 "$OUT_DIR/manifest.json.sig" "$OUT_DIR/build-receipt.json" "$OUT_DIR/build-receipt.json.sig" "$OUT_DIR/offline-keyring.gpg"
 
 gpgv --keyring "$OUT_DIR/offline-keyring.gpg" "$OUT_DIR/manifest.json.sig" "$OUT_DIR/manifest.json" >/dev/null \
     || die "generated manifest signature does not verify against generated keyring"
+gpgv --keyring "$OUT_DIR/offline-keyring.gpg" "$OUT_DIR/build-receipt.json.sig" "$OUT_DIR/build-receipt.json" >/dev/null \
+    || die "generated build receipt signature does not verify against generated keyring"
 echo "==> offline source ready: $OUT_DIR"
 ls -1 "$OUT_DIR" | sed 's/^/  /'

@@ -78,3 +78,5 @@ jobs:
             dist/mote-*.iso
             dist/mote-*.iso.sha256
             dist/mote-lock.json
+            dist/offline-source/build-receipt.json
+            dist/offline-source/build-receipt.json.sig

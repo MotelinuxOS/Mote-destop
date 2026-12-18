@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+tool="$root/scripts/build-receipt"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/mote-receipt-test.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+fail() { echo "build-receipt-test: FAIL: $*" >&2; exit 1; }
+
+mkdir -p "$tmp/app" "$tmp/catalog"
+printf 'image-bytes' > "$tmp/app/root.squashfs"
+img_sha=$(python3 - "$tmp/app/root.squashfs" <<'PY'
+import hashlib, sys
+print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())
+PY
+)
+cat > "$tmp/app/manifest.json" <<EOF
+{
+  "format_version": 1,
+  "version": "2026.12.18",
+  "arch": "x86_64",
+  "image": "root.squashfs",
+  "image_sha256": "$img_sha",
+  "image_size": 11,
+  "expanded_size": 4096,
+  "file_count": 3,
+  "kernel": "7.3.9-arch1-1",
+  "packages": [{"name": "base", "version": "3-3"}, {"name": "linux", "version": "7.3.9-arch1-1"}],
+  "local_packages": []
+}
+EOF
+cat > "$tmp/app/mote.lock" <<'EOF'
+version = 1
+
+[[inputs]]
+name = "mote-catalog"
+repository = "MotelinuxOS/mote-catalog"
+ref = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+tree_sha256 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+path = "../catalog"
+EOF
+"$tool" --manifest "$tmp/app/manifest.json" --out "$tmp/app/build-receipt.json" \
+    --version 2026.12.18 --repo-root "$tmp/app" --desktop-commit "1111111111111111111111111111111111111111" \
+    --catalog-commit "2222222222222222222222222222222222222222" \
+    --source-date-epoch 1797600000 --signing-key-id test-key --signing-key-fpr TESTFPR >/dev/null
+
+python3 - "$tmp/app/build-receipt.json" "$tmp/app/manifest.json" "$tmp/app/mote.lock" "$img_sha" <<'PY'
+import hashlib, json, sys
+receipt = json.load(open(sys.argv[1]))
+manifest = open(sys.argv[2], "rb").read()
+lock = open(sys.argv[3], "rb").read()
+assert receipt["kind"] == "mote-build-receipt"
+assert receipt["format_version"] == 1
+assert receipt["version"] == "2026.12.18"
+assert receipt["desktop_commit"] == "1" * 40
+assert receipt["catalog_commit"] == "2" * 40
+assert receipt["source_date_epoch"] == 1797600000
+assert receipt["manifest"]["sha256"] == hashlib.sha256(manifest).hexdigest()
+assert receipt["manifest"]["image_sha256"] == sys.argv[4]
+assert receipt["manifest"]["package_count"] == 2
+assert receipt["manifest"]["kernel"] == "7.3.9-arch1-1"
+assert receipt["source_lock"]["sha256"] == hashlib.sha256(lock).hexdigest()
+assert receipt["source_lock"]["inputs"][0]["name"] == "mote-catalog"
+assert receipt["source_lock"]["inputs"][0]["actual_commit"] == "unknown"
+assert receipt["builder"]["signing_key_id"] == "test-key"
+assert receipt["builder"]["signing_key_fingerprint"] == "TESTFPR"
+print("receipt fields OK")
+PY
+echo "OK: build-receipt tests"

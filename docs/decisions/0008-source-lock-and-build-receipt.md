@@ -51,8 +51,10 @@
 
 ## 4. 实现状态与验收
 
-已实现（2026-12-18）：`mote.lock`（当前锁定 `mote-catalog`）、`scripts/mote-lock verify|update|hash`、`tests/mote-lock` 独立测试、发布工作流从 `mote.lock` 读取 Catalog ref 并校验 commit、开发工作流跟随 `main`。
+已实现（2026-12-18）：
+- `mote.lock`（当前锁定 `mote-catalog`）、`scripts/mote-lock verify|update|diff|hash`、`tests/mote-lock` 独立测试、发布工作流 `iso.yml` 从 `mote.lock` 读 Catalog ref 并运行 `verify --frozen` 且上传 `dist/mote-lock.json`、开发工作流跟随 `main` 并记录 commit；
+- 独立签名构建回执 `build-receipt.json`：`scripts/build-receipt` 生成，包含版本、`SOURCE_DATE_EPOCH`、manifest 摘要/镜像摘要/包数/内核、桌面与 Catalog commit、`mote.lock` 摘要及 pinned/actual 输入、构建工具版本、签名 key id/指纹；`build-offline-source.sh` 用与 manifest 相同的发布/开发 key 签名为 `build-receipt.json.sig` 并就地 `gpgv` 验签；`build-iso.sh` 把回执与签名放进 Live ISO `/opt/mote/source/`；`verify-iso.sh --offline-source` 验签并核对 `manifest_sha256`；`iso.yml` 上传回执 artifact；`tests/build-receipt` 测试字段与摘要。
 
-未实现：构建回执并入 `manifest.json`/独立签名文件、ISO/已安装系统展示、源胶囊生成与镜像同步、一次性 UEFI VM 实测。
+未实现：已安装系统内的回执保留/展示（当前仅 ISO `/opt/mote/source/` 与 release/构建 artifact）、源胶囊生成与镜像同步、一次性 UEFI VM 实测。
 
 验收（后续补齐）：`--frozen` 通过/漂移/脏树/树摘要不符/缺 commit 五种状态；同锁重建与回执验签；源胶囊恢复；撤回与旧版本审计。

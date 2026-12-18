@@ -105,6 +105,7 @@ echo "==> build clean offline system image (version $offline_version)"
     --version "$offline_version"
 mkdir -p "$STAGE/airootfs/opt/mote/source" "$STAGE/airootfs/usr/share/mote"
 cp "$OFFLINE_OUT/root.squashfs" "$OFFLINE_OUT/manifest.json" "$OFFLINE_OUT/manifest.json.sig" \
+    "$OFFLINE_OUT/build-receipt.json" "$OFFLINE_OUT/build-receipt.json.sig" \
     "$STAGE/airootfs/opt/mote/source/"
 cp "$OFFLINE_OUT/offline-keyring.gpg" "$STAGE/airootfs/usr/share/mote/offline-keyring.gpg"
 if [ -f "$OFFLINE_OUT/DEV_UNSIGNED" ]; then

@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Generate Mote's signed build receipt JSON (ADR 0008).
+
+Reads the offline source manifest, mote.lock and local git checkouts; writes a
+deterministic JSON receipt. Signing is performed by the caller with the existing
+offline-source release/development key so the receipt and manifest share trust.
+
+Usage:
+  scripts/build-receipt --manifest FILE --out FILE --version VERSION --repo-root DIR
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # pragma: no cover
+    tomllib = None
+
+TOOL_NAMES = ["archiso", "mkinitcpio", "mkinitcpio-archiso", "pacman", "rust", "gnupg"]
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def git_commit(directory: Path) -> str:
+    if not (directory / ".git").exists():
+        return "unknown"
+    try:
+        return subprocess.run(
+            ["git", "-C", str(directory), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    except Exception:
+        return "unknown"
+
+
+def load_lock(path: Path) -> tuple[str | None, list[dict]]:
+    if not path.is_file():
+        return None, []
+    digest = sha256_file(path)
+    if tomllib is None:
+        return digest, []
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return digest, []
+    inputs = []
+    for entry in data.get("inputs", []):
+        if not isinstance(entry, dict):
+            continue
+        name = entry.get("name")
+        if not isinstance(name, str):
+            continue
+        sibling = path.resolve().parent / entry.get("path", f"../{name}")
+        inputs.append(
+            {
+                "name": name,
+                "repository": entry.get("repository", ""),
+                "ref": entry.get("ref", ""),
+                "tree_sha256": entry.get("tree_sha256", ""),
+                "path": entry.get("path", f"../{name}"),
+                "actual_commit": git_commit(sibling.resolve()),
+            }
+        )
+    return digest, inputs
+
+
+def installed_tools() -> list[dict]:
+    results = []
+    if not Path("/usr/bin/pacman").is_file():
+        return results
+    for name in TOOL_NAMES:
+        try:
+            proc = subprocess.run(
+                ["/usr/bin/pacman", "-Q", name],
+                capture_output=True,
+                text=True,
+            )
+        except OSError:
+            continue
+        if proc.returncode == 0 and proc.stdout.strip():
+            parts = proc.stdout.strip().split(None, 1)
+            if len(parts) == 2:
+                results.append({"name": parts[0], "version": parts[1]})
+    return results
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="build-receipt")
+    parser.add_argument("--manifest", required=True)
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--version", required=True)
+    parser.add_argument("--repo-root", required=True)
+    parser.add_argument("--desktop-commit")
+    parser.add_argument("--catalog-commit")
+    parser.add_argument("--source-date-epoch", type=int, default=0)
+    parser.add_argument("--signing-key-id", default="")
+    parser.add_argument("--signing-key-fpr", default="")
+    parser.add_argument("--lock", help="override mote.lock path")
+    args = parser.parse_args(argv[1:])
+
+    repo_root = Path(args.repo_root).resolve()
+    manifest_path = Path(args.manifest)
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        print(f"build-receipt: cannot read manifest {manifest_path}: {exc}", file=sys.stderr)
+        return 1
+    lock_path = Path(args.lock) if args.lock else repo_root / "mote.lock"
+    lock_sha, lock_inputs = load_lock(lock_path)
+    desktop_commit = args.desktop_commit or git_commit(repo_root)
+    catalog_commit = args.catalog_commit or git_commit((repo_root.parent / "mote-catalog").resolve())
+
+    receipt = {
+        "format_version": 1,
+        "kind": "mote-build-receipt",
+        "version": args.version,
+        "arch": manifest.get("arch", "x86_64"),
+        "source_date_epoch": args.source_date_epoch,
+        "manifest": {
+            "sha256": sha256_file(manifest_path),
+            "image": manifest.get("image", ""),
+            "image_sha256": manifest.get("image_sha256", ""),
+            "image_size": manifest.get("image_size", 0),
+            "expanded_size": manifest.get("expanded_size", 0),
+            "file_count": manifest.get("file_count", 0),
+            "kernel": manifest.get("kernel", ""),
+            "package_count": len(manifest.get("packages", [])),
+        },
+        "desktop_commit": desktop_commit,
+        "catalog_commit": catalog_commit,
+        "source_lock": {
+            "sha256": lock_sha,
+            "inputs": lock_inputs,
+        },
+        "builder": {
+            "tools": installed_tools(),
+            "signing_key_id": args.signing_key_id,
+            "signing_key_fingerprint": args.signing_key_fpr,
+        },
+    }
+    output = Path(args.out)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temp = output.with_name(output.name + ".tmp")
+    temp.write_text(
+        json.dumps(receipt, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    temp.replace(output)
+    print(f"build-receipt: wrote {output} (desktop={desktop_commit[:12]} catalog={catalog_commit[:12]})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))
