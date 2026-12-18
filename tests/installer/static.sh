@@ -129,6 +129,13 @@ grep -q 'snapshot --if-missing' packages/mote-session/mote-bar || fail "mote-bar
 grep -q 'recover' packages/mote-session/mote-session-control || fail "mote-session-control lacks recovery"
 grep -q 'stop_stray_bars' packages/mote-session/mote-session-control || fail "mote-session-control lacks duplicate bar cleanup"
 grep -q 'mote-screensaver' packages/mote-session/PKGBUILD || fail "mote-session does not declare screensaver optional dependency"
+grep -q 'load_locale_conf' packages/mote-session/mote-session || fail "mote-session does not load system locale"
+grep -q 'LANG LANGUAGE' packages/mote-session/mote-session-startup || fail "session startup does not import locale environment"
+grep -q 'mote-userdirs init' packages/mote-session/mote-session-startup || fail "session startup does not initialize user directories"
+grep -q 'DefaultIM=pinyin' packages/mote-session/fcitx5-profile || fail "fcitx5 profile lacks pinyin"
+grep -q 'fn seed_user_dirs' components/mote-installer/src/exec.rs || fail "installer does not seed target user directories"
+grep -q 'mote-userdirs' components/mote-installer/src/exec.rs || fail "installer does not call mote-userdirs"
+grep -q 'mote-userdirs' packages/mote-session/PKGBUILD || fail "mote-session does not package mote-userdirs"
 if command -v sha256sum >/dev/null; then hash_cmd=(sha256sum); else hash_cmd=(shasum -a 256); fi
 (
     source packages/mote-plymouth/PKGBUILD

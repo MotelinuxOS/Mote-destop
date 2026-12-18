@@ -389,6 +389,29 @@ fn at_root(root: &Path, abs: &str) -> PathBuf {
     root.join(abs.trim_start_matches('/'))
 }
 
+fn seed_user_dirs(mount_root: &Path, plan: &InstallPlan) -> Result<(), String> {
+    let home = format!("/home/{}", plan.user);
+    let mut args: Vec<String> = vec![
+        "runuser".into(),
+        "-u".into(),
+        plan.user.clone(),
+        "--".into(),
+        "env".into(),
+        format!("HOME={home}"),
+        format!("LANG={}", plan.locale),
+        format!("LC_ALL={}", plan.locale),
+        format!("XDG_CONFIG_HOME={home}/.config"),
+    ];
+    if at_root(mount_root, "/usr/bin/mote-userdirs").is_file() {
+        args.extend(["mote-userdirs".into(), "init".into(), "--quiet".into()]);
+    } else {
+        // MOTE-COMPAT(old-offline-image): drop after the next ISO/root image includes mote-userdirs.
+        args.extend(["xdg-user-dirs-update".into(), "--force".into()]);
+    }
+    run_chroot(mount_root, &args).map_err(|e| format!("初始化用户目录失败：{e}"))?;
+    Ok(())
+}
+
 fn read_root_text(root: &Path, abs: &str) -> Option<String> {
     fs::read_to_string(at_root(root, abs)).ok()
 }
@@ -1199,6 +1222,7 @@ fn install_payload(
 
     progress("locale", "正在生成中文与英文区域设置…", 0.72);
     run_chroot(mount_root, &["locale-gen".into()]).map_err(|e| wf("locale", e))?;
+    seed_user_dirs(mount_root, plan).map_err(|e| wf("locale", e))?;
     let _ = run_chroot(mount_root, &["systemd-sysusers".into()]);
 
     progress(

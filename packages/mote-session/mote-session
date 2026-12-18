@@ -1,5 +1,25 @@
 #!/bin/sh
 set -eu
+
+load_locale_conf() {
+    [ -r /etc/locale.conf ] || return 0
+    while IFS='=' read -r key value || [ -n "${key:-}" ]; do
+        key=$(printf '%s' "$key" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+        case "$key" in
+            LANG|LANGUAGE|LC_ALL|LC_CTYPE|LC_NUMERIC|LC_TIME|LC_COLLATE|LC_MONETARY|LC_MESSAGES|LC_PAPER|LC_NAME|LC_ADDRESS|LC_TELEPHONE|LC_MEASUREMENT|LC_IDENTIFICATION) ;;
+            *) continue ;;
+        esac
+        value=$(printf '%s' "${value:-}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+        case "$value" in
+            \"*\") value=${value#\"}; value=${value%\"} ;;
+            \'*\') value=${value#\'}; value=${value%\'} ;;
+        esac
+        [ -n "$value" ] || continue
+        export "$key=$value"
+    done < /etc/locale.conf
+}
+
+load_locale_conf
 export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
 export XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-mote}"
 export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-labwc}"

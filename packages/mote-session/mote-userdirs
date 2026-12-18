@@ -1,0 +1,714 @@
+#!/bin/sh
+# mote-userdirs — locale-aware XDG user directories for Mote.
+# init keeps existing directory paths (never renames on locale change).
+# migrate is an explicit, reversible move to another locale with conflict checks.
+set -eu
+
+usage() {
+    cat <<'EOF'
+Usage: mote-userdirs <command> [options]
+
+Commands:
+  status [--json]                 Show effective locale and current XDG directories
+  init [--quiet] [--json]         Create user-dirs.dirs from the effective locale if
+                                  absent; never rename an existing user directory tree
+  migrate --to LOCALE [--dry-run] [--no-symlink] [--json]
+                                  Explicitly move existing directories to the localized
+                                  names for zh_CN.UTF-8 or en_US.UTF-8; keep old paths as
+                                  compatibility symlinks by default
+  rollback [--dry-run] [--json]   Undo the last explicit migration
+
+Only $XDG_CONFIG_HOME/user-dirs.dirs, user-dirs.locale and directories under
+$HOME are touched. Existing non-empty target directories are conflicts, never
+overwritten. State and backups live under $XDG_STATE_HOME/mote/userdirs.
+EOF
+}
+
+fail() {
+    printf 'mote-userdirs: %s\n' "$*" >&2
+    exit 1
+}
+
+trim() {
+    printf '%s' "$1" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+}
+
+json_escape() {
+    printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr '\n\r\t' '   '
+}
+
+umask 077
+
+KEYS="DESKTOP DOWNLOAD TEMPLATES PUBLICSHARE DOCUMENTS MUSIC PICTURES VIDEOS PROJECTS"
+tab=$(printf '\t')
+
+if [ -z "${HOME:-}" ] || [ "${HOME#/}" = "$HOME" ]; then
+    fail "HOME must be an absolute path"
+fi
+
+config_home=${XDG_CONFIG_HOME:-}
+if [ -z "$config_home" ] || [ "${config_home#/}" = "$config_home" ]; then
+    config_home="$HOME/.config"
+fi
+state_base=${XDG_STATE_HOME:-}
+if [ -z "$state_base" ] || [ "${state_base#/}" = "$state_base" ]; then
+    state_base="$HOME/.local/state"
+fi
+
+dirs_file="$config_home/user-dirs.dirs"
+locale_file="$config_home/user-dirs.locale"
+state_dir="$state_base/mote/userdirs"
+backup_root="$state_dir/backups"
+manifest="$state_dir/last-migration"
+
+conf_lang() {
+    [ -r /etc/locale.conf ] || return 0
+    while IFS='=' read -r k v || [ -n "${k:-}" ]; do
+        k=$(trim "$k")
+        [ "$k" = "LANG" ] || continue
+        v=$(trim "${v:-}")
+        v=${v#\"}
+        v=${v%\"}
+        v=${v#\'}
+        v=${v%\'}
+        printf '%s' "$v"
+        return 0
+    done < /etc/locale.conf
+}
+
+effective_locale() {
+    loc=${LC_ALL:-${LANG:-}}
+    if [ -z "$loc" ]; then
+        loc=$(conf_lang || true)
+    fi
+    if [ -z "$loc" ]; then
+        loc=C.UTF-8
+    fi
+    printf '%s' "$loc"
+}
+
+short_locale() {
+    loc=$1
+    loc=${loc%%@*}
+    loc=${loc%%.*}
+    printf '%s' "$loc"
+}
+
+normalize_locale() {
+    case "$1" in
+        zh_CN|zh_CN.UTF-8|zh_CN.utf8|zh_CN.utf-8) printf 'zh_CN.UTF-8' ;;
+        en_US|en_US.UTF-8|en_US.utf8|en_US.utf-8) printf 'en_US.UTF-8' ;;
+        *) fail "unsupported target locale: $1 (use zh_CN.UTF-8 or en_US.UTF-8)" ;;
+    esac
+}
+
+fallback_name() {
+    # MOTE-COMPAT(xdg-user-dirs-translations): only used when the locale or
+    # xdg-user-dirs-update is unavailable; normal paths come from upstream translations.
+    short=$1
+    key=$2
+    lang=${short%%_*}
+    if [ "$lang" = "zh" ]; then
+        case "$key" in
+            DESKTOP) printf '桌面' ;;
+            DOWNLOAD) printf '下载' ;;
+            TEMPLATES) printf '模板' ;;
+            PUBLICSHARE) printf '公共' ;;
+            DOCUMENTS) printf '文档' ;;
+            MUSIC) printf '音乐' ;;
+            PICTURES) printf '图片' ;;
+            VIDEOS) printf '视频' ;;
+            PROJECTS) printf '项目' ;;
+        esac
+    else
+        case "$key" in
+            DESKTOP) printf 'Desktop' ;;
+            DOWNLOAD) printf 'Downloads' ;;
+            TEMPLATES) printf 'Templates' ;;
+            PUBLICSHARE) printf 'Public' ;;
+            DOCUMENTS) printf 'Documents' ;;
+            MUSIC) printf 'Music' ;;
+            PICTURES) printf 'Pictures' ;;
+            VIDEOS) printf 'Videos' ;;
+            PROJECTS) printf 'Projects' ;;
+        esac
+    fi
+}
+
+raw_dir_value() {
+    file=$1
+    want=$2
+    [ -r "$file" ] || return 0
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            "XDG_${want}_DIR="*)
+                value=${line#*=}
+                value=$(trim "$value")
+                value=${value#\"}
+                value=${value%\"}
+                printf '%s' "$value"
+                return 0
+                ;;
+        esac
+    done < "$file"
+}
+
+resolve_value() {
+    value=$1
+    case "$value" in
+        '$HOME') printf '%s' "$HOME" ;;
+        '$HOME'/*)
+            rel=${value#'$HOME'/}
+            printf '%s/%s' "$HOME" "$rel"
+            ;;
+        /*) printf '%s' "$value" ;;
+        '') ;;
+        *) printf '%s/%s' "$HOME" "$value" ;;
+    esac
+}
+
+current_path() {
+    want=$1
+    [ -r "$dirs_file" ] || return 0
+    raw=$(raw_dir_value "$dirs_file" "$want" || true)
+    [ -n "$raw" ] && resolve_value "$raw"
+}
+
+mapping_path() {
+    map_file=$1
+    want=$2
+    [ -r "$map_file" ] || return 0
+    while IFS="$tab" read -r k p; do
+        if [ "$k" = "$want" ]; then
+            printf '%s' "$p"
+            return 0
+        fi
+    done < "$map_file"
+}
+
+generate_mapping() {
+    target_locale=$1
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/mote-userdirs.XXXXXX") || fail "cannot create temporary directory"
+    mkdir -p "$tmp/.config"
+    generated=0
+    if command -v xdg-user-dirs-update >/dev/null 2>&1; then
+        if env HOME="$tmp" XDG_CONFIG_HOME="$tmp/.config" \
+            LANG="$target_locale" LC_ALL="$target_locale" \
+            xdg-user-dirs-update --force >/dev/null 2>&1; then
+            generated_locale=$(cat "$tmp/.config/user-dirs.locale" 2>/dev/null || true)
+            if [ -r "$tmp/.config/user-dirs.dirs" ] && [ "$generated_locale" = "$(short_locale "$target_locale")" ]; then
+                generated=1
+            fi
+        fi
+    fi
+    if [ "$generated" = 1 ]; then
+        for key in $KEYS; do
+            raw=$(raw_dir_value "$tmp/.config/user-dirs.dirs" "$key" || true)
+            if [ -n "$raw" ]; then
+                printf '%s\t%s\n' "$key" "$(resolve_value "$raw")"
+            else
+                printf '%s\t%s\n' "$key" "$HOME/$(fallback_name "$(short_locale "$target_locale")" "$key")"
+            fi
+        done
+    else
+        for key in $KEYS; do
+            printf '%s\t%s\n' "$key" "$HOME/$(fallback_name "$(short_locale "$target_locale")" "$key")"
+        done
+    fi
+    rm -rf "$tmp"
+}
+
+format_for_dirs_file() {
+    path=$1
+    case "$path" in
+        "$HOME"/*) printf '$HOME/%s' "${path#"$HOME"/}" ;;
+        *) printf '%s' "$path" ;;
+    esac
+}
+
+write_dirs_file() {
+    map_file=$1
+    target_locale=$2
+    mkdir -p "$config_home"
+    tmp_dirs="$dirs_file.tmp.$$"
+    tmp_locale="$locale_file.tmp.$$"
+    {
+        printf '# Generated by mote-userdirs.\n'
+        printf '# Paths are preserved unless explicitly migrated with: mote-userdirs migrate\n'
+        while IFS="$tab" read -r key path; do
+            printf 'XDG_%s_DIR="%s"\n' "$key" "$(format_for_dirs_file "$path")"
+        done < "$map_file"
+    } > "$tmp_dirs"
+    chmod 644 "$tmp_dirs"
+    mv -f "$tmp_dirs" "$dirs_file"
+    printf '%s\n' "$(short_locale "$target_locale")" > "$tmp_locale"
+    chmod 644 "$tmp_locale"
+    mv -f "$tmp_locale" "$locale_file"
+}
+
+ensure_dirs_from_mapping() {
+    map_file=$1
+    while IFS="$tab" read -r key path; do
+        [ -n "$path" ] || continue
+        (umask 022; mkdir -p "$path")
+    done < "$map_file"
+}
+
+ensure_dirs_from_config() {
+    [ -r "$dirs_file" ] || return 0
+    for key in $KEYS; do
+        path=$(current_path "$key" || true)
+        [ -n "$path" ] || continue
+        case "$path" in
+            /*) (umask 022; mkdir -p "$path") ;;
+        esac
+    done
+}
+
+cmd_status() {
+    want_json=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --json) want_json=1 ;;
+            -h|--help) usage; exit 0 ;;
+            *) fail "status: unknown option: $1" ;;
+        esac
+        shift
+    done
+    loc=$(effective_locale)
+    recorded_locale=$(cat "$locale_file" 2>/dev/null || true)
+    if [ "$want_json" = 1 ]; then
+        printf '{"effective_locale":"%s","recorded_locale":"%s","config":"%s","dirs":' \
+            "$(json_escape "$loc")" "$(json_escape "$recorded_locale")" "$(json_escape "$dirs_file")"
+        json_first=1
+        printf '{'
+        for key in $KEYS; do
+            path=$(current_path "$key" || true)
+            exists=false
+            [ -n "$path" ] && [ -d "$path" ] && exists=true
+            [ "$json_first" = 1 ] || printf ','
+            json_first=0
+            printf '"%s":{"path":"%s","exists":%s}' "$key" "$(json_escape "$path")" "$exists"
+        done
+        printf '}}\n'
+    else
+        printf 'effective locale: %s\n' "$loc"
+        printf 'recorded locale: %s\n' "${recorded_locale:-none}"
+        printf 'config: %s\n' "$dirs_file"
+        for key in $KEYS; do
+            path=$(current_path "$key" || true)
+            if [ -n "$path" ] && [ -d "$path" ]; then
+                printf '%s: %s (exists)\n' "$key" "$path"
+            elif [ -n "$path" ]; then
+                printf '%s: %s (missing)\n' "$key" "$path"
+            else
+                printf '%s: (unset)\n' "$key"
+            fi
+        done
+    fi
+}
+
+cmd_init() {
+    quiet=0
+    want_json=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --quiet) quiet=1 ;;
+            --json) want_json=1 ;;
+            -h|--help) usage; exit 0 ;;
+            *) fail "init: unknown option: $1" ;;
+        esac
+        shift
+    done
+    loc=$(effective_locale)
+    if [ -s "$dirs_file" ]; then
+        ensure_dirs_from_config
+        if [ "$quiet" = 0 ]; then
+            if [ "$want_json" = 1 ]; then
+                printf '{"ok":true,"created":false,"locale":"%s","config":"%s"}\n' "$(json_escape "$loc")" "$(json_escape "$dirs_file")"
+            else
+                printf 'user directories already configured; existing paths preserved\n'
+            fi
+        fi
+        return 0
+    fi
+    tmp_map=$(mktemp "${TMPDIR:-/tmp}/mote-userdirs-map.XXXXXX") || fail "cannot create temporary mapping"
+    generate_mapping "$loc" > "$tmp_map"
+    write_dirs_file "$tmp_map" "$loc"
+    ensure_dirs_from_mapping "$tmp_map"
+    rm -f "$tmp_map"
+    if [ "$quiet" = 0 ]; then
+        if [ "$want_json" = 1 ]; then
+            printf '{"ok":true,"created":true,"locale":"%s","config":"%s"}\n' "$(json_escape "$loc")" "$(json_escape "$dirs_file")"
+        else
+            printf 'created user directories for %s\n' "$loc"
+        fi
+    fi
+}
+
+dir_is_empty() {
+    [ -d "$1" ] && [ -z "$(ls -A "$1" 2>/dev/null)" ]
+}
+
+symlink_target() {
+    old=$1
+    new=$2
+    if [ "$(dirname "$old")" = "$(dirname "$new")" ]; then
+        printf '%s' "$(basename "$new")"
+    else
+        printf '%s' "$new"
+    fi
+}
+
+cmd_migrate() {
+    target_locale=
+    dry_run=0
+    no_symlink=0
+    want_json=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --to)
+                [ $# -ge 2 ] || fail "migrate --to requires a locale"
+                target_locale=$2
+                shift 2
+                continue
+                ;;
+            --dry-run) dry_run=1 ;;
+            --no-symlink) no_symlink=1 ;;
+            --json) want_json=1 ;;
+            -h|--help) usage; exit 0 ;;
+            *) fail "migrate: unknown option: $1" ;;
+        esac
+        shift
+    done
+    if [ -z "$target_locale" ]; then
+        target_locale=$(effective_locale)
+    fi
+    target_locale=$(normalize_locale "$target_locale")
+    from_locale=$(cat "$locale_file" 2>/dev/null || true)
+    from_locale=${from_locale:-$(short_locale "$(effective_locale)")}
+
+    if [ ! -s "$dirs_file" ]; then
+        if [ "$dry_run" = 1 ]; then
+            printf 'dry-run: user-dirs.dirs is missing; init would create directories for %s\n' "$target_locale"
+            return 0
+        fi
+        tmp_map=$(mktemp "${TMPDIR:-/tmp}/mote-userdirs-map.XXXXXX") || fail "cannot create temporary mapping"
+        generate_mapping "$target_locale" > "$tmp_map"
+        write_dirs_file "$tmp_map" "$target_locale"
+        ensure_dirs_from_mapping "$tmp_map"
+        rm -f "$tmp_map"
+        printf 'initialized user directories for %s\n' "$target_locale"
+        return 0
+    fi
+
+    tmp_map=$(mktemp "${TMPDIR:-/tmp}/mote-userdirs-map.XXXXXX") || fail "cannot create temporary mapping"
+    tmp_plan=$(mktemp "${TMPDIR:-/tmp}/mote-userdirs-plan.XXXXXX") || fail "cannot create temporary plan"
+    generate_mapping "$target_locale" > "$tmp_map"
+    conflicts=0
+
+    for key in $KEYS; do
+        old=$(current_path "$key" || true)
+        new=$(mapping_path "$tmp_map" "$key" || true)
+        [ -n "$new" ] || continue
+        if [ "$old" = "$new" ]; then
+            continue
+        fi
+        if [ -z "$old" ]; then
+            printf 'map|%s||%s\n' "$key" "$new" >> "$tmp_plan"
+            continue
+        fi
+        if [ "$old" = "$HOME" ] || [ "$new" = "$HOME" ]; then
+            printf 'conflict|%s|%s|cannot move HOME\n' "$key" "$old" >> "$tmp_plan"
+            conflicts=$((conflicts + 1))
+            continue
+        fi
+        case "$old" in
+            "$HOME"/*) ;;
+            *)
+                printf 'conflict|%s|%s|outside HOME\n' "$key" "$old" >> "$tmp_plan"
+                conflicts=$((conflicts + 1))
+                continue
+                ;;
+        esac
+        case "$new" in
+            "$HOME"/*) ;;
+            *)
+                printf 'conflict|%s|%s|target outside HOME\n' "$key" "$new" >> "$tmp_plan"
+                conflicts=$((conflicts + 1))
+                continue
+                ;;
+        esac
+        if [ -L "$old" ]; then
+            printf 'conflict|%s|%s|old path is a symlink\n' "$key" "$old" >> "$tmp_plan"
+            conflicts=$((conflicts + 1))
+            continue
+        fi
+        if [ -e "$old" ]; then
+            if [ ! -d "$old" ]; then
+                printf 'conflict|%s|%s|old path is not a directory\n' "$key" "$old" >> "$tmp_plan"
+                conflicts=$((conflicts + 1))
+                continue
+            fi
+            if [ -e "$new" ] || [ -L "$new" ]; then
+                if [ -L "$new" ] || [ ! -d "$new" ]; then
+                    printf 'conflict|%s|%s|target exists and is not a directory\n' "$key" "$old" >> "$tmp_plan"
+                    conflicts=$((conflicts + 1))
+                    continue
+                fi
+                if dir_is_empty "$new"; then
+                    printf 'move|%s|%s|%s\n' "$key" "$old" "$new" >> "$tmp_plan"
+                elif dir_is_empty "$old"; then
+                    printf 'drop-empty|%s|%s|%s\n' "$key" "$old" "$new" >> "$tmp_plan"
+                else
+                    printf 'conflict|%s|%s|both old and target directories contain data\n' "$key" "$old" >> "$tmp_plan"
+                    conflicts=$((conflicts + 1))
+                fi
+            else
+                printf 'move|%s|%s|%s\n' "$key" "$old" "$new" >> "$tmp_plan"
+            fi
+        else
+            printf 'map|%s||%s\n' "$key" "$new" >> "$tmp_plan"
+        fi
+    done
+
+    if [ "$dry_run" = 1 ]; then
+        if [ "$want_json" = 1 ]; then
+            printf '{"ok":%s,"dry_run":true,"from":"%s","to":"%s","conflicts":%s,"actions":[' \
+                "$([ "$conflicts" -eq 0 ] && printf true || printf false)" \
+                "$(json_escape "$from_locale")" "$(short_locale "$target_locale")" "$conflicts"
+            first=1
+            while IFS='|' read -r action key old new; do
+                [ "$first" = 1 ] || printf ','
+                first=0
+                printf '{"action":"%s","key":"%s","old":"%s","new":"%s"}' \
+                    "$(json_escape "$action")" "$(json_escape "$key")" "$(json_escape "$old")" "$(json_escape "$new")"
+            done < "$tmp_plan"
+            printf ']}\n'
+        else
+            printf 'dry-run: %s -> %s\n' "$from_locale" "$(short_locale "$target_locale")"
+            if [ ! -s "$tmp_plan" ]; then
+                printf 'no directory changes needed\n'
+            fi
+            while IFS='|' read -r action key old new; do
+                case "$action" in
+                    conflict) printf 'conflict: %s: %s -> %s\n' "$key" "$old" "$new" ;;
+                    move) printf 'move: %s -> %s\n' "$old" "$new" ;;
+                    drop-empty) printf 'remove empty old directory, use: %s\n' "$new" ;;
+                    map) printf 'map/create: %s\n' "$new" ;;
+                esac
+            done < "$tmp_plan"
+        fi
+        rm -f "$tmp_map" "$tmp_plan"
+        if [ "$conflicts" -gt 0 ]; then
+            return 1
+        fi
+        return 0
+    fi
+
+    if [ ! -s "$tmp_plan" ]; then
+        rm -f "$tmp_map" "$tmp_plan"
+        if [ "$want_json" = 1 ]; then
+            printf '{"ok":true,"changed":false,"from":"%s","to":"%s"}\n' \
+                "$(json_escape "$from_locale")" "$(short_locale "$target_locale")"
+        else
+            printf 'no directory changes needed (already configured for %s)\n' "$(short_locale "$target_locale")"
+        fi
+        return 0
+    fi
+
+    if [ "$conflicts" -gt 0 ]; then
+        if [ "$want_json" = 1 ]; then
+            printf '{"ok":false,"from":"%s","to":"%s","conflicts":%s}\n' \
+                "$(json_escape "$from_locale")" "$(short_locale "$target_locale")" "$conflicts"
+        fi
+        printf 'mote-userdirs: %s conflicting director%s; nothing was changed\n' "$conflicts" "$([ "$conflicts" -eq 1 ] && printf y || printf ies)" >&2
+        while IFS='|' read -r action key old new; do
+            [ "$action" = conflict ] && printf 'mote-userdirs: conflict %s: %s (%s)\n' "$key" "$old" "$new" >&2
+        done < "$tmp_plan"
+        rm -f "$tmp_map" "$tmp_plan"
+        exit 1
+    fi
+
+    stamp="$(date +%Y%m%d-%H%M%S)-$$"
+    backup="$backup_root/migrate-$stamp"
+    mkdir -p "$backup"
+    chmod 700 "$state_dir" "$backup_root" "$backup" 2>/dev/null || true
+    [ -r "$dirs_file" ] && cp -p "$dirs_file" "$backup/user-dirs.dirs"
+    [ -r "$locale_file" ] && cp -p "$locale_file" "$backup/user-dirs.locale"
+
+    tmp_manifest="$manifest.tmp.$$"
+    {
+        printf 'timestamp=%s\n' "$stamp"
+        printf 'from_locale=%s\n' "$from_locale"
+        printf 'to_locale=%s\n' "$(short_locale "$target_locale")"
+        printf 'backup=%s\n' "$backup"
+    } > "$tmp_manifest"
+
+    mv_actions=$(mktemp "${TMPDIR:-/tmp}/mote-userdirs-done.XXXXXX") || fail "cannot create action log"
+    failed=0
+    while IFS='|' read -r action key old new; do
+        [ -n "$action" ] || continue
+        case "$action" in
+            move)
+                if [ -d "$new" ] && dir_is_empty "$new"; then
+                    rmdir "$new" || { failed=1; break; }
+                fi
+                if ! mv "$old" "$new"; then
+                    failed=1
+                    break
+                fi
+                printf 'move\t%s\t%s\n' "$old" "$new" >> "$mv_actions"
+                printf 'move\t%s\t%s\n' "$old" "$new" >> "$tmp_manifest"
+                if [ "$no_symlink" = 0 ] && [ ! -e "$old" ] && [ ! -L "$old" ]; then
+                    if ln -s "$(symlink_target "$old" "$new")" "$old"; then
+                        printf 'symlink\t%s\t%s\n' "$old" "$new" >> "$mv_actions"
+                        printf 'symlink\t%s\t%s\n' "$old" "$new" >> "$tmp_manifest"
+                    else
+                        failed=1
+                        break
+                    fi
+                fi
+                ;;
+            drop-empty)
+                if rmdir "$old" 2>/dev/null; then
+                    printf 'drop-empty\t%s\t%s\n' "$old" "$new" >> "$tmp_manifest"
+                    if [ "$no_symlink" = 0 ] && [ ! -e "$old" ] && [ ! -L "$old" ]; then
+                        if ln -s "$(symlink_target "$old" "$new")" "$old"; then
+                            printf 'symlink\t%s\t%s\n' "$old" "$new" >> "$mv_actions"
+                            printf 'symlink\t%s\t%s\n' "$old" "$new" >> "$tmp_manifest"
+                        else
+                            failed=1
+                            break
+                        fi
+                    fi
+                else
+                    failed=1
+                    break
+                fi
+                ;;
+            map)
+                if ! (umask 022; mkdir -p "$new"); then
+                    failed=1
+                    break
+                fi
+                ;;
+        esac
+    done < "$tmp_plan"
+
+    if [ "$failed" = 1 ]; then
+        printf 'mote-userdirs: migration failed; reversing completed actions\n' >&2
+        while IFS="$tab" read -r action old new; do
+            [ "$action" = symlink ] || continue
+            if [ -L "$old" ]; then rm -f "$old" 2>/dev/null || true; fi
+        done < "$mv_actions"
+        while IFS="$tab" read -r action old new; do
+            [ "$action" = move ] || continue
+            if [ -e "$new" ] && [ ! -e "$old" ]; then
+                mv "$new" "$old" 2>/dev/null || true
+            fi
+        done < "$mv_actions"
+        [ -r "$backup/user-dirs.dirs" ] && cp -p "$backup/user-dirs.dirs" "$dirs_file"
+        [ -r "$backup/user-dirs.locale" ] && cp -p "$backup/user-dirs.locale" "$locale_file"
+        rm -f "$tmp_map" "$tmp_plan" "$tmp_manifest" "$mv_actions"
+        exit 1
+    fi
+
+    write_dirs_file "$tmp_map" "$target_locale"
+    rm -f "$tmp_map" "$tmp_plan" "$mv_actions"
+    mv -f "$tmp_manifest" "$manifest"
+
+    if [ "$want_json" = 1 ]; then
+        printf '{"ok":true,"from":"%s","to":"%s","backup":"%s","manifest":"%s"}\n' \
+            "$(json_escape "$from_locale")" "$(short_locale "$target_locale")" \
+            "$(json_escape "$backup")" "$(json_escape "$manifest")"
+    else
+        printf 'migrated XDG user directories: %s -> %s\n' "$from_locale" "$(short_locale "$target_locale")"
+        printf 'backup: %s\n' "$backup"
+        printf 'old paths kept as compatibility symlinks unless --no-symlink was used\n'
+    fi
+}
+
+cmd_rollback() {
+    dry_run=0
+    want_json=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --dry-run) dry_run=1 ;;
+            --json) want_json=1 ;;
+            -h|--help) usage; exit 0 ;;
+            *) fail "rollback: unknown option: $1" ;;
+        esac
+        shift
+    done
+    [ -r "$manifest" ] || fail "no migration manifest is available"
+    backup=$(sed -n 's/^backup=//p' "$manifest" | tail -n 1)
+    [ -n "$backup" ] || fail "migration manifest has no backup path"
+
+    if [ "$dry_run" = 1 ]; then
+        printf 'dry-run: would undo migration recorded in %s and restore config from %s\n' "$manifest" "$backup"
+        return 0
+    fi
+
+    conflicts=0
+    while IFS="$tab" read -r action old new; do
+        case "$action" in
+            symlink)
+                if [ -e "$old" ] && [ ! -L "$old" ]; then
+                    printf 'mote-userdirs: rollback conflict: %s is not a symlink\n' "$old" >&2
+                    conflicts=$((conflicts + 1))
+                fi
+                ;;
+            move)
+                if [ -e "$old" ] && [ ! -L "$old" ] && [ -e "$new" ]; then
+                    printf 'mote-userdirs: rollback conflict: both %s and %s exist\n' "$old" "$new" >&2
+                    conflicts=$((conflicts + 1))
+                fi
+                ;;
+        esac
+    done < "$manifest"
+    if [ "$conflicts" -gt 0 ]; then
+        fail "$conflicts rollback conflict(s); nothing was changed"
+    fi
+
+    while IFS="$tab" read -r action old new; do
+        [ "$action" = symlink ] || continue
+        if [ -L "$old" ]; then rm -f "$old" || fail "could not remove symlink $old"; fi
+    done < "$manifest"
+    while IFS="$tab" read -r action old new; do
+        case "$action" in
+            move)
+                if [ -e "$new" ]; then
+                    mv "$new" "$old" || fail "could not move $new back to $old"
+                fi
+                ;;
+            drop-empty)
+                (umask 022; mkdir -p "$old") || true
+                ;;
+        esac
+    done < "$manifest"
+
+    [ -r "$backup/user-dirs.dirs" ] && cp -p "$backup/user-dirs.dirs" "$dirs_file"
+    [ -r "$backup/user-dirs.locale" ] && cp -p "$backup/user-dirs.locale" "$locale_file"
+    rm -f "$manifest"
+    if [ "$want_json" = 1 ]; then
+        printf '{"ok":true,"restored_from":"%s"}\n' "$(json_escape "$backup")"
+    else
+        printf 'rolled back XDG user directory migration; config restored from %s\n' "$backup"
+    fi
+}
+
+command=${1:-}
+if [ -z "$command" ]; then
+    usage
+    exit 2
+fi
+shift
+case "$command" in
+    status) cmd_status "$@" ;;
+    init) cmd_init "$@" ;;
+    migrate) cmd_migrate "$@" ;;
+    rollback) cmd_rollback "$@" ;;
+    -h|--help|help) usage ;;
+    *) printf 'mote-userdirs: unknown command: %s\n' "$command" >&2; usage >&2; exit 2 ;;
+esac

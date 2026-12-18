@@ -15,7 +15,19 @@ if grep -Eq 'command="(fuzzel|foot)"' packages/mote-session/rc.xml packages/mote
 fi
 grep -q 'GTK_IM_MODULE=.*fcitx' packages/mote-session/mote-session || fail "session does not export fcitx5 GTK_IM_MODULE"
 grep -q 'XMODIFIERS=.*@im=fcitx' packages/mote-session/mote-session || fail "session does not export fcitx5 XMODIFIERS"
+grep -q 'load_locale_conf' packages/mote-session/mote-session || fail "session does not load /etc/locale.conf"
+grep -q '/etc/locale.conf' packages/mote-session/mote-session || fail "session does not read /etc/locale.conf"
+grep -q 'LANG LANGUAGE' packages/mote-session/mote-session-startup || fail "session startup does not import locale env"
+grep -q 'mote-userdirs init' packages/mote-session/mote-session-startup || fail "session startup does not initialize user directories"
+grep -q 'fcitx5/profile' packages/mote-session/mote-session-startup || fail "session startup does not seed fcitx5 profile"
 grep -q 'fcitx5 -d' packages/mote-session/mote-session-startup || fail "session startup does not start fcitx5"
+grep -q 'DefaultIM=pinyin' packages/mote-session/fcitx5-profile || fail "fcitx5 profile lacks pinyin default"
+grep -q 'Name=keyboard-us' packages/mote-session/fcitx5-profile || fail "fcitx5 profile lacks keyboard-us"
+grep -q 'Name=pinyin' packages/mote-session/fcitx5-profile || fail "fcitx5 profile lacks pinyin item"
+grep -q 'mote-userdirs' packages/mote-session/PKGBUILD || fail "mote-session package does not install mote-userdirs"
+[ -x packages/mote-session/mote-userdirs ] || fail "mote-userdirs is not executable"
+sh -n packages/mote-session/mote-userdirs || fail "mote-userdirs shell syntax error"
+grep -q 'fcitx5-profile.*etc/skel/.config/fcitx5/profile' packages/mote-session/PKGBUILD || fail "package does not seed fcitx5 profile in /etc/skel"
 grep -q 'swayidle -w' packages/mote-session/mote-session-startup || fail "session startup does not start swayidle"
 grep -q 'swaylock -f -c 101015' packages/mote-session/mote-session-startup || fail "session startup does not lock via swaylock"
 grep -q '/usr/bin/mote-wallpaper apply' packages/mote-session/mote-session-startup || fail "session startup does not apply wallpaper via mote-wallpaper"
@@ -515,4 +527,52 @@ run_ctl status --json > "$ctl/status.json"
 grep -q '"duplicate_bar":false' "$ctl/status.json" || fail "status JSON missing duplicate_bar"
 grep -q '"available":true' "$ctl/status.json" || fail "status JSON missing last-good availability"
 
-echo "OK: desktop launcher, session shortcuts, wallpaper helper, idle manager, isolated preview and session control checks"
+# --- mote-userdirs: fresh locale init, explicit migration, conflict refusal, rollback ---
+ud="$work/userdirs"
+mkdir -p "$ud/zh"
+ud_run() {
+    local home=$1 locale=$2
+    shift 2
+    env -i HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_STATE_HOME="$home/.local/state" \
+        LANG="$locale" LC_ALL="$locale" PATH="/usr/bin:/bin" \
+        "$root/packages/mote-session/mote-userdirs" "$@"
+}
+ud_run "$ud/zh" zh_CN.UTF-8 init --quiet
+[ -d "$ud/zh/下载" ] && [ -d "$ud/zh/文档" ] && [ -d "$ud/zh/桌面" ] || fail "zh init did not create Chinese user directories"
+grep -q 'XDG_DOWNLOAD_DIR="\$HOME/下载"' "$ud/zh/.config/user-dirs.dirs" || fail "zh init user-dirs.dirs missing Chinese download path"
+[ "$(cat "$ud/zh/.config/user-dirs.locale")" = zh_CN ] || fail "zh init did not record zh_CN locale"
+ud_run "$ud/zh" en_US.UTF-8 init --quiet
+[ -d "$ud/zh/下载" ] && [ ! -d "$ud/zh/Downloads" ] || fail "init renamed existing directories on locale change"
+
+mkdir -p "$ud/en/.config" "$ud/en/Downloads" "$ud/en/Documents" "$ud/en/Desktop" "$ud/en/Music" "$ud/en/Pictures" "$ud/en/Public" "$ud/en/Templates" "$ud/en/Videos" "$ud/en/Projects"
+printf 'XDG_DESKTOP_DIR="$HOME/Desktop"\nXDG_DOWNLOAD_DIR="$HOME/Downloads"\nXDG_TEMPLATES_DIR="$HOME/Templates"\nXDG_PUBLICSHARE_DIR="$HOME/Public"\nXDG_DOCUMENTS_DIR="$HOME/Documents"\nXDG_MUSIC_DIR="$HOME/Music"\nXDG_PICTURES_DIR="$HOME/Pictures"\nXDG_VIDEOS_DIR="$HOME/Videos"\nXDG_PROJECTS_DIR="$HOME/Projects"\n' > "$ud/en/.config/user-dirs.dirs"
+printf 'en_US\n' > "$ud/en/.config/user-dirs.locale"
+printf 'important\n' > "$ud/en/Downloads/file.txt"
+printf 'doc\n' > "$ud/en/Documents/doc.txt"
+ud_run "$ud/en" zh_CN.UTF-8 migrate --to zh_CN.UTF-8 --dry-run > "$ud/en/dry.run"
+grep -q 'move: .*Downloads' "$ud/en/dry.run" || fail "migrate dry-run missing move plan"
+[ -f "$ud/en/Downloads/file.txt" ] || fail "migrate dry-run modified files"
+grep -q 'Downloads' "$ud/en/.config/user-dirs.dirs" || fail "migrate dry-run modified user-dirs.dirs"
+ud_run "$ud/en" zh_CN.UTF-8 migrate --to zh_CN.UTF-8 --json > "$ud/en/migrate.json"
+grep -q '"ok":true' "$ud/en/migrate.json" || fail "migrate failed"
+[ "$(cat "$ud/en/下载/file.txt")" = important ] || fail "migrate did not preserve download data"
+[ "$(cat "$ud/en/文档/doc.txt")" = doc ] || fail "migrate did not preserve document data"
+[ -L "$ud/en/Downloads" ] || fail "migrate did not keep compatibility symlink"
+grep -q 'XDG_DOWNLOAD_DIR="\$HOME/下载"' "$ud/en/.config/user-dirs.dirs" || fail "migrate did not update user-dirs.dirs"
+ud_run "$ud/en" zh_CN.UTF-8 rollback --json > "$ud/en/rollback.json"
+grep -q '"ok":true' "$ud/en/rollback.json" || fail "rollback failed"
+[ -f "$ud/en/Downloads/file.txt" ] && [ ! -L "$ud/en/Downloads" ] || fail "rollback did not restore English download directory"
+[ ! -e "$ud/en/下载" ] || fail "rollback left migrated directory behind"
+grep -q 'Downloads' "$ud/en/.config/user-dirs.dirs" || fail "rollback did not restore user-dirs.dirs"
+
+mkdir -p "$ud/conf/.config" "$ud/conf/Downloads" "$ud/conf/下载"
+printf 'old\n' > "$ud/conf/Downloads/a"
+printf 'new\n' > "$ud/conf/下载/b"
+printf 'XDG_DOWNLOAD_DIR="$HOME/Downloads"\n' > "$ud/conf/.config/user-dirs.dirs"
+printf 'en_US\n' > "$ud/conf/.config/user-dirs.locale"
+if ud_run "$ud/conf" zh_CN.UTF-8 migrate --to zh_CN.UTF-8 >/dev/null 2>&1; then
+    fail "migrate accepted conflicting non-empty directories"
+fi
+[ "$(cat "$ud/conf/Downloads/a")" = old ] && [ "$(cat "$ud/conf/下载/b")" = new ] || fail "conflict migration altered files"
+
+echo "OK: desktop launcher, session shortcuts, wallpaper helper, idle manager, isolated preview, session control and locale checks"

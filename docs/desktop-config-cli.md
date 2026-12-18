@@ -1,6 +1,6 @@
 # 桌面配置的标准 CLI 接口（提案）
 
-状态：**第一版已实现**（2026-12-18）：`mote-config` CLI 随 `mote-settings` 包安装，覆盖 `appearance.*`、`launcher.program`、`boot.splash`、`wallpaper.*` 与 `screensaver.*`、`info`/`schema`/`list`/`get`/`set`/`unset`/`validate`/`diff`，含集成测试；其余键与 GUI 共用库为后续提案。目标：让用户和 AI 助手通过固定的、可校验的命令调整 Mote 桌面外观与行为，而不是猜测配置文件格式或执行任意脚本。遵守 [Mote Grid 交互规范](grid-desktop.md) 与 [ADR 0001](decisions/0001-arch-baseline.md)（无常驻服务、事件驱动、不新增第二套数据源）。
+状态：**第一版已实现**（2026-12-18）：`mote-config` CLI 随 `mote-settings` 包安装，覆盖 `appearance.*`、`launcher.program`、`boot.splash`、`wallpaper.*` 与 `screensaver.*`、`info`/`schema`/`list`/`get`/`set`/`unset`/`validate`/`diff`，含集成测试；隔离预览 `mote-preview` 与当前会话受控应用/恢复 `mote-session-control`、`mote-bar.service`、`mote-idle.service` 随 `mote-session` 包安装（见 §4.1、§4.2）。其余键与 GUI 共用库为后续提案。目标：让用户和 AI 助手通过固定的、可校验的命令调整 Mote 桌面外观与行为，而不是猜测配置文件格式或执行任意脚本。遵守 [Mote Grid 交互规范](grid-desktop.md) 与 [ADR 0001](decisions/0001-arch-baseline.md)（无常驻服务、事件驱动、不新增第二套数据源）。
 
 ## 1. 问题
 
@@ -70,15 +70,61 @@ mote-config build-receipt [--json]        # 读取 /usr/share/mote/build-receipt
 
 面板（Ironbar JSON）与终端/通知配置格式复杂、可能含用户自定义内容，作为后续适配器逐项评审；在适配器完成前 CLI 只读展示，不直接改第三方通用文件。
 
+### 4.1 隔离预览：`mote-preview`
+
+AI 用 Bash 直接启动面板、壁纸或合成器时，容易把预览 bar 挂到当前 Wayland 会话上（与现有 Ironbar 出现两个 bar），或让前台进程依赖终端常驻；进程退出后也缺少恢复线索。`mote-preview` 把“预览权限”做成一次性、系统拥有的命令，不依赖提示词约束：
+
+```text
+mote-preview [--out FILE] [--wait SECONDS] [--set key=value]...
+```
+
+- **完全隔离**：在临时 `XDG_RUNTIME_DIR` / `XDG_CONFIG_HOME` 下启动 `WLR_BACKENDS=headless` 的私有 labwc，使用私有 `WAYLAND_DISPLAY`；可用的 `dbus-run-session` 会提供私有会话总线。它不调用 `systemctl --user`，不连接当前合成器，也不会在当前会话新增 bar。
+- **不写用户配置**：只把 `$XDG_CONFIG_HOME/mote` 与 `$XDG_CONFIG_HOME/ironbar` 复制到临时目录。`--set` 只在临时副本中经 `mote-config set` 应用，限 `appearance.*`、`wallpaper.*`、`launcher.program`；`boot.splash` 等系统键与换行值直接拒绝。
+- **一次性截图**：在该私有会话中启动 `mote-wallpaper apply`（一个 swaybg）和一个 Ironbar，等待 Ironbar IPC 就绪后 `grim` 截图，随后终止 labwc/swaybg/ironbar 并删除临时目录，打印 `wrote <FILE>`。命令返回后终端或 AI shell 可以直接关闭，不留下常驻进程。
+- **范围与限制**：headless 输出为 1280×720；截图覆盖壁纸与 Mote Grid 顶栏（默认 `position: top`、42px、深色直角样式）。`--set appearance.accent/mode` 等会被校验并写入临时配置，但 Ironbar 顶栏不读取 CPUI 外观；设置中心外观预览仍用 `mote-settings --preview`，锁屏动画预览用 `mote-screensaver --preview FILE`。缺少 `ironbar` 时只渲染壁纸并警告；缺少 `labwc`/`grim` 时失败退出。
+- **权限边界**：这属于“只读预览权限”，不等于修改当前会话或恢复故障的权限；实际应用仍由 `mote-config` + 用户明确操作（如 `mote-wallpaper apply`、下次登录读取屏保配置）完成。它是隔离预览，不是安全锁屏或系统验收替代品。
+- **验证**：`tests/desktop/session-scripts` 静态检查隔离约束、参数拒绝和 Ironbar 默认配置；真实 Arch + labwc/ironbar 隔离 VM 已验证截图输出、用户配置不变、无残留进程，以及 `--set` 只写临时目录。
+
+### 4.2 当前会话应用与恢复：`mote-session-control`、`mote-bar.service`、`mote-idle.service`
+
+预览之外，当前会话的“应用权限”和“恢复权限”由系统拥有的 systemd user 单元与固定 CLI 承担，避免终端前台 bar 随 shell 退出、重复 Ironbar 占位或配置改坏后无从恢复：
+
+```text
+mote-bar.service       # systemd --user 持有 /usr/bin/mote-bar；唯一顶栏所有者
+mote-idle.service      # systemd --user 持有 /usr/bin/mote-idle（swayidle）
+mote-session-control status [--json]
+mote-session-control apply [--no-wallpaper] [--no-idle] [--json]
+mote-session-control recover [--dry-run] [--json]
+mote-session-control snapshot [--if-missing] [--quiet] [--json]
+```
+
+- **单一 bar 所有者**：`mote-session-startup` 优先停止旧 `ironbar.service` 并启动 `mote-bar.service`（unit `Conflicts=ironbar.service`、`PartOf=graphical-session.target`、`ConditionEnvironment=WAYLAND_DISPLAY`）。`mote-bar` 用 `$XDG_RUNTIME_DIR/mote-session/bar.lock` 保证只有一个实例，真正进程由 systemd 持有，终端退出不结束它。它先运行 `ironbar --validate-config`，再启动 `ironbar -c ... -t ...`；状态写入 `$XDG_RUNTIME_DIR/mote-session/bar.state`（`starting|normal|fallback|failed|stopped`、pid、reason）。
+- **限次重启与简化 fallback**：正常配置在 30 秒窗口内失败 3 次（或校验失败）即切换到最小 fallback 配置 `/usr/share/mote/config/ironbar/fallback.json` + `fallback.css`（仅 Mote 菜单与时钟，不依赖可选模块）；fallback 也连续失败则标记 `failed` 并退出，由 systemd `StartLimitBurst` 限制总重启次数。会话仍保留 Labwc 键盘入口、终端和注销。
+- **`apply` 语义**：先执行 `mote-config validate`（存在时）；停止旧 `ironbar.service`、当前 `mote-bar.service` 以及同一 `WAYLAND_DISPLAY`/`XDG_RUNTIME_DIR` 下的重复 `ironbar` 进程；启动 `mote-bar.service` 并等待状态为 `normal`。若启动失败或进入 `fallback`，自动从 last-good 快照回滚配置（当前坏配置先备份）并重试；成功后重新应用壁纸（`mote-wallpaper apply`）并重启 `mote-idle.service`（屏保超时/锁屏时间可即时生效），最后更新 last-good 快照。默认不触碰 `boot.splash`、系统服务或其它用户配置。
+- **自动快照与 `recover`**：首次正常启动（`snapshot --if-missing`）与每次成功 `apply` 会把 `$XDG_CONFIG_HOME/mote`、`$XDG_CONFIG_HOME/ironbar` 保存到 `${XDG_STATE_HOME:-~/.local/state}/mote/session/last-good/`（含 manifest 时间戳、来源与目录存在标记）。`recover --dry-run` 只显示计划；实际恢复前把当前配置备份到 `.../backups/<label>-<timestamp>/`，替换两份目录并回读校验；校验失败自动还原刚备份的当前配置。恢复后重新启动 bar、壁纸与 idle。
+- **状态与重复检测**：`status [--json]` 报告 bar unit/模式/PID、idle unit、壁纸 PID、配置校验、last-good 时间戳，以及当前 Wayland 会话中同用户 `ironbar` 进程数量（`duplicate_bar`）。`apply`/`recover` 会清理当前会话的重复 Ironbar；不会终止其它用户或其它 Wayland display 的进程。
+- **权限边界**：这是“当前用户会话应用/恢复权限”：只读写当前用户 XDG 配置与 `mote-bar.service`/`mote-idle.service` 两个已知用户单元，不要求 root、不调用 polkit、不改包/合成器/认证/引导、不修改 `/boot`。AI 不应直接 `systemctl --user restart ironbar.service`、在终端前台启动 bar 或手动杀 bar；应调用 `mote-session-control apply/recover/status`。
+- **验证**：`tests/desktop/session-scripts` 含 stub 测试（正常启动、崩溃 3 次进 fallback、非法配置 fallback、snapshot/apply/失败回滚/recover/status JSON、参数与隔离静态检查）；真实 Arch + systemd --user + headless labwc + Ironbar 0.19.1 VM 已实测正常启动、自动 last-good、apply 后 bar/swaybg/swayidle 状态、重复 Ironbar 清理、`recover --dry-run` 不改文件、`recover` 还原与备份、非法配置 fallback 并自动回滚、屏保配置即时重启 swayidle。
+
+### 4.3 区域设置、中文输入与用户目录：`mote-userdirs`、`mote-session`
+
+- **会话 locale**：`mote-session` 在 exec labwc 前读取 `/etc/locale.conf` 中的 `LANG`/`LANGUAGE`/`LC_*` 并导出；`mote-session-startup` 将同一组变量 `import-environment` 到 systemd user manager 与 D-Bus 激活环境。修复前 `/etc/locale.conf` 即便写着 `zh_CN.UTF-8`，会话子进程也可能拿不到 `LANG`，导致界面、用户目录与 fcitx 落到 `C`/英文。
+- **中文输入法**：`mote-session` 包提供 `/usr/share/mote/config/fcitx5/profile` 与 `/etc/skel/.config/fcitx5/profile`（`DefaultIM=pinyin`，含 `keyboard-us` + `pinyin`）；`useradd -m` 的新用户直接带上，`mote-session-startup` 为缺失 profile 的已有用户补种，中文 locale 下检测到仅含默认 `keyboard-us` 的自动生成 profile 时先备份为 `profile.before-mote` 再补拼音；已有自定义 profile 不覆盖。
+- **初始用户目录**：安装器在 `locale-gen` 之后以目标用户、目标 `LANG`/`LC_ALL` 调用 `mote-userdirs init --quiet`（旧镜像缺该命令时回退 `xdg-user-dirs-update --force`），在第一次登录前就按语言创建 `桌面`/`文档`/`下载` 等；`mote-session-startup` 也会对已有用户执行 `mote-userdirs init --quiet`，但仅在缺失配置时创建。
+- **换语言不自动改名**：`mote-userdirs init` 发现 `$XDG_CONFIG_HOME/user-dirs.dirs` 已存在时只补齐缺失目录，不改写路径，因此系统语言切换后不会自动生成第二套目录或移动旧文件。工具状态在 `${XDG_STATE_HOME:-~/.local/state}/mote/userdirs`。
+- **显式迁移**：`mote-userdirs migrate --to zh_CN.UTF-8|en_US.UTF-8 [--dry-run] [--no-symlink] [--json]` 先输出计划并检查冲突（目标已存在且非空、旧路径是软链接、路径不在 `$HOME` 下等都会拒绝且零修改）；确认后移动目录，默认把旧英文路径保留为兼容软链接，并原子更新 `user-dirs.dirs`/`user-dirs.locale`。备份与 manifest 保存于状态目录；`mote-userdirs rollback [--dry-run]` 可恢复目录和配置。`mote-userdirs status [--json]` 只读显示有效 locale、记录 locale 和每个目录是否存在。
+- **权限与安全边界**：`mote-userdirs` 只处理当前用户 `$HOME` 与 `$XDG_CONFIG_HOME/user-dirs.dirs`/`user-dirs.locale`，不写 `/etc`、不调用 sudo、不删除非空目录；已有非空目标目录一律视为冲突。截图与实测记录见 [evidence/locale-zh](evidence/locale-zh/README.md)。
+
 ## 5. AI 使用流程
 
 1. `mote info --json` + `mote config schema --json`：确认当前会话与可配置范围；
 2. 给出建议和将要修改的键；
 3. 对每个改动执行 `mote config set ... --dry-run` 展示 diff；
-4. 用户确认后执行 `mote config set ...` 并读回校验；`wallpaper.*` 再显式执行 `mote-wallpaper apply`（或由设置页保存时调用）；
-5. 告知生效条件（重启面板/启动器、壁纸 helper 应用或重新登录）。
+4. 需要看实际效果时运行隔离预览 `mote-preview --out "$XDG_RUNTIME_DIR/mote-preview.png" --set wallpaper.image=... --set wallpaper.mode=...`，不要在当前会话手动启动第二个 Ironbar/面板或前台 labwc；
+5. 用户确认后执行 `mote config set ...` 并读回校验；再运行 `mote-session-control apply --json` 把配置应用到当前会话（其内部会处理单一 bar、壁纸和 `mote-idle.service`，失败自动回滚）；需要恢复时先 `mote-session-control recover --dry-run` 再执行 `recover`；
+6. 告知生效条件（重启面板/启动器、壁纸 helper 应用或重新登录）；`boot.splash` 仍需重启，`mote-session-control` 不碰系统级引导。
 
-AI 不应：执行任意 shell、直接编辑 XML/JSON 后不管格式、尝试安装/卸载 shell 或修改系统服务；需要这些能力时转交软件中心/polkit 流程并等待用户确认。
+AI 不应：执行任意 shell、直接编辑 XML/JSON 后不管格式、尝试安装/卸载 shell 或修改系统服务、直接启动/重启/杀死 bar 或用户单元；需要这些能力时使用 `mote-session-control`，其它系统变更转交软件中心/polkit 流程并等待用户确认。
 
 ## 6. 落地顺序
 
@@ -101,5 +147,5 @@ AI 不应：执行任意 shell、直接编辑 XML/JSON 后不管格式、尝试�
    - `packages/mote-session/mote-idle`：读取该配置并 `exec swayidle`，不新增守护进程；`mote-session-startup` 在会话启动时调用；关闭屏保时仍按 `lock_timeout` 交给 `swaylock`；`tests/desktop/session-scripts` 用 stub 验证默认、关闭、非法值与交叉校验回退
 4. 待做：让 mote-settings GUI 与 CLI 共用同一外观写入/备份实现（目前 GUI 的 `Style::save()` 仍只写三个键）；
 5. 待做：`shortcuts`（只读→受校验写回）与面板/终端/通知适配器；
-6. 待做：`--reload` 显式重启已知用户组件；不默认启用；
-7. 验收：在隔离 Arch Wayland 会话验证保存/重登、只读目录失败、非法值拒绝、损坏配置不写坏、无 Wayland 时 CLI 仍可查询、所有写入仅限用户配置目录、壁纸 helper 替换/停止与锁屏壁纸、屏保配置与 `mote-idle`/`swayidle`（当前在开发机通过 CLI/设置/helper/stub 测试，尚未在 Arch 实机验收）。
+6. 待做：`mote-config --reload` 自动重启已知用户组件；当前由显式的 `mote-session-control apply`（§4.2）承担受控应用，不默认自动重启；
+7. 验收：在隔离 Arch Wayland 会话验证保存/重登、只读目录失败、非法值拒绝、损坏配置不写坏、无 Wayland 时 CLI 仍可查询、所有写入仅限用户配置目录、壁纸 helper 替换/停止与锁屏壁纸、屏保配置与 `mote-idle`/`swayidle`；隔离预览与 `mote-session-control` 已在真实 Arch + systemd --user VM 验证（见 §4.1/§4.2）。

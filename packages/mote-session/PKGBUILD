@@ -100,10 +100,12 @@ source=(
     'mote-idle.service'
     'ironbar-fallback.json'
     'ironbar-fallback.css'
+    'mote-userdirs'
+    'fcitx5-profile'
 )
 sha256sums=(
-    '84d43b1ee6b9062fb35d7bb5128ffa0b431fc5459b61278b0035935a8c8edaa2'
-    '68a56755bb16dd396474c35d961b8b0fc8f2a4f74e727db96e3478bd99957bc2'
+    '9e4e44a28fafecca10a8543d5ef572db1b675853bf8bee03bb9b7f15c0e07653'
+    '528f1e69903dd02f7a9deaddae2791925c7ee5dfc98135877188d531c64e883b'
     '87f4668e46a8b2af5226ef7be2bbba8fc1c2c9ab0efa9ccfc612e292dd2985a9'
     'ea09edbfa7c3eabc59b9510caaa82c98f0f905e1b8c085b8433d0fdad3d47244'
     '8d44bc5506351fe7b0847d8fcbc32d2bc3241f5cb0be8f07ee12a202e23b2ff0'
@@ -134,6 +136,8 @@ sha256sums=(
     'b6bb3c55b78054128847efad369c118fab7bbcfe4557ced25f060b98290fa50b'
     'e5fc6a4b7109839381563b0d3636056f69dcfed4bc0a226d31f1a97c7430d5b6'
     '8b3afd7cbca9eb84fe7b5b37baae1f00b6673c7fb3c6296d76f04e194bb45829'
+    '80c68e86ac2fcdd8adebe49c88d277f025fb32451603b58c92413d1f8d836bd7'
+    'e05dfb6392c8f6b3dbfcf475fe44cb4fc389f2e2f4bb7c7017df44e3fe5a2fd3'
 )
 
 build() {
@@ -152,8 +156,11 @@ package() {
     install -Dm755 mote-preview "$pkgdir/usr/bin/mote-preview"
     install -Dm755 mote-bar "$pkgdir/usr/bin/mote-bar"
     install -Dm755 mote-session-control "$pkgdir/usr/bin/mote-session-control"
+    install -Dm755 mote-userdirs "$pkgdir/usr/bin/mote-userdirs"
     install -Dm644 mote-bar.service "$pkgdir/usr/lib/systemd/user/mote-bar.service"
     install -Dm644 mote-idle.service "$pkgdir/usr/lib/systemd/user/mote-idle.service"
+    install -Dm644 fcitx5-profile "$pkgdir/usr/share/mote/config/fcitx5/profile"
+    install -Dm644 fcitx5-profile "$pkgdir/etc/skel/.config/fcitx5/profile"
     install -Dm644 mote.desktop "$pkgdir/usr/share/wayland-sessions/mote.desktop"
 
     install -Dm644 rc.xml "$pkgdir/etc/xdg/labwc/rc.xml"

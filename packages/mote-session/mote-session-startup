@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs as a labwc startup child: WAYLAND_DISPLAY and XDG_CURRENT_DESKTOP are available here.
-vars="WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP DISPLAY GTK_IM_MODULE QT_IM_MODULE XMODIFIERS SDL_IM_MODULE"
+vars="WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP DISPLAY GTK_IM_MODULE QT_IM_MODULE XMODIFIERS SDL_IM_MODULE LANG LANGUAGE LC_ALL LC_CTYPE LC_MESSAGES LC_TIME LC_NUMERIC LC_MONETARY LC_COLLATE XDG_CONFIG_HOME"
 if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     vars="$vars DBUS_SESSION_BUS_ADDRESS"
 fi
@@ -22,6 +22,9 @@ fi
 systemctl --user import-environment $vars 2>/dev/null || true
 # shellcheck disable=SC2086
 dbus-update-activation-environment --systemd $vars 2>/dev/null || true
+if [ -x /usr/bin/mote-userdirs ]; then
+    /usr/bin/mote-userdirs init --quiet >/dev/null 2>&1 || true
+fi
 
 systemctl --user start graphical-session.target 2>/dev/null || true
 systemctl --user --no-block start labwc-session.target 2>/dev/null || true
@@ -55,6 +58,35 @@ if [ -x /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 ]; then
 fi
 
 if command -v fcitx5 >/dev/null 2>&1; then
+    fcitx_seed=/usr/share/mote/config/fcitx5/profile
+    fcitx_profile="$config_home/fcitx5/profile"
+    if [ -r "$fcitx_seed" ]; then
+        need_seed=0
+        if [ ! -r "$fcitx_profile" ]; then
+            need_seed=1
+        else
+            # MOTE-COMPAT(fcitx5-default-profile): review when fcitx5 changes its
+            # auto-generated profile shape; never touch a custom/multi-IM profile.
+            case "${LC_ALL:-${LANG:-}}" in
+                zh*)
+                    if ! grep -q 'pinyin' "$fcitx_profile" 2>/dev/null; then
+                        count=$(grep -c '^Name=' "$fcitx_profile" 2>/dev/null || true)
+                        count=${count:-0}
+                        [ "$count" -le 2 ] && need_seed=1
+                    fi
+                    ;;
+            esac
+        fi
+        if [ "$need_seed" = 1 ]; then
+            mkdir -p "$config_home/fcitx5"
+            chmod 700 "$config_home/fcitx5" 2>/dev/null || true
+            if [ -r "$fcitx_profile" ]; then
+                cp "$fcitx_profile" "$fcitx_profile.before-mote" 2>/dev/null || true
+            fi
+            cp "$fcitx_seed" "$fcitx_profile"
+            chmod 600 "$fcitx_profile" 2>/dev/null || true
+        fi
+    fi
     fcitx5 -d >/dev/null 2>&1 &
 fi
 
