@@ -1,6 +1,6 @@
 populate_mote() {
-    if [ -x /usr/bin/pacman-key ] && /usr/bin/pacman-key --list-keys >/dev/null 2>&1; then
-        /usr/bin/pacman-key --populate mote || true
+    if [ -x usr/bin/pacman-key ] && usr/bin/pacman-key --list-keys >/dev/null 2>&1; then
+        usr/bin/pacman-key --populate mote || true
     fi
 }
 
