@@ -1,6 +1,6 @@
 # 构建、安装、更新与恢复
 
-> 安装目标以 [ADR 0003：Live USB 默认离线部署](decisions/0003-offline-install.md) 为准。强制联网仅属旧流程，离线后端尚未验收。
+> 安装目标以 [ADR 0003：Live USB 默认离线部署](decisions/0003-offline-install.md) 为准。强制联网仅属旧流程，离线后端已在 QEMU/UEFI 下完成一次最小链路实测（见 [滚动更新证据](evidence/rolling-update/README.md)）；修复后的新镜像完整验收仍待复测。
 
 状态：D0 提案 · 2026-12-18。遵循 [ADR 0001](decisions/0001-arch-baseline.md)：官方 Arch 仓库与镜像、原生 pacman 滚动更新、官方 Archiso（不 fork）、GitHub Actions/Releases 等托管设施、不自建服务器/镜像站/全仓快照/独立系统更新渠道。
 
@@ -79,7 +79,7 @@ mkarchiso -v -w /tmp/mote-archiso-work -o /path/to/out images/archiso/mote
 | --- | --- | --- |
 | 登录与服务 | `getty@tty1` 自动登录（安装/救援用）drop-in；`pacman-init.service` + tmpfs 上 `/etc/pacman.d/gnupg`；`choose-mirror.service`（可选）；`journald` 易失存储 drop-in | `greetd.service` 启用与 `/etc/greetd/config.toml`；`systemd-networkd`/`resolved`/`timesyncd` 配置与 enable；用户创建与 `wheel`/`sudo` 组 |
 | 配置来源 | live-only `mote-installer` 包（图形向导 + 特权执行器，见 [组件说明](../components/mote-installer/README.md)）、Live greetd/镜像列表/polkit 规则与 live-only 提示 | `/etc/xdg/labwc/`、`/etc/skel/` 默认配置、`mote-session`、`mote-desktop` 均由标准包安装；**不得**从 live 根目录拷贝用户/桌面点文件到目标系统 |
-| 包仓库 | live 的 `/etc/pacman.conf` 可包含本地 `[mote]`（`file://`）；不写入目标系统 | 目标系统默认仅官方仓库；预览构建可通过 `MOTE_REPO_URL` 注入目标 `/usr/share/mote/repo.conf`，由安装器写入 `[mote]`（开发预览 `Optional TrustAll`，发布需 `mote-keyring` + `Required`）；详见 [first-experience](system/first-experience.md) |
+| 包仓库 | live 的 `/etc/pacman.conf` 可包含本地 `[mote]`（`file://`）；不写入目标系统 | 目标系统默认仅官方仓库；构建期 `MOTE_REPO_URL` 注入 `/usr/share/mote/repo.conf`，安装器写入 `[mote]`（默认 `Required DatabaseOptional`）并初始化目标 keyring、导入 ISO 携带的 `mote-keyring.asc` 本地签名；详见 [first-experience](system/first-experience.md) |
 | 构建期钩子 | 构建用 pacman hook 在 `airootfs` 内自删除（参考 CatOS 的 `zzzz99-remove-custom-hooks-from-airootfs.hook` 思路，按 Mote 实际重写） | 不使用 live hook |
 
 验证方法：`bsdtar -tf` 查 ISO 内不应出现的文件；VM 安装后检查目标系统 `/etc/pacman.conf`、`/etc/systemd/system`、`/home/<user>/.config` 不含 live-only 文件；`pacman -Q` 中 Mote 包与清单一致。

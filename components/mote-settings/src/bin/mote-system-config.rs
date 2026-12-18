@@ -9,6 +9,7 @@ use std::{
 
 use mote_settings::{
     boot::{self, DEFAULT_ENTRIES_DIR},
+    mirror::{self, SelectReport},
     repo::{self, RepairOptions, RepoReport, RepairReport},
 };
 
@@ -30,9 +31,11 @@ Usage (usually via pkexec from mote-config):
 
   mote-system-config repo status [--json] [--root DIR]
   mote-system-config repo repair [--dry-run] [--repo-url URL] [--siglevel required|trustall] [--json] [--root DIR]
+  mote-system-config mirror select [--dry-run] [--json] [--root DIR]
 
 Requires root for changes. Boot splash only edits /boot/loader/entries/mote-linux*.conf.
 Repo repair only manages the marked [mote] block in <root>/etc/pacman.conf (plus .mote-backup).
+Mirror select ranks Arch mirrorlist candidates by reachability/latency and updates /etc/pacman.d/mirrorlist.
 --root DIR is for Live/rescue repair of a mounted installed root; refused via pkexec.
 "
     );
@@ -138,12 +141,47 @@ fn print_repair(report: &RepairReport, json: bool) {
     }
 }
 
-fn repo_paths(root: Option<&str>) -> Result<(PathBuf, PathBuf), String> {
+fn print_mirror(report: &SelectReport, json: bool) {
+    if json {
+        println!(
+            "{{\"changed\":{},\"dry_run\":{},\"source\":{},\"total\":{},\"reachable\":{},\"chosen\":{},\"servers\":{},\"wrote\":{},\"warnings\":{}}}",
+            report.changed,
+            report.dry_run,
+            json_escape(&report.source),
+            report.total,
+            report.reachable,
+            json_opt(report.chosen.as_deref()),
+            json_list(&report.servers),
+            json_list(&report.wrote),
+            json_list(&report.warnings)
+        );
+        return;
+    }
+    let prefix = if report.dry_run {
+        "would change"
+    } else if report.changed {
+        "changed"
+    } else {
+        "unchanged"
+    };
+    println!(
+        "{prefix}: source={} reachable={}/{} chosen={}",
+        report.source,
+        report.reachable,
+        report.total,
+        report.chosen.as_deref().unwrap_or("none")
+    );
+    for path in &report.wrote {
+        println!("wrote: {path}");
+    }
+    for warning in &report.warnings {
+        println!("warning: {warning}");
+    }
+}
+
+fn root_dir(root: Option<&str>) -> Result<PathBuf, String> {
     let Some(root) = root else {
-        return Ok((
-            PathBuf::from(repo::PACMAN_CONF),
-            PathBuf::from(repo::SOURCE_CONF),
-        ));
+        return Ok(PathBuf::from("/"));
     };
     if std::env::var_os("PKEXEC_UID").is_some() {
         return Err("--root is not allowed through pkexec; run as root in Live/rescue".into());
@@ -157,8 +195,12 @@ fn repo_paths(root: Option<&str>) -> Result<(PathBuf, PathBuf), String> {
     if !meta.is_dir() {
         return Err(format!("--root 必须是目录：{}", path.display()));
     }
-    let base = fs::canonicalize(path)
-        .map_err(|err| format!("无法解析 --root {}：{err}", path.display()))?;
+    fs::canonicalize(path)
+        .map_err(|err| format!("无法解析 --root {}：{err}", path.display()))
+}
+
+fn repo_paths(root: Option<&str>) -> Result<(PathBuf, PathBuf), String> {
+    let base = root_dir(root)?;
     Ok((
         base.join("etc/pacman.conf"),
         base.join("usr/share/mote/repo.conf"),
@@ -248,9 +290,30 @@ fn run() -> Result<(), String> {
             }
             other => Err(format!("unknown repo subcommand: {other}")),
         }
+    } else if positionals[0] == "mirror" {
+        if positionals.len() != 2 {
+            return Err("mirror requires exactly one subcommand: select".into());
+        }
+        if repo_url.is_some() || siglevel.is_some() {
+            return Err("--repo-url/--siglevel only apply to 'repo repair'".into());
+        }
+        match positionals[1].as_str() {
+            "select" => {
+                if !dry_run && euid() != 0 {
+                    return Err("mirror select must run as root (use pkexec/sudo)".into());
+                }
+                let root_path = root_dir(root.as_deref())?;
+                let report = mirror::select_at(&root_path, dry_run)?;
+                if !quiet {
+                    print_mirror(&report, json);
+                }
+                Ok(())
+            }
+            other => Err(format!("unknown mirror subcommand: {other}")),
+        }
     } else {
         if repo_url.is_some() || siglevel.is_some() || root.is_some() {
-            return Err("--repo-url/--siglevel/--root only apply to 'repo' commands".into());
+            return Err("--repo-url/--siglevel/--root only apply to 'repo' or 'mirror' commands".into());
         }
         let dir = Path::new(DEFAULT_ENTRIES_DIR);
         match positionals[0].as_str() {

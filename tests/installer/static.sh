@@ -51,6 +51,11 @@ grep -q 'mote-keyring.asc' scripts/build-iso.sh || fail "build-iso does not stag
 grep -q 'MOTE_REPO_KEYRING' scripts/build-iso.sh || fail "build-iso ignores MOTE_REPO_KEYRING"
 grep -q 'mote-keyring.asc' .github/workflows/iso.yml || fail "iso workflow does not fetch Mote repository keyring"
 grep -q 'MOTE_REPO_KEYRING' .github/workflows/iso.yml || fail "iso workflow does not pass MOTE_REPO_KEYRING"
+grep -q 'fn select_mirrorlist' components/mote-installer/src/net.rs || fail "installer lacks mirror ranking"
+grep -q 'net::select_mirrorlist' components/mote-installer/src/exec.rs || fail "installer does not rank target Arch mirrors"
+grep -q 'mirror-candidates/arch.mirrorlist' components/mote-installer/src/exec.rs || fail "installer does not stage mirror candidates for installed selection"
+grep -q 'pub fn select_at' components/mote-settings/src/mirror.rs || fail "mote-settings lacks one-shot mirror selection"
+grep -q 'mirror select' components/mote-settings/src/bin/mote-system-config.rs || fail "mote-system-config lacks mirror select CLI"
 grep -q '/opt/mote/source' scripts/build-iso.sh || fail "build-iso does not stage offline source"
 grep -q '/usr/share/mote/offline-keyring.gpg' scripts/build-iso.sh || fail "build-iso does not stage trusted offline keyring"
 grep -q 'LIVE_SOURCE_DIR: &str = "/opt/mote/source"' components/mote-installer/src/source.rs || fail "installer source dir constant drift"
@@ -103,6 +108,13 @@ grep -q 'timeout "$lock_timeout"' packages/mote-session/mote-idle || fail "mote-
 grep -q 'mote-idle' packages/mote-session/PKGBUILD || fail "mote-session does not package mote-idle"
 grep -q '/usr/bin/mote-idle' packages/mote-session/mote-session-startup || fail "session startup does not run mote-idle"
 grep -q 'stop_screensaver' packages/mote-session/mote-wallpaper || fail "lock helper does not stop screensaver"
+[ -x packages/mote-session/mote-preview ] || fail "mote-preview is missing or not executable"
+grep -q 'mote-preview' packages/mote-session/PKGBUILD || fail "mote-session does not package mote-preview"
+grep -q 'WLR_BACKENDS=headless' packages/mote-session/mote-preview || fail "mote-preview is not isolated on a headless Wayland backend"
+if grep -q 'systemctl --user' packages/mote-session/mote-preview; then fail "mote-preview touches the live user session"; fi
+grep -q '"position": "top"' packages/mote-session/ironbar-config.json || fail "Ironbar default bar is not anchored to the top"
+grep -q '"height": 42' packages/mote-session/ironbar-config.json || fail "Ironbar default bar height is wrong"
+grep -q 'background-image: none' packages/mote-session/ironbar-style.css || fail "Ironbar default style does not reset theme background images"
 grep -q 'mote-screensaver' packages/mote-session/PKGBUILD || fail "mote-session does not declare screensaver optional dependency"
 if command -v sha256sum >/dev/null; then hash_cmd=(sha256sum); else hash_cmd=(shasum -a 256); fi
 (

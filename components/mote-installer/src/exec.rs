@@ -1125,15 +1125,27 @@ fn install_payload(
         write_target(mount_root, "/usr/share/mote/mote-keyring.asc", &key, 0o644)
             .map_err(|e| wf("configure", e))?;
     }
+    let live_mirror = read_root_text(root, "/etc/pacman.d/mirrorlist");
     let mirror_target = at_root(mount_root, "/etc/pacman.d/mirrorlist");
     let mirror_ok = fs::read_to_string(&mirror_target)
         .map(|t| t.lines().any(|l| l.trim_start().starts_with("Server")))
         .unwrap_or(false);
     if !mirror_ok {
-        let live_mirror = read_root_text(root, "/etc/pacman.d/mirrorlist")
+        let live_mirror = live_mirror
+            .clone()
             .ok_or_else(|| wf("configure", "目标系统缺少 Arch 镜像列表"))?;
-        write_target(mount_root, "/etc/pacman.d/mirrorlist", &live_mirror, 0o644)
+        let selection = net::select_mirrorlist(&live_mirror);
+        write_target(mount_root, "/etc/pacman.d/mirrorlist", &selection.text, 0o644)
             .map_err(|e| wf("configure", e))?;
+    }
+    if let Some(candidates) = live_mirror {
+        write_target(
+            mount_root,
+            "/usr/share/mote/mirror-candidates/arch.mirrorlist",
+            &candidates,
+            0o644,
+        )
+        .map_err(|e| wf("configure", e))?;
     }
     link_mote_os_release(mount_root).map_err(|e| wf("configure", e))?;
     symlink_target(

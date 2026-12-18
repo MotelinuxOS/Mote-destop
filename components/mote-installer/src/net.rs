@@ -1,10 +1,11 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fs;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub const MIRRORLIST_PATH: &str = "/etc/pacman.d/mirrorlist";
 const MAX_MIRRORS: usize = 4;
+const MAX_SELECT_MIRRORS: usize = 8;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct MirrorCheck {
@@ -22,7 +23,22 @@ pub struct MirrorError {
     pub message: String,
 }
 
-pub fn parse_mirrorlist(text: &str) -> Vec<String> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MirrorCandidate {
+    pub template: String,
+    pub probe_url: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MirrorSelection {
+    pub text: String,
+    pub reachable: usize,
+    pub total: usize,
+    pub chosen: Option<String>,
+    pub ranked: Vec<String>,
+}
+
+pub fn parse_mirror_candidates(text: &str) -> Vec<MirrorCandidate> {
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     for line in text.lines() {
@@ -45,10 +61,115 @@ pub fn parse_mirrorlist(text: &str) -> Vec<String> {
             continue;
         }
         if seen.insert(url.clone()) {
-            out.push(url);
+            out.push(MirrorCandidate {
+                template: value.to_string(),
+                probe_url: url,
+            });
         }
     }
     out
+}
+
+pub fn parse_mirrorlist(text: &str) -> Vec<String> {
+    parse_mirror_candidates(text)
+        .into_iter()
+        .map(|candidate| candidate.probe_url)
+        .collect()
+}
+
+pub fn select_mirrorlist_with<F>(text: &str, mut probe: F) -> MirrorSelection
+where
+    F: FnMut(&str) -> Result<Duration, MirrorError>,
+{
+    let candidates = parse_mirror_candidates(text);
+    let total = candidates.len();
+    if total == 0 {
+        return MirrorSelection {
+            text: text.to_string(),
+            reachable: 0,
+            total: 0,
+            chosen: None,
+            ranked: Vec::new(),
+        };
+    }
+    let limit = total.min(MAX_SELECT_MIRRORS);
+    let mut reachable = Vec::new();
+    let mut unreachable = Vec::new();
+    for (index, candidate) in candidates.into_iter().enumerate() {
+        if index < limit {
+            match probe(&candidate.probe_url) {
+                Ok(latency) => reachable.push((latency, index, candidate)),
+                Err(_) => unreachable.push((index, candidate)),
+            }
+        } else {
+            unreachable.push((index, candidate));
+        }
+    }
+    if reachable.is_empty() {
+        return MirrorSelection {
+            text: text.to_string(),
+            reachable: 0,
+            total,
+            chosen: None,
+            ranked: Vec::new(),
+        };
+    }
+    reachable.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let reachable_count = reachable.len();
+    let mut out = String::from(
+        "## Mote selected Arch mirrors (ranked by reachability/latency; unreachable kept as fallback)\n",
+    );
+    let mut ranked = Vec::new();
+    for (_, _, candidate) in &reachable {
+        out.push_str(&format!("Server = {}\n", candidate.template));
+        ranked.push(candidate.probe_url.clone());
+    }
+    for (_, candidate) in &unreachable {
+        out.push_str(&format!("Server = {}\n", candidate.template));
+    }
+    MirrorSelection {
+        text: out,
+        reachable: reachable_count,
+        total,
+        chosen: ranked.first().cloned(),
+        ranked,
+    }
+}
+
+fn check_url_once(url: &str) -> Result<(), MirrorError> {
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(3))
+        .timeout_read(Duration::from_secs(5))
+        .timeout_write(Duration::from_secs(5))
+        .timeout(Duration::from_secs(8))
+        .redirects(5)
+        .user_agent("mote-installer/0.1")
+        .build();
+    match agent.head(url).call() {
+        Ok(resp) if (200..300).contains(&resp.status()) => Ok(()),
+        Ok(resp) => Err(MirrorError {
+            network: false,
+            message: format!("HTTP {}", resp.status()),
+        }),
+        Err(ureq::Error::Status(code, _)) => Err(MirrorError {
+            network: false,
+            message: format!("HTTP {code}"),
+        }),
+        Err(ureq::Error::Transport(err)) => Err(MirrorError {
+            network: true,
+            message: err.to_string(),
+        }),
+    }
+}
+
+pub fn probe_mirror_url(url: &str) -> Result<Duration, MirrorError> {
+    let start = Instant::now();
+    check_url_once(url)?;
+    Ok(start.elapsed())
+}
+
+pub fn select_mirrorlist(text: &str) -> MirrorSelection {
+    select_mirrorlist_with(text, probe_mirror_url)
 }
 
 pub fn check_mirrors_with<F>(mirrorlist: &str, mut check: F) -> MirrorCheck
@@ -114,29 +235,7 @@ fn short_host(url: &str) -> String {
 }
 
 pub fn check_url(url: &str) -> Result<(), MirrorError> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(3))
-        .timeout_read(Duration::from_secs(5))
-        .timeout_write(Duration::from_secs(5))
-        .timeout(Duration::from_secs(8))
-        .redirects(5)
-        .user_agent("mote-installer/0.1")
-        .build();
-    match agent.head(url).call() {
-        Ok(resp) if (200..300).contains(&resp.status()) => Ok(()),
-        Ok(resp) => Err(MirrorError {
-            network: false,
-            message: format!("HTTP {}", resp.status()),
-        }),
-        Err(ureq::Error::Status(code, _)) => Err(MirrorError {
-            network: false,
-            message: format!("HTTP {code}"),
-        }),
-        Err(ureq::Error::Transport(err)) => Err(MirrorError {
-            network: true,
-            message: err.to_string(),
-        }),
-    }
+    check_url_once(url)
 }
 
 pub fn check_mirrors() -> MirrorCheck {
@@ -272,5 +371,61 @@ Server = https://b.example/$repo/os/$arch
         let report = check_mirrors_with("", |_| Ok(()));
         assert!(!report.ok);
         assert_eq!(report.total, 0);
+    }
+
+    #[test]
+    fn mirror_selection_ranks_by_latency_and_keeps_unreachable_as_fallback() {
+        let list = "\
+Server = https://slow.example/$repo/os/$arch
+Server = https://fast.example/$repo/os/$arch
+Server = https://down.example/$repo/os/$arch
+";
+        let selection = select_mirrorlist_with(list, |url| {
+            if url.contains("down.example") {
+                Err(MirrorError {
+                    network: true,
+                    message: "timeout".into(),
+                })
+            } else if url.contains("slow.example") {
+                Ok(Duration::from_millis(300))
+            } else {
+                Ok(Duration::from_millis(20))
+            }
+        });
+        assert_eq!(selection.total, 3);
+        assert_eq!(selection.reachable, 2);
+        assert_eq!(
+            selection.chosen.as_deref(),
+            Some("https://fast.example/core/os/x86_64")
+        );
+        let lines: Vec<&str> = selection
+            .text
+            .lines()
+            .filter(|line| line.starts_with("Server = "))
+            .collect();
+        assert_eq!(
+            lines,
+            vec![
+                "Server = https://fast.example/$repo/os/$arch",
+                "Server = https://slow.example/$repo/os/$arch",
+                "Server = https://down.example/$repo/os/$arch",
+            ]
+        );
+    }
+
+    #[test]
+    fn mirror_selection_keeps_original_when_nothing_reachable() {
+        let list = "Server = https://a.example/$repo/os/$arch\nServer = https://b.example/$repo/os/$arch\n";
+        let selection = select_mirrorlist_with(list, |_| {
+            Err(MirrorError {
+                network: true,
+                message: "dns".into(),
+            })
+        });
+        assert_eq!(selection.text, list);
+        assert_eq!(selection.reachable, 0);
+        assert_eq!(selection.total, 2);
+        assert!(selection.chosen.is_none());
+        assert!(selection.ranked.is_empty());
     }
 }

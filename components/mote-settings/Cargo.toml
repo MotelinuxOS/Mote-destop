@@ -8,6 +8,7 @@ publish = false
 roxmltree = "0.21.2"
 mote-style = { path = "../mote-style" }
 cpui = { git = "https://github.com/DEEIX-AI/cpui", rev = "ac063fe8fe0485dc99844cfed22c4166476e51e1", features = ["jpeg"] }
+ureq = { version = "2.12.1", default-features = false, features = ["tls"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gio = "0.18.4"

@@ -10,20 +10,21 @@
 
 ## 当前缺口
 
-- 离线安装器与 ISO 正在并行实现，仓库里还没有已构建 ISO 或 Arch 包。
-- `mote-catalog` 静态仓库工作流已扩展为同时构建 `mote-catalog` 与 `mote-destop` 的全部 Mote 包（`repo.yml` 检出 sibling `mote-destop`，调用其 `scripts/build-packages.sh`，签名验证后发布 Pages）；尚未在 GitHub 实际跑通。若 `mote-destop` 仍为私有，需要 `release` environment 的 `MOTE_DESTTOP_READ_TOKEN` 只读令牌。
-- GitHub Pages 仓库 URL 需由维护者创建 `MOTE_REPO_URL` 仓库变量；`MOTE_GPG_PRIVATE_KEY` 只在受保护 `release` environment 配置。
-- `mote-keyring` 包、目标 pacman keyring 的信任注入尚未实现；预览阶段用开发镜像的 `SigLevel = Optional TrustAll`（明确标记 DEV_UNSIGNED），发布前补齐。
+- 离线安装器与 ISO 已能在 QEMU/UEFI 下启动并完成离线安装、首次重启进入桌面；过程截图与原始日志见 [滚动更新证据](../evidence/rolling-update/README.md)。`live-check.sh`、`installed-system-check.sh` 尚未在新镜像里逐条跑完。
+- `mote-catalog` 静态仓库工作流已扩展为同时构建 `mote-catalog` 与 `mote-desktop` 的全部 Mote 包（`repo.yml` 检出 sibling `mote-desktop`，调用其 `scripts/build-packages.sh`，签名验证后发布 Pages），并已成功发布签名仓库与 `mote-keyring.asc`；若 `mote-desktop` 仍为私有，需要 `release` environment 的 `MOTE_DESKTOP_READ_TOKEN` 只读令牌。
+- GitHub Pages 仓库 URL 已配置为 `MOTE_REPO_URL=https://motelinuxos.github.io/mote-catalog/x86_64`；`MOTE_GPG_PRIVATE_KEY` 只在受保护 `release` environment 配置。
+- **2026-12-18 已修复并补测试**：安装器在写目标配置后会初始化目标 pacman keyring（`pacman-key --init` + `--populate archlinux`），并在目标带 `[mote]` 配置时把 ISO 内的 `mote-keyring.asc` 导入并本地签名；目标 `[mote]` 默认改用 `Required DatabaseOptional`。`iso` 工作流会抓取 `mote-keyring.asc` 并传入 `build-iso.sh`。救援模式下 `systemctl enable` 改用 `systemctl --root=<target>`，避免 Live 的 `systemd.mask=greetd.service` 泄漏到目标。**新修复尚未重新构建 ISO 复测**：已保留下来的 `mote-2026.12.18-x86_64.iso` 是修复前构建；其安装实测中手工补做了 keyring 与 `systemctl --root` 步骤（见证据）。
+- `mote-keyring` 独立包仍待后续补齐；当前由 ISO 内公钥 + 安装器写入目标 keyring 完成信任引导。
 - HP t628 只承担最低门槛运行验证与最终 Live USB 试启动，不承担 Rust/包构建。
 
 ## 最小路径
 
 1. **冻结当前树**：先跑 `tests/installer/static.sh`、`tests/desktop/session-scripts`、 installer `cargo test --locked`，提交当前可用状态。
 2. **发布仓库**：在 `mote-catalog` 运行 `Software repository` 工作流（`workflow_dispatch` 或 `v*` tag），从 Pages 得到带签名的完整 `[mote]` 仓库与 `mote-keyring.asc`；把 Pages 的 `Server = .../x86_64` 写入 GitHub 仓库变量 `MOTE_REPO_URL`。
-3. **构建最小镜像**：运行 `Mote-destop` 的 `iso` 工作流（开发构建 `MOTE_UNSIGNED_DEV=1`）。当 `MOTE_REPO_URL` 非空时，`scripts/build-offline-source.sh` 会把它写入目标根的 `/usr/share/mote/repo.conf`，安装器再写入目标 `/etc/pacman.conf` 的 `[mote]` 段；开发预览默认 `Optional TrustAll`，可用 `MOTE_REPO_SIGLEVEL` 覆盖。
-4. **VM 验收**：在 Mac 或 Linux 上留一份 ISO，先在一次性 UEFI VM/空白 qcow2 里离线安装，运行 `tests/installer/live-check.sh` 与 `installed-system-check.sh`，确认不是 Live 残留、能进入桌面；再在 VM 里跑 `pacman -Syu` 冒烟。
+3. **构建最小镜像**：运行 `mote-desktop` 的 `iso` 工作流（开发构建 `MOTE_UNSIGNED_DEV=1`）。当 `MOTE_REPO_URL` 非空时，工作流会抓取仓库的 `mote-keyring.asc` 供 ISO 携带；`scripts/build-offline-source.sh` 把它写入目标根的 `/usr/share/mote/repo.conf`（默认 `SigLevel = Required DatabaseOptional`），安装器再写入目标 `/etc/pacman.conf` 的 `[mote]` 段、初始化目标 keyring 并导入/本地签名 Mote 公钥。
+4. **VM 验收**：在 Mac 或 Linux 上留一份 ISO，先在一次性 UEFI VM/空白 qcow2 里离线安装，运行 `tests/installer/live-check.sh` 与 `installed-system-check.sh`，确认不是 Live 残留、能进入桌面；再在 VM 里跑 `pacman -Syu` 冒烟。2026-12-18 已通过 rescue 串口 `--plan` 完成一次离线安装与首次重启，但那是修复 keyring/systemctl 之前的镜像，手工补步骤后验证通过；见 [证据](../evidence/rolling-update/README.md)。
 5. **HP t628**：VM 通过后才用 Live USB 启动试用（不覆盖现有 Mint）；如需真正安装，使用独立介质/磁盘并保留可回退的系统；不要在 HP 上编译。
-6. **滚动更新验证**：改一个 Mote 包的 `pkgrel`（例如 `mote-branding` 或 `mote-session`），提交并触发仓库发布；已安装机器运行 `sudo pacman -Syu`，确认版本变化、用户配置保留、系统仍可启动；同时验证一次 Arch 官方仓库的 `-Syu` 与缓存降级恢复。
+6. **滚动更新验证（进行中）**：已安装系统已实测 `pacman -Syu` 同步 `mote` 数据库、升级 Arch 官方包并从 Pages 签名仓库下载/验签/重装 `mote-branding 0.1.0-3`（截图见证据）；尚未向 `[mote]` 发布更高版本 `pkgrel` 来演示版本号升级，这一步需要下一次仓库发布。
 
 ## 没有 GitHub Pages / 代理时的局域网预览
 
@@ -32,7 +33,7 @@
 ```sh
 scripts/build-packages.sh
 python3 -m http.server 8000 --directory dist/repo
-# 构建镜像时：
+# 构建镜像时（同时需要 MOTE_REPO_KEYRING 指向与包仓库匹配的公钥）：
 MOTE_UNSIGNED_DEV=1 MOTE_REPO_URL=http://<构建机局域网IP>:8000/x86_64 scripts/build-iso.sh --build-packages
 ```
 
@@ -47,6 +48,6 @@ MOTE_UNSIGNED_DEV=1 MOTE_REPO_URL=http://<构建机局域网IP>:8000/x86_64 scri
 
 ## 风险与边界
 
-- 开发预览的 `Optional TrustAll` 只用于一次性测试机/VM，**不可发布**；发布必须补齐 `mote-keyring` 并改用 `Required DatabaseOptional`。
+- 目标 `[mote]` 默认使用 `Required DatabaseOptional`，公钥由 ISO 携带并由安装器导入目标 keyring 本地签名；只有显式设置 `MOTE_REPO_SIGLEVEL="Optional TrustAll"` 才放宽，用于一次性测试，**不可发布**。
 - 仓库发布只有在 `MOTE_GPG_PRIVATE_KEY` 配置后才生效；私钥不入库/镜像/日志。
 - 本路径不承诺时间表；先完成最小 VM 体验，再扩展到桌面完整验收与性能预算。
