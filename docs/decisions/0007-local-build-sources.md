@@ -55,7 +55,7 @@
 - **未实现/明确限制**：
   - 隔离构建的默认网络仍可用（下载源码需要），只有显式 `--offline` 才 `--unshare-net`；`bwrap` 不可用时拒绝真实构建（不静默回退宿主构建）；
   - `local install` 当前只支持单一产物包（多产物/split 包拒绝）；同名冲突仅以 `pkgbase` 查询官方/[mote] 仓库，不解析产物内部包名；本地包未签名，仅靠清单记录 SHA-256 校验；
-  - 未实现 GUI PKGBUILD 审阅页、GitHub Release 资产获取与 GUI 入口；`fetch-github --ref` 仅支持 git 分支/标签，不解析 release 资产；AUR/GitHub 更新检查按最新 PKGBUILD 的 `pkgver-pkgrel` 与清单中的 `installed_version` 简单比较，不解析 epoch/复杂版本语义，也不自动更新；
+  - 已实现只读 GUI 审阅页（Mote Software 顶栏「本地来源」）：显示本地清单条目、已审阅快照解析与 PKGBUILD 文本；不执行 fetch/build/install，不修改清单；但尚无 GUI 构建/安装操作入口、GitHub Release 资产获取；`fetch-github --ref` 仅支持 git 分支/标签，不解析 release 资产；AUR/GitHub 更新检查按最新 PKGBUILD 的 `pkgver-pkgrel` 与清单中的 `installed_version` 简单比较，不解析 epoch/复杂版本语义，也不自动更新；
   - `local build` 不检查/安装 `makedepends` 与 `depends`，缺少构建依赖时由 makepkg 失败并按错误返回；
   - 未在 Arch/一次性 UEFI VM 中实测真实 bwrap + makepkg 构建与 `pacman -U` 安装；测试使用假 bwrap/makepkg/pacman/pkexec，仅验证命令组装、门禁与输出解析。
 - 不改变现有 `catalog.toml`、安装器、`mote-software` 默认安装/卸载流程。
