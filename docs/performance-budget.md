@@ -47,6 +47,20 @@
 
 说明与限制：单个组件 PSS 不能相加当作整机内存；本机未安装 Ironbar、Thunar、`mote-shell`/`mote-launcher`/`mote-settings`/`mote-software`，因此没有自研 vs 上游对照；首帧/首次操作延迟、多组件叠加、挂载真实面板后的内存与唤醒仍待测。此表只证明参考机上的上游最小栈空载占用，不是 Arch/Mote 正式成绩。
 
+### 1.3 Arch VM foot 1.28.0 初步实测（2026-12-18，QEMU TCG / headless labwc，非正式成绩）
+
+一次性的 Arch VM（`foot 1.28.0-2`、`labwc 0.20.3-2`、`grim 1.5.0-2`、`fcitx5 5.1.25-1`、`noto-fonts-cjk 20240730-1`，kernel `7.3.9-arch1-1`，语言 `zh_CN.UTF-8`），使用 Mote `foot.ini` 副本，headless labwc + `WLR_RENDERER=pixman`。脚本 `tests/desktop/foot-bench`，原始日志与截图：[evidence/foot-terminal](evidence/foot-terminal/README.md)。
+
+| 项目 | 结果 | 口径/限制 |
+| --- | --- | --- |
+| 启动到命令可执行 | p50 689.43 ms（min 250.99 / max 880.52，5 次） | foot 启动 → `sh -c` 写 marker；不是合成器首帧延迟 |
+| 30 秒空闲 | foot PSS 峰值 12.11 MiB；CPU 0.0000 s；上下文切换 0 / 0 | 单进程 `/proc/<pid>` 采样，不是整机内存 |
+| PTY 流吞吐 | 8 MiB 用 2028.991 ms，3.94 MiB/s | `cat` 写满 PTY 到 foot reader 完成；TCG/pixman 下仅作相对参考 |
+| 中文/CJK | 视觉烟雾通过（`cjk.png`） | 无 OCR/缺字断言；fcitx5 profile 加载 `pinyin` addon，无按键注入 |
+| 终端图形协议 | Sixel 通过（红色像素 1152）；Kitty graphics 未渲染（0） | foot 仅支持 Sixel，不支持 Kitty 图形协议；需要 Kitty 图形的工具需单独选型 |
+
+限制：QEMU TCG、headless/pixman 与未加载 Mote 主题的测试会话不能产生正式性能或 UI 成绩；不能替代 HP t628/Arch 真机的 20 次冷/暖缓存采样、合成器首帧探针和真实输入法测试。
+
 ## 2. 指标定义与测量方法
 
 ### 2.1 系统冷启动

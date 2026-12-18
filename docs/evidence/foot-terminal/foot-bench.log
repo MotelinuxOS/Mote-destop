@@ -1,0 +1,10 @@
+foot_bench: version="foot version: 1.28.0 (Sep 08 2026, branch 'makepkg') +pgo +ime +graphemes +toplevel-tag +blur -assertions" wayland="wayland-0" kernel="7.3.9-arch1-1"
+foot_bench_env: cpu="QEMU TCG CPU version 2.5+" lang="zh_CN.UTF-8" renderer=headless-labwc/pixman foot_config="/tmp/mote-foot.ini"
+startup: command_ready_ms min=250.99 p50=689.43 max=880.52 runs=5
+idle: duration_s=30 pss_peak_mib=12.11 cpu_s=0.0000 ctxt_voluntary=0 ctxt_nonvoluntary=0
+stream: payload_mib=8 bytes=8388608 complete_ms=2028.991 throughput_mib_s=3.94
+cjk: output_ok=yes screenshot_bytes=9825 (visual smoke only; no OCR)
+ime: profile=keyboard-us+pinyin pinyin_addon_loaded=yes profile_kept=yes (no synthetic key injection)
+sixel: red_pixels=1152 rendered=yes
+kitty_graphics: red_pixels=0 rendered=no (foot supports Sixel only; expected no)
+note: headless labwc/pixman VM measurement; not formal Arch/hardware acceptance or first-frame latency.

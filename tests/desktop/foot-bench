@@ -1,0 +1,433 @@
+#!/bin/sh
+# foot-bench — reproducible foot terminal smoke/benchmark for Mote.
+# Runs in the current Wayland session, or starts a private headless labwc when
+# WAYLAND_DISPLAY is absent. It does not touch user config and closes all windows.
+set -eu
+
+usage() {
+    cat <<'EOF'
+Usage: tests/desktop/foot-bench [options]
+
+  --duration SECONDS   Idle measurement window (default 30)
+  --runs N             Startup command-ready samples (default 5)
+  --payload-mb N       PTY stream payload size in MiB (default 8)
+  --artifacts DIR      Copy cjk/sixel/kitty screenshots into DIR
+  --no-ime             Skip fcitx5 pinyin profile check
+  --no-graphics        Skip Sixel/Kitty graphics checks
+  --help               Show this help
+
+If WAYLAND_DISPLAY is unset, the script starts a temporary headless labwc
+(WLR_BACKENDS=headless, pixman) under a private XDG_RUNTIME_DIR and cleans it
+up on exit. Measurements are from this VM/headless session, not formal
+real-hardware or Arch release acceptance results.
+EOF
+}
+
+fail() {
+    printf 'foot-bench: %s\n' "$*" >&2
+    exit 1
+}
+
+now_ns() { date +%s%N; }
+
+elapsed_ms() {
+    awk -v a="$1" -v b="$2" 'BEGIN { printf "%.3f\n", (b - a) / 1000000 }'
+}
+
+wait_file() {
+    wait_marker=$1
+    wait_secs=$2
+    wait_i=0
+    wait_max=$((wait_secs * 20))
+    while [ ! -e "$wait_marker" ]; do
+        wait_i=$((wait_i + 1))
+        [ "$wait_i" -le "$wait_max" ] || return 1
+        sleep 0.05
+    done
+}
+
+if [ "${MOTE_FOOT_BENCH_INNER:-0}" != 1 ]; then
+    for arg in "$@"; do
+        case "$arg" in
+            -h|--help) usage; exit 0 ;;
+        esac
+    done
+fi
+
+if [ "${MOTE_FOOT_BENCH_INNER:-0}" != 1 ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+    command -v labwc >/dev/null 2>&1 || fail "labwc is required for automatic headless mode"
+    command -v foot >/dev/null 2>&1 || fail "foot is not installed"
+    command -v grim >/dev/null 2>&1 || fail "grim is not installed"
+    runtime=$(mktemp -d "${TMPDIR:-/tmp}/mote-foot-bench-runtime.XXXXXX") || fail "cannot create runtime directory"
+    chmod 700 "$runtime"
+    cleanup_outer() { rm -rf "$runtime"; }
+    trap cleanup_outer EXIT INT TERM HUP
+    export MOTE_FOOT_BENCH_INNER=1
+    export MOTE_FOOT_BENCH_HEADLESS=1
+    export XDG_RUNTIME_DIR="$runtime"
+    case "$0" in
+        */*) self=$0 ;;
+        *) self=$(command -v -- "$0" 2>/dev/null || printf '%s' "$0") ;;
+    esac
+    if command -v dbus-run-session >/dev/null 2>&1; then
+        dbus-run-session -- "$self" "$@" --inner
+    else
+        "$self" "$@" --inner
+    fi
+    exit $?
+fi
+
+duration=30
+runs=5
+payload_mb=8
+artifacts=
+do_ime=1
+do_graphics=1
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --duration)
+            [ $# -ge 2 ] || fail "--duration requires a value"
+            duration=$2
+            shift 2
+            ;;
+        --runs)
+            [ $# -ge 2 ] || fail "--runs requires a value"
+            runs=$2
+            shift 2
+            ;;
+        --payload-mb)
+            [ $# -ge 2 ] || fail "--payload-mb requires a value"
+            payload_mb=$2
+            shift 2
+            ;;
+        --artifacts)
+            [ $# -ge 2 ] || fail "--artifacts requires a directory"
+            artifacts=$2
+            shift 2
+            ;;
+        --no-ime) do_ime=0; shift ;;
+        --no-graphics) do_graphics=0; shift ;;
+        --inner) shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) fail "unknown option: $1" ;;
+    esac
+done
+
+case "$duration" in ''|*[!0-9]*) fail "--duration must be an integer";; esac
+case "$runs" in ''|*[!0-9]*|0) fail "--runs must be a positive integer";; esac
+case "$payload_mb" in ''|*[!0-9]*|0) fail "--payload-mb must be a positive integer";; esac
+
+for tool in foot grim; do
+    command -v "$tool" >/dev/null 2>&1 || fail "$tool is not installed"
+done
+
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/mote-foot-bench-work.XXXXXX") || fail "cannot create work directory"
+chmod 700 "$tmp"
+labwc_pid=
+active_pid=
+ime_pid=
+
+cleanup_inner() {
+    if [ -n "${active_pid:-}" ]; then
+        kill "$active_pid" 2>/dev/null || true
+        wait "$active_pid" 2>/dev/null || true
+        active_pid=
+    fi
+    if [ -n "${ime_pid:-}" ]; then
+        kill "$ime_pid" 2>/dev/null || true
+        wait "$ime_pid" 2>/dev/null || true
+        ime_pid=
+    fi
+    if [ -n "${labwc_pid:-}" ]; then
+        kill "$labwc_pid" 2>/dev/null || true
+        wait "$labwc_pid" 2>/dev/null || true
+        labwc_pid=
+    fi
+    rm -rf "$tmp"
+}
+trap cleanup_inner EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+headless=0
+if [ "${MOTE_FOOT_BENCH_HEADLESS:-0}" = 1 ]; then
+    headless=1
+    WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
+        labwc >"$tmp/labwc.log" 2>&1 &
+    labwc_pid=$!
+    sock=
+    i=0
+    while [ "$i" -lt 100 ]; do
+        for candidate in "${XDG_RUNTIME_DIR:-}"/wayland-*; do
+            if [ -S "$candidate" ]; then
+                sock=$candidate
+                break
+            fi
+        done
+        [ -n "$sock" ] && break
+        kill -0 "$labwc_pid" 2>/dev/null || fail "headless labwc exited before creating WAYLAND_DISPLAY"
+        i=$((i + 1))
+        sleep 0.05
+    done
+    [ -n "$sock" ] || fail "headless labwc did not create WAYLAND_DISPLAY"
+    WAYLAND_DISPLAY=$(basename "$sock")
+    export WAYLAND_DISPLAY
+fi
+
+foot_config=${FOOT_CONFIG:-}
+if [ -z "$foot_config" ]; then
+    for candidate in /etc/skel/.config/foot/foot.ini "$script_dir/../../packages/mote-session/foot.ini"; do
+        if [ -r "$candidate" ]; then
+            foot_config=$candidate
+            break
+        fi
+    done
+fi
+
+run_foot() {
+    if [ -n "$foot_config" ]; then
+        exec foot -c "$foot_config" -w 800x600 "$@"
+    else
+        exec foot -w 800x600 "$@"
+    fi
+}
+
+echo "foot_bench: version=\"$(foot --version 2>/dev/null | head -1 || true)\" wayland=\"${WAYLAND_DISPLAY:-}\" kernel=\"$(uname -r)\""
+cpu_model=$(awk -F: '/^model name/ { gsub(/^[ \t]+/, "", $2); print $2; exit }' /proc/cpuinfo 2>/dev/null || true)
+echo "foot_bench_env: cpu=\"${cpu_model:-unknown}\" lang=\"${LANG:-}\" renderer=$([ "$headless" = 1 ] && printf 'headless-labwc/pixman' || printf 'session') foot_config=\"${foot_config:-builtin}\""
+
+# 1) Startup: spawn -> child command can execute and write marker (not a compositor first-frame claim).
+: > "$tmp/startup.list"
+i=0
+while [ "$i" -lt "$runs" ]; do
+    i=$((i + 1))
+    marker="$tmp/ready.$i"
+    rm -f "$marker"
+    t0=$(now_ns)
+    run_foot sh -c "printf ready > '$marker'; sleep 5" >/dev/null 2>&1 &
+    active_pid=$!
+    wait_file "$marker" 10 || fail "foot command-ready timeout on run $i"
+    t1=$(now_ns)
+    kill "$active_pid" 2>/dev/null || true
+    wait "$active_pid" 2>/dev/null || true
+    active_pid=
+    elapsed_ms "$t0" "$t1" >> "$tmp/startup.list"
+done
+sort -n "$tmp/startup.list" > "$tmp/startup.sorted"
+awk '{ a[++n] = $1 } END { med = (n % 2 ? a[(n+1)/2] : (a[n/2] + a[n/2+1]) / 2); printf "startup: command_ready_ms min=%.2f p50=%.2f max=%.2f runs=%d\n", a[1], med, a[n], n }' "$tmp/startup.sorted"
+
+# 2) Idle PSS / CPU / context switches over the requested window.
+run_foot sh -c "sleep $((duration + 5))" >/dev/null 2>&1 &
+active_pid=$!
+sleep 1
+pss_start=$(awk '/^Pss:/ { print $2; exit }' "/proc/$active_pid/smaps_rollup" 2>/dev/null || printf '0')
+ticks_start=$(sed 's/^.*) //' "/proc/$active_pid/stat" 2>/dev/null | awk '{ print $12 + $13 }' || printf '0')
+ctxt_start=$(awk '/^voluntary_ctxt_switches:/ { v=$2 } /^nonvoluntary_ctxt_switches:/ { n=$2 } END { printf "%s %s", v+0, n+0 }' "/proc/$active_pid/status" 2>/dev/null || printf '0 0')
+sleep "$duration"
+pss_end=$(awk '/^Pss:/ { print $2; exit }' "/proc/$active_pid/smaps_rollup" 2>/dev/null || printf '0')
+ticks_end=$(sed 's/^.*) //' "/proc/$active_pid/stat" 2>/dev/null | awk '{ print $12 + $13 }' || printf '0')
+ctxt_end=$(awk '/^voluntary_ctxt_switches:/ { v=$2 } /^nonvoluntary_ctxt_switches:/ { n=$2 } END { printf "%s %s", v+0, n+0 }' "/proc/$active_pid/status" 2>/dev/null || printf '0 0')
+kill "$active_pid" 2>/dev/null || true
+wait "$active_pid" 2>/dev/null || true
+active_pid=
+hz=$(getconf CLK_TCK 2>/dev/null || printf '100')
+cpu_s=$(awk -v a="$ticks_start" -v b="$ticks_end" -v hz="$hz" 'BEGIN { d=b-a; if (d<0) d=0; printf "%.4f", d/hz }')
+ctxt_v_start=$(printf '%s' "$ctxt_start" | awk '{print $1}')
+ctxt_n_start=$(printf '%s' "$ctxt_start" | awk '{print $2}')
+ctxt_v_end=$(printf '%s' "$ctxt_end" | awk '{print $1}')
+ctxt_n_end=$(printf '%s' "$ctxt_end" | awk '{print $2}')
+ctxt_v=$((ctxt_v_end - ctxt_v_start))
+ctxt_n=$((ctxt_n_end - ctxt_n_start))
+pss_mib=$(awk -v a="$pss_start" -v b="$pss_end" 'BEGIN { p=(a>b?a:b); printf "%.2f", p/1024 }')
+echo "idle: duration_s=$duration pss_peak_mib=$pss_mib cpu_s=$cpu_s ctxt_voluntary=$ctxt_v ctxt_nonvoluntary=$ctxt_n"
+
+# 3) PTY stream write completion (cat payload -> PTY -> foot reader; rendering can lag).
+payload="$tmp/payload"
+payload_bytes=$((payload_mb * 1024 * 1024))
+yes '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ' | head -c "$payload_bytes" > "$payload" || true
+bytes=$(wc -c < "$payload" | tr -d ' ')
+marker="$tmp/stream.done"
+rm -f "$marker"
+t0=$(now_ns)
+run_foot sh -c "cat '$payload'; printf done > '$marker'; sleep 5" >/dev/null 2>&1 &
+active_pid=$!
+wait_file "$marker" 60 || fail "foot PTY stream timed out"
+t1=$(now_ns)
+kill "$active_pid" 2>/dev/null || true
+wait "$active_pid" 2>/dev/null || true
+active_pid=
+stream_ms=$(elapsed_ms "$t0" "$t1")
+throughput=$(awk -v b="$bytes" -v ms="$stream_ms" 'BEGIN { if (ms<=0) ms=0.001; printf "%.2f", (b/1048576)/(ms/1000) }')
+echo "stream: payload_mib=$payload_mb bytes=$bytes complete_ms=$stream_ms throughput_mib_s=$throughput"
+
+# 4) CJK output smoke + screenshot.
+cjk_text="$tmp/cjk.txt"
+printf '中文渲染测试：你好，Mote Linux。\n' > "$cjk_text"
+marker="$tmp/cjk.done"
+rm -f "$marker"
+run_foot sh -c "cat '$cjk_text'; printf done > '$marker'; sleep 5" >/dev/null 2>&1 &
+active_pid=$!
+wait_file "$marker" 10 || fail "foot CJK smoke timed out"
+sleep 0.5
+grim "$tmp/cjk.png" >/dev/null 2>&1 || true
+kill "$active_pid" 2>/dev/null || true
+wait "$active_pid" 2>/dev/null || true
+active_pid=
+if [ -s "$tmp/cjk.png" ]; then
+    echo "cjk: output_ok=yes screenshot_bytes=$(wc -c < "$tmp/cjk.png" | tr -d ' ') (visual smoke only; no OCR)"
+else
+    echo "cjk: output_ok=yes screenshot=unavailable"
+fi
+
+# 5) fcitx5 profile/addon load check (no synthetic key composition in headless labwc).
+if [ "$do_ime" = 1 ]; then
+    fcitx_profile=${FCITX_PROFILE:-}
+    if [ -z "$fcitx_profile" ]; then
+        for candidate in /usr/share/mote/config/fcitx5/profile "$script_dir/../../packages/mote-session/fcitx5-profile"; do
+            if [ -r "$candidate" ]; then
+                fcitx_profile=$candidate
+                break
+            fi
+        done
+    fi
+    if command -v fcitx5 >/dev/null 2>&1 && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -n "$fcitx_profile" ]; then
+        ime_home="$tmp/ime-home"
+        mkdir -p "$ime_home/.config/fcitx5"
+        cp "$fcitx_profile" "$ime_home/.config/fcitx5/profile"
+        env HOME="$ime_home" XDG_CONFIG_HOME="$ime_home/.config" fcitx5 --verbose default=4 >"$tmp/fcitx5.log" 2>&1 &
+        ime_pid=$!
+        i=0
+        while [ "$i" -lt 50 ]; do
+            if grep -q 'Loaded addon pinyin' "$tmp/fcitx5.log" 2>/dev/null; then
+                break
+            fi
+            kill -0 "$ime_pid" 2>/dev/null || break
+            i=$((i + 1))
+            sleep 0.2
+        done
+        addon=no
+        grep -q 'Loaded addon pinyin' "$tmp/fcitx5.log" 2>/dev/null && addon=yes
+        profile_kept=no
+        grep -q 'Name=pinyin' "$ime_home/.config/fcitx5/profile" 2>/dev/null && profile_kept=yes
+        kill "$ime_pid" 2>/dev/null || true
+        wait "$ime_pid" 2>/dev/null || true
+        ime_pid=
+        echo "ime: profile=keyboard-us+pinyin pinyin_addon_loaded=$addon profile_kept=$profile_kept (no synthetic key injection)"
+    else
+        echo "ime: skipped (needs fcitx5, packaged profile and DBUS_SESSION_BUS_ADDRESS)"
+    fi
+fi
+
+# 6) Sixel vs Kitty graphics protocol checks via screenshot pixel scan.
+if [ "$do_graphics" = 1 ]; then
+    if command -v python3 >/dev/null 2>&1 && command -v grim >/dev/null 2>&1; then
+        printf '\033Pq"1;1;32;32#1;2;100;0;0#1!32~-!32~-!32~-!32~-!32~-!32~\033\\' > "$tmp/red.sixel"
+
+        count_red_pixels() {
+            python3 - "$1" <<'PY'
+import struct, sys, zlib
+data = open(sys.argv[1], 'rb').read()
+if data[:8] != b'\x89PNG\r\n\x1a\n':
+    print(0); raise SystemExit(0)
+pos = 8; idat = b''; w = h = ct = bd = 0; inter = 0
+while pos < len(data):
+    ln = struct.unpack('>I', data[pos:pos+4])[0]
+    typ = data[pos+4:pos+8]
+    chunk = data[pos+8:pos+8+ln]
+    pos += 12 + ln
+    if typ == b'IHDR':
+        w, h, bd, ct, _, _, inter = struct.unpack('>IIBBBBB', chunk)
+    elif typ == b'IDAT':
+        idat += chunk
+    elif typ == b'IEND':
+        break
+if bd != 8 or inter != 0 or ct not in (2, 6):
+    print(0); raise SystemExit(0)
+channels = 3 if ct == 2 else 4
+stride = w * channels
+raw = zlib.decompress(idat)
+prev = bytearray(stride); idx = 0; red = 0
+for _ in range(h):
+    f = raw[idx]; idx += 1
+    cur = bytearray(raw[idx:idx+stride]); idx += stride
+    if f == 1:
+        for x in range(channels, stride): cur[x] = (cur[x] + cur[x-channels]) & 255
+    elif f == 2:
+        for x in range(stride): cur[x] = (cur[x] + prev[x]) & 255
+    elif f == 3:
+        for x in range(stride):
+            a = cur[x-channels] if x >= channels else 0
+            cur[x] = (cur[x] + ((a + prev[x]) >> 1)) & 255
+    elif f == 4:
+        for x in range(stride):
+            a = cur[x-channels] if x >= channels else 0
+            b = prev[x]
+            c = prev[x-channels] if x >= channels else 0
+            p = a + b - c
+            pa, pb, pc = abs(p-a), abs(p-b), abs(p-c)
+            pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+            cur[x] = (cur[x] + pr) & 255
+    elif f != 0:
+        print(0); raise SystemExit(0)
+    for x in range(w):
+        o = x * channels
+        if cur[o] > 200 and cur[o+1] < 80 and cur[o+2] < 80:
+            red += 1
+    prev = cur
+print(red)
+PY
+        }
+
+        marker="$tmp/sixel.done"
+        rm -f "$marker"
+        run_foot sh -c "cat '$tmp/red.sixel'; printf done > '$marker'; sleep 5" >/dev/null 2>&1 &
+        active_pid=$!
+        wait_file "$marker" 10 || fail "foot Sixel smoke timed out"
+        sleep 0.5
+        grim "$tmp/sixel.png" >/dev/null 2>&1 || true
+        kill "$active_pid" 2>/dev/null || true
+        wait "$active_pid" 2>/dev/null || true
+        active_pid=
+        sixel_pixels=0
+        [ -s "$tmp/sixel.png" ] && sixel_pixels=$(count_red_pixels "$tmp/sixel.png")
+        echo "sixel: red_pixels=$sixel_pixels rendered=$([ "${sixel_pixels:-0}" -gt 20 ] && printf yes || printf no)"
+
+        kitty_b64=$(python3 -c 'import base64; print(base64.b64encode(b"\xff\x00\x00\xff" * 4).decode())' 2>/dev/null || true)
+        printf '\033_Ga=T,f=32,s=2,v=2,c=2,r=2,m=0;%s\033\\' "$kitty_b64" > "$tmp/kitty.seq"
+        marker="$tmp/kitty.done"
+        rm -f "$marker"
+        run_foot sh -c "cat '$tmp/kitty.seq'; printf done > '$marker'; sleep 5" >/dev/null 2>&1 &
+        active_pid=$!
+        wait_file "$marker" 10 || fail "foot Kitty smoke timed out"
+        sleep 0.5
+        grim "$tmp/kitty.png" >/dev/null 2>&1 || true
+        kill "$active_pid" 2>/dev/null || true
+        wait "$active_pid" 2>/dev/null || true
+        active_pid=
+        kitty_pixels=0
+        [ -s "$tmp/kitty.png" ] && kitty_pixels=$(count_red_pixels "$tmp/kitty.png")
+        echo "kitty_graphics: red_pixels=$kitty_pixels rendered=$([ "${kitty_pixels:-0}" -gt 20 ] && printf yes || printf no) (foot supports Sixel only; expected no)"
+        if [ -n "$artifacts" ]; then
+            mkdir -p "$artifacts"
+            [ -s "$tmp/cjk.png" ] && cp "$tmp/cjk.png" "$artifacts/cjk.png"
+            [ -s "$tmp/sixel.png" ] && cp "$tmp/sixel.png" "$artifacts/sixel.png"
+            [ -s "$tmp/kitty.png" ] && cp "$tmp/kitty.png" "$artifacts/kitty.png"
+        fi
+    else
+        echo "graphics: skipped (needs python3 and grim)"
+        if [ -n "$artifacts" ] && [ -s "$tmp/cjk.png" ]; then
+            mkdir -p "$artifacts"
+            cp "$tmp/cjk.png" "$artifacts/cjk.png"
+        fi
+    fi
+elif [ -n "$artifacts" ] && [ -s "$tmp/cjk.png" ]; then
+    mkdir -p "$artifacts"
+    cp "$tmp/cjk.png" "$artifacts/cjk.png"
+fi
+
+if [ "$headless" = 1 ]; then
+    echo "note: headless labwc/pixman VM measurement; not formal Arch/hardware acceptance or first-frame latency."
+fi

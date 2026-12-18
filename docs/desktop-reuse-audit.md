@@ -56,7 +56,7 @@
 | 面板 / 顶栏 | Ironbar | `extra` 0.19.1-2，Rust/GTK4/layer-shell，15 depends；已在 `mote-desktop` 默认依赖；不自研面板 |
 | 启动器 | fuzzel | `extra` 1.15.0-5，9 depends；HP t628 隔离空载 8.34 MiB PSS / 30 s，0 CPU；支持 layer-shell |
 | 通知 | mako | `extra` 1.11.0-1，7 depends；HP t628 隔离空载 1.76 MiB / 30 s；不自研通知服务 |
-| 终端 | foot | `extra` 1.28.0-2，8 depends；HP t628 单窗口 10.39 MiB / 30 s |
+| 终端 | foot | `extra` 1.28.0-2，8 depends；HP t628 单窗口 10.39 MiB / 30 s；2026-12-18 Arch VM headless 初步实测 12.11 MiB / 30 s、Sixel 支持、Kitty graphics 不支持（见 [foot-terminal](evidence/foot-terminal/README.md)，非正式成绩） |
 | 登录 | greetd + greetd-tuigreet | 已在 `mote-desktop`/`mote-session`；不自研认证界面 |
 | 锁屏 / 空闲 | swaylock + swayidle | `extra`，依赖 5 / 2 个（wayland/pam/cairo；systemd/wayland）；wlroots/Labwc 原生组合，不引入新协议栈 |
 | 网络栈 | systemd-networkd + iwd；Wi-Fi 管理用 `impala`（TUI） | `impala` 0.9.0-1 在 `extra` 且依赖 `iwd`；保持无 NetworkManager，不采用 `mote-shell` 现有 `nmcli`/Wi-Fi 保存配置路径 |

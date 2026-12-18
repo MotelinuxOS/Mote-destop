@@ -85,6 +85,11 @@ grep -q 'border.width: 1' packages/mote-session/themerc || fail "Mote Labwc them
 grep -q 'radius=0' packages/mote-session/fuzzel.ini || fail "fuzzel defaults must use square corners"
 grep -q 'border-radius=0' packages/mote-session/mako.ini || fail "mako defaults must use square corners"
 grep -q '^background=0c0e13' packages/mote-session/foot.ini || fail "foot defaults lack Mote background"
+[ -x tests/desktop/foot-bench ] || fail "foot-bench is not executable"
+sh -n tests/desktop/foot-bench || fail "foot-bench shell syntax error"
+tests/desktop/foot-bench --help >/dev/null || fail "foot-bench --help failed"
+grep -q 'WLR_BACKENDS=headless' tests/desktop/foot-bench || fail "foot-bench lacks headless isolation path"
+grep -q 'kitty_graphics' tests/desktop/foot-bench || fail "foot-bench lacks Kitty protocol check"
 [ -s packages/mote-session/mote-grid.svg ] || fail "missing Mote Grid wallpaper source"
 
 # Verify PKGBUILD source checksums include the new wrapper.
