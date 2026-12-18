@@ -1,6 +1,6 @@
 pkgname=mote-session
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Mote Linux Labwc session wrapper, desktop defaults and baseline network config"
 arch=('any')
 url="https://github.com/MotelinuxOS/mote-desktop"
@@ -9,11 +9,11 @@ makedepends=('librsvg' 'fontconfig' 'ttf-dejavu')
 optdepends=(
     'swaybg: default Mote Grid wallpaper'
     'mote-screensaver: Mote Grid idle screensaver animation'
-    'mote-shell: optional native CPUI top bar provider (mote-bar provider=mote-shell)'
 )
 depends=(
     'labwc'
     'ironbar'
+    'mote-shell'
     'fuzzel'
     'mako'
     'foot'
@@ -132,7 +132,7 @@ sha256sums=(
     '56f120e56e905a08bd6ccf625f28a8c29e796c3cb0d674df38b1581ac7794d30'
     'b4f2a48871c58d27d7c6b8095613218e7cd25ae10c80108a8c82b9333bb65e64'
     '1f43952ac37c8cfc0cc16747b9239f01276c8ae69608aff3d309629c8a9ff74c'
-    '87e1d1a4f9306fdb754a177b7d69c4cec579a3aa03f80d4bfec7a0c16c3fccf4'
+    '92f9f6f7b1ace5627742a00a0443c76032441bc908eed6e4a81e9b3957db472b'
     '538696d2e56b4e685485f3f54bc9d0ee15249eed387f5cfe8e5dfd108b74bf28'
     'aaa0eaba675652136c72c4f37e6d6978eadf2504f7621c02c33c928cd55532d6'
     'b6bb3c55b78054128847efad369c118fab7bbcfe4557ced25f060b98290fa50b'

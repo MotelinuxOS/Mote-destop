@@ -49,7 +49,7 @@
 - **用户级 tray/图标/标题**：事件频率高、数据不可信 → 采用“事件只做触发，状态快照为准”，批量合并 + 增量更新 + 静默/最长延迟全量校准；所有内存结构有硬上限；不让事件回调直接操纵系统。
 - **系统级状态**：变化频率低、读取有权限/延迟成本 → 只在用户打开/操作控制中心时按需读取；优先直接只读 sysfs 或标准 D-Bus 属性；写入必须经授权路径；缺服务/缺权限表现为不可用而不是崩溃或提权。
 - **系统→UI 单向快照**：系统读取结果经 `State` 白名单进入 UI；UI 动作经 `Action` 枚举再调用系统，不在渲染/绘制阶段读取系统状态（除整分钟顺带电池读取）。
-- **配置与策略层**：用户配置和系统状态不混写；CLI 与 GUI 共用同一解析/校验/写入逻辑；不新增常驻更新服务。provider 选择属于用户配置 `$XDG_CONFIG_HOME/mote/bar`（白名单 `ironbar|mote-shell`），默认 `ironbar`，原生 provider 不可用/崩溃自动回退。
+- **配置与策略层**：用户配置和系统状态不混写；CLI 与 GUI 共用同一解析/校验/写入逻辑；不新增常驻更新服务。provider 选择属于用户配置 `$XDG_CONFIG_HOME/mote/bar`（白名单 `ironbar|mote-shell`），默认 `mote-shell`，原生 provider 不可用/崩溃自动回退 Ironbar，`mote-config bar.provider` 提供受控切换。
 
 ## 5. 剩余优化空间（按优先级）
 
@@ -58,7 +58,7 @@
 3. **更细的速率控制**：为单个 address 设置更新配额/退避，防止单个恶意 app 高频残影影响其他 item；合并窗口后只在状态实际变化时读/画（已有 diff）。
 4. **内存细节**：`SlotPool` 当前按 `W*H*4`（约 675 KiB）初始化，可改为按面板/弹层实际大小按需分配；`mote-shell` 基线已约 11.6–13.2 MiB PSS，远低于 Ironbar（约 143–208 MiB），但应持续保持不引入新常驻分配。
 5. **DBusMenu/右键菜单（基础版已落地）**：右键先读 SNI `Menu` 路径，调用 `AboutToShow(0)` 与 `GetLayout(0,-1,[])`，解析为最多 64 节点、深度 3、标签 80 字符（去控制字符/助记符）的树，用 CPUI context menu 渲染（子菜单/复选项/分隔符；禁用项暂不显示）；点击发送 `com.canonical.dbusmenu.Event(id,"clicked",0,0)`；失败或无菜单时回退 `ContextMenu(0,0)`。菜单只在用户打开时拉取，不常驻；菜单服务调用有 2 秒超时。尚未验证真实第三方菜单与图标字段。
-6. **打包与 provider**：把 `mote-shell` 加入可选包/`mote-bar` provider 选择，先用配置开关/显式启动，不悄悄替换默认 Ironbar；systemd user unit 限定最小权限，不加常驻守护进程。
+6. **打包与 provider（已落地）**：`mote-shell` 已进入 `mote-session`/`mote-desktop` 依赖并作为 `mote-bar` 默认 provider，Ironbar 作为自动回退与显式替代；systemd user unit 限定最小权限，不加常驻守护进程。
 7. **真实环境复测**：在已安装 Mote/HP t628 上测 idle PSS、唤醒、首帧/延迟、多 tray 应用与 DBusMenu 互操作，补齐 16 项以上压力与长时间会话（锁屏/重登/切换）生命周期。
 
 ## 5.1 极端输入下的资源硬上限

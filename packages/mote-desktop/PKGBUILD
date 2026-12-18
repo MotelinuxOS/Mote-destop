@@ -1,6 +1,6 @@
 pkgname=mote-desktop
 pkgver=0.1.0
-pkgrel=3
+pkgrel=4
 pkgdesc="Mote Linux desktop baseline (meta package)"
 arch=('any')
 url="https://github.com/MotelinuxOS/mote-desktop"
@@ -19,6 +19,7 @@ depends=(
     'fastfetch'
     'labwc'
     'ironbar'
+    'mote-shell'
     'fuzzel'
     'mako'
     'foot'

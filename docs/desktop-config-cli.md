@@ -48,7 +48,7 @@ mote-config diff                          # 当前值 vs 默认值
 mote-config build-receipt [--json]        # 读取 /usr/share/mote/build-receipt.json，用离线公钥环验签并展示构建来源
 ```
 
-`--reload` 自动重启组件尚未实现；`set`/`unset` 只返回 `reload: relogin|next-launch|reboot|wallpaper|none` 提示。`wallpaper.*` 修改后由 `mote-wallpaper apply` 显式切换当前会话（无守护进程）。`bar.provider` 写入 `$XDG_CONFIG_HOME/mote/bar`，选择 `ironbar`（默认）或实验性 `mote-shell`（需在 PATH 安装）；`mote-session-control apply` 重启 `mote-bar.service` 时生效，provider 缺失或反复崩溃会自动回退 Ironbar。`screensaver.*` 由 `mote-idle` 在下次登录启动 `swayidle` 时读取；关闭屏保不会关闭 `swaylock` 空闲锁屏。`validate` 目前只校验本地文件，不接受任意路径参数。
+`--reload` 自动重启组件尚未实现；`set`/`unset` 只返回 `reload: relogin|next-launch|reboot|wallpaper|none` 提示。`wallpaper.*` 修改后由 `mote-wallpaper apply` 显式切换当前会话（无守护进程）。`bar.provider` 写入 `$XDG_CONFIG_HOME/mote/bar`，默认 `mote-shell`（缺失/崩溃自动回退 Ironbar），也可显式设为 `ironbar`；设置 `mote-shell` 需要它在 PATH 中；`mote-session-control apply` 重启 `mote-bar.service` 时生效。`screensaver.*` 由 `mote-idle` 在下次登录启动 `swayidle` 时读取；关闭屏保不会关闭 `swaylock` 空闲锁屏。`validate` 目前只校验本地文件，不接受任意路径参数。
 
 首批键（均有现成实现或明确来源）：
 
@@ -58,7 +58,7 @@ mote-config build-receipt [--json]        # 读取 /usr/share/mote/build-receipt
 | `appearance.accent` | `mote/appearance` | `iris`、`ocean`、`mono`、`amber`、`rose`、`mint` | 同上 |
 | `appearance.motion` | `mote/appearance` | `normal`、`reduced` | 同上 |
 | `launcher.program` | `mote/launcher` | `auto`、`fuzzel`、`mote-launcher` | 下次打开启动器 |
-| `bar.provider` | `mote/bar` | `ironbar`（默认）、`mote-shell`（实验性原生 CPUI 顶栏，需可执行文件） | 重登或 `mote-session-control apply` 重启 bar；mote-shell 缺失/反复崩溃自动回退 Ironbar |
+| `bar.provider` | `mote/bar` | `mote-shell`（默认原生 CPUI 顶栏，需可执行文件）、`ironbar`（回退/手动选择） | 重登或 `mote-session-control apply` 重启 bar；mote-shell 缺失/反复崩溃自动回退 Ironbar |
 | `wallpaper.image` | `mote/wallpaper` | 绝对路径 PNG/JPEG（保存前校验可读与文件头） | `mote-wallpaper apply`（保存后立即） |
 | `wallpaper.mode` | `mote/wallpaper` | `fill`、`fit`、`stretch`、`center`、`tile` | 同上 |
 | `wallpaper.color` | `mote/wallpaper` | 六位十六进制 `RRGGBB`（无壁纸时底色） | 同上 |
@@ -99,7 +99,7 @@ mote-session-control recover [--dry-run] [--json]
 mote-session-control snapshot [--if-missing] [--quiet] [--json]
 ```
 
-- **单一 bar 所有者**：`mote-session-startup` 优先停止旧 `ironbar.service` 并启动 `mote-bar.service`（unit `Conflicts=ironbar.service`、`PartOf=graphical-session.target`、`ConditionEnvironment=WAYLAND_DISPLAY`）。`mote-bar` 用 `$XDG_RUNTIME_DIR/mote-session/bar.lock` 保证只有一个实例，真正进程由 systemd 持有，终端退出不结束它。默认启动 Ironbar；`$XDG_CONFIG_HOME/mote/bar` 的 `provider=mote-shell` 经 `mote-config bar.provider=mote-shell` 设置后启动实验性原生 CPUI 顶栏，不可用或反复崩溃回退 Ironbar。Ironbar 启动前先运行 `ironbar --validate-config`；状态写入 `$XDG_RUNTIME_DIR/mote-session/bar.state`（`starting|normal|fallback|failed|stopped`、provider、pid、reason）。
+- **单一 bar 所有者**：`mote-session-startup` 优先停止旧 `ironbar.service` 并启动 `mote-bar.service`（unit `Conflicts=ironbar.service`、`PartOf=graphical-session.target`、`ConditionEnvironment=WAYLAND_DISPLAY`）。`mote-bar` 用 `$XDG_RUNTIME_DIR/mote-session/bar.lock` 保证只有一个实例，真正进程由 systemd 持有，终端退出不结束它。默认启动原生 CPUI 顶栏 `mote-shell --panel`；`mote-shell` 缺失、退出或反复崩溃时回退 Ironbar，也可通过 `mote-config set bar.provider=ironbar` 显式换回。Ironbar 启动前先运行 `ironbar --validate-config`；状态写入 `$XDG_RUNTIME_DIR/mote-session/bar.state`（`starting|normal|fallback|failed|stopped`、provider、pid、reason）。
 - **限次重启与简化 fallback**：正常配置在 30 秒窗口内失败 3 次（或校验失败）即切换到最小 fallback 配置 `/usr/share/mote/config/ironbar/fallback.json` + `fallback.css`（仅 Mote 菜单与时钟，不依赖可选模块）；fallback 也连续失败则标记 `failed` 并退出，由 systemd `StartLimitBurst` 限制总重启次数。会话仍保留 Labwc 键盘入口、终端和注销。
 - **`apply` 语义**：先校验用户配置白名单：`mote-config validate`（存在时）、用户 `ironbar/config.json`（`ironbar --validate-config`）、用户 `foot/foot.ini`（`foot --check-config`）、用户 `fuzzel/fuzzel.ini`（`fuzzel --check-config`，对应工具已安装时）；停止旧 `ironbar.service`、当前 `mote-bar.service` 以及同一 `WAYLAND_DISPLAY`/`XDG_RUNTIME_DIR` 下的重复 `ironbar` 进程；启动 `mote-bar.service` 并等待状态为 `normal`。若启动失败或进入 `fallback`，自动从 last-good 快照回滚配置（当前坏配置先备份）并重试；成功后重新应用壁纸（`mote-wallpaper apply`）并重启 `mote-idle.service`（屏保超时/锁屏时间可即时生效），最后更新 last-good 快照。默认不触碰 `boot.splash`、系统服务或其它用户配置。
 - **自动快照与 `recover`**：首次正常启动（`snapshot --if-missing`）与每次成功 `apply` 会把用户配置白名单（`mote`、`ironbar`、`labwc`、`fuzzel`、`foot`、`mako`、`fcitx5`）保存到 `${XDG_STATE_HOME:-~/.local/state}/mote/session/last-good/`（`format=2` manifest 记录时间戳、来源与每个目录是否存在；旧版仅 `mote`/`ironbar` 的快照仍可恢复）。`recover --dry-run` 只显示计划；实际恢复前把当前白名单配置完整备份到 `.../backups/<label>-<timestamp>/`，按快照恢复目录集合（快照中不存在的白名单目录会从用户配置中移除，但保留在备份中），并回读执行同一组配置校验；校验失败自动还原刚备份的当前配置。恢复后重新启动 bar、壁纸与 idle。

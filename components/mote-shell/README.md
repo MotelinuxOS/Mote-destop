@@ -1,8 +1,8 @@
 # Mote Shell · Panel & Control Center
 
-默认只打开控制中心。原生 CPUI 顶栏为可选实验模式，未替换 Ironbar；实现分析与原生化改进点见 [Mote 自有原生顶栏研究](../../docs/mote-shell-native-bar-research.md)。
+默认只打开控制中心。原生 CPUI 顶栏现在是 Mote 的默认 `panel` provider，Ironbar 保留为自动回退与手动替代；实现分析与原生化改进点见 [Mote 自有原生顶栏研究](../../docs/mote-shell-native-bar-research.md)。
 
-可选 provider：安装 `mote-shell` 包后，在 `$XDG_CONFIG_HOME/mote/bar` 写入 `provider=mote-shell`（默认 `ironbar`）；`mote-bar.service` 会启动 `mote-shell --panel`，缺失或反复崩溃时回退 Ironbar。未写入配置时默认行为不变。CPUI 与 cpui-test 使用同一 0.4.0 源码提交 ac063fe8，依赖由 Cargo.lock 固定。未修改 Flea 或会话启动配置。
+默认 provider：`mote-bar.service` 默认启动 `mote-shell --panel`；缺失或反复崩溃时回退 Ironbar。需要显式指定时运行 `mote-config set bar.provider=mote-shell|ironbar`（写入 `$XDG_CONFIG_HOME/mote/bar`），再执行 `mote-session-control apply` 重启当前 bar。CPUI 与 cpui-test 使用同一 0.4.0 源码提交 ac063fe8，依赖由 Cargo.lock 固定。未修改 Flea 或会话启动配置。
 
 - 预览：`cargo run --locked -- --preview`。非 Linux 默认也是预览，控件只改变进程内示例值。
 - Arch 实机：`cargo run --locked`。用户操作会影响当前会话。Esc 退出。预览图见 [macOS 测试渲染](tests/snapshots/macos/control.png)。
@@ -10,7 +10,7 @@
 
 真实顶栏和控制中心在启动时读取相邻 [mote-style](../mote-style/README.md) 的共享配置，已运行的顶栏需重启才生效。预览不读取用户偏好。
 
-## 原生顶栏（实验）
+## 原生顶栏
 
 ![宽屏](tests/snapshots/macos/panel.png)
 ![紧凑](tests/snapshots/macos/panel-small.png)
@@ -27,8 +27,8 @@
 - 左侧 Mote 每次点击都按环境变量 MOTE_LAUNCHER → Mote 设置写入的 `$XDG_CONFIG_HOME/mote/launcher`（只识别 fuzzel、mote-launcher）→ 自动选择的顺序处理。自动时优先调用 fuzzel，找不到时才回退 mote-launcher；可用 `MOTE_LAUNCHER=mote-launcher` 显式固定选择；用 `MOTE_LAUNCHER=wofi` 指定其他可执行文件（不解析 shell 参数，需参数时使用自己的启动脚本）。不自动安装依赖。
 - 工作区来自 ext-workspace-v1，合成器不支持时隐藏。按协议上报顺序编号，不区分输出组。按激活能力决定是否允许切换，收到 done 后更新。
 - 时钟按本地时间显示，下一分钟边界才请求重绘；点击切换日期。无后台时间查询命令。
-- 托盘实验性接入现有 org.kde.StatusNotifierWatcher，需先启动 watcher。最多读取 16 项，按可用宽度展示；支持 IconPixmap 和左键 Activate，缺图用通用图标。不提供 watcher、DBusMenu、独立图标变化订阅或 watcher 重连；没有 watcher 时仍可用其他功能。
-- 顶栏只支持一个进程实例。尚未做真机 PSS、功耗与延迟对比，不能据此替换默认面板。
+- 托盘接入并按需提供 `org.kde.StatusNotifierWatcher`（已有 watcher 时退让）。最多读取 16 项，按可用宽度展示；支持 IconPixmap、左键 Activate、右键 DBusMenu、item 信号增量更新与 watcher 退避重连，缺图用通用图标；没有 watcher 时仍可用其他功能。
+- 顶栏只支持一个进程实例。默认切换后仍建议在 HP t628 真机复测 PSS、功耗、首帧与第三方托盘菜单互操作。
 
 **面板真机验收**：验证顶边留白、重复启动、合成器工作区增删及激活、fuzzel 启动和取消、托盘注册/退出、点击收起控制中心，检查关闭后是否释放内存。记录相同 Labwc 会话下与 Ironbar 的空闲 CPU、PSS、唤醒和首次打开延迟；托盘依赖进程纳入两端统计。
 

@@ -86,7 +86,7 @@
 - 托盘读取：`Properties.GetAll` 一次取 Status/Title/IconPixmap（失败回退逐属性）；64px 图标上限/24px 目标与按 address+hash 缓存；标题去控制字符并限 120 字符；watcher 上限 64 item / 8 host；`NameOwnerChanged` 清理；item 信号按 sender+path+GetNameOwner 映射到单个 address 仅增量更新；50ms 合并、300ms 静默 + 2s 强制对账；200/s 信号限流 + 有界队列(64) + 每 flush 最多 4 项；watcher 失败 500ms→5s 退避重连。
 - 右键/DBusMenu：右键走 CPUI secondary click，读取 SNI `Menu` 执行 `AboutToShow`/`GetLayout`，解析 ≤64 节点/深度 3/标签 80 字符菜单树并以 CPUI context menu 渲染，点击发 `Event(clicked)`；失败回退 `ContextMenu(0,0)`（尚未做真实第三方菜单/图标验证）。
 - 系统读取：亮度/电池直读 sysfs；蓝牙优先 BlueZ 系统总线 `Powered`，fallback `bluetoothctl`；PowerProfiles 优先 D-Bus `ActiveProfile`，fallback CLI；工具缺失不 fork；控制中心仅在打开/操作时读取，无常驻轮询。
-- 可选 provider：`packages/mote-shell/PKGBUILD`；`mote-bar` 读取 `$XDG_CONFIG_HOME/mote/bar` `provider=ironbar|mote-shell`（默认 ironbar），原生缺失/崩溃回退 Ironbar。
+- 默认 provider：`packages/mote-shell/PKGBUILD`；`mote-bar` 读取 `$XDG_CONFIG_HOME/mote/bar` `provider=ironbar|mote-shell`（默认 `mote-shell`），原生缺失/崩溃回退 Ironbar；`mote-config bar.provider` 提供受控切换。
 - 完整资源上界表见 [mote-shell-security-and-events.md §5.1](mote-shell-security-and-events.md#51-极端输入下的资源硬上限)。
 
 ## 6. 未验证项 / 下一阶段
@@ -95,5 +95,5 @@
 2. 真实 tray 应用（Fcitx5/网络/音量/聊天类）的图标/标题/状态更新、Passive 切换、右键 DBusMenu 实际互操作与图标渲染截图。
 3. 长时间会话（锁屏/重登/切换用户/注销）下的进程/缓存/线程生命周期与无泄漏检查。
 4. 恶意/慢 item 超时隔离与 watcher 替换恢复的端到端测试。
-5. 可选 `mote-shell` 包是否进入默认 ISO 包清单与 `mote-bar` provider 的默认切换决策。
+5. 2026-12-19 已按验证结果将 `mote-shell` 设为默认 provider，并将 `mote-shell` 加入 `mote-session`/`mote-desktop` 依赖；Ironbar 保留为自动回退与显式替代。
 6. 最终发布验收时补齐本报告数据并复核 300–400 MiB 产品目标（当前仅 Live 初步证据，5 个进程 PSS 不可读，不能判定达标）。

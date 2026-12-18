@@ -109,7 +109,7 @@ fn defaults_schema_and_info() {
     assert!(list.contains("appearance.accent=iris"));
     assert!(list.contains("appearance.motion=normal"));
     assert!(list.contains("launcher.program=auto"));
-    assert!(list.contains("bar.provider=ironbar"));
+    assert!(list.contains("bar.provider=mote-shell"));
     assert!(list.contains("wallpaper.image=/usr/share/mote/wallpapers/mote-grid.png"));
     assert!(list.contains("wallpaper.mode=fill"));
     assert!(list.contains("wallpaper.color=101015"));
@@ -142,7 +142,7 @@ fn defaults_schema_and_info() {
     assert!(info.contains("\"appearance\""));
     assert!(info.contains("\"mode\":\"light\""));
     assert!(info.contains("\"fuzzel\":false"));
-    assert!(info.contains("\"bar\":{\"provider\":\"ironbar\""));
+    assert!(info.contains("\"bar\":{\"provider\":\"mote-shell\""));
     assert!(info.contains("\"boot_splash\""));
     assert!(info.contains("\"wallpaper\":{\"image\""));
     assert!(info.contains(
@@ -242,31 +242,32 @@ fn launcher_requires_executable_when_selected() {
 #[test]
 fn bar_provider_switches_with_fallback() {
     let env = Environment::new("bar-provider");
+    assert_eq!(env.stdout(&["get", "bar.provider"]).trim(), "mote-shell");
     let output = env.run(&["set", "bar.provider=mote-shell"]);
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("not executable"));
     assert!(!env.bar_file().exists());
 
     env.add_executable("mote-shell");
-    let output = env.stdout(&["set", "bar.provider=mote-shell"]);
-    assert!(output.contains("set bar.provider"));
-    assert_eq!(read(&env.bar_file()).trim(), "provider=mote-shell");
-    assert_eq!(env.stdout(&["get", "bar.provider"]).trim(), "mote-shell");
+    env.stdout(&["set", "bar.provider=ironbar"]);
+    assert_eq!(read(&env.bar_file()).trim(), "provider=ironbar");
+    assert_eq!(env.stdout(&["get", "bar.provider"]).trim(), "ironbar");
     let diff = env.stdout(&["diff"]);
-    assert!(diff.contains("bar.provider: ironbar (default) -> mote-shell (current)"));
+    assert!(diff.contains("bar.provider: mote-shell (default) -> ironbar (current)"));
     let info = env.stdout(&["info", "--json"]);
-    assert!(info.contains("\"provider\":\"mote-shell\""));
+    assert!(info.contains("\"provider\":\"ironbar\""));
     assert!(info.contains("\"mote-shell\":true"));
 
-    fs::write(env.bar_file(), "future=keep\nprovider=mote-shell\n").unwrap();
-    env.stdout(&["set", "bar.provider=ironbar"]);
+    fs::write(env.bar_file(), "future=keep\nprovider=ironbar\n").unwrap();
+    let output = env.stdout(&["set", "bar.provider=mote-shell"]);
+    assert!(output.contains("set bar.provider"));
     let text = read(&env.bar_file());
     assert!(text.contains("future=keep"));
-    assert!(text.contains("provider=ironbar"));
-    assert!(read(&env.bar_file().with_extension("bak")).contains("provider=mote-shell"));
-    env.stdout(&["set", "bar.provider=mote-shell"]);
+    assert!(text.contains("provider=mote-shell"));
+    assert!(read(&env.bar_file().with_extension("bak")).contains("provider=ironbar"));
+    env.stdout(&["set", "bar.provider=ironbar"]);
     env.stdout(&["unset", "bar.provider"]);
-    assert_eq!(env.stdout(&["get", "bar.provider"]).trim(), "ironbar");
+    assert_eq!(env.stdout(&["get", "bar.provider"]).trim(), "mote-shell");
     let text = read(&env.bar_file());
     assert!(!text.contains("provider="));
     assert!(text.contains("future=keep"));

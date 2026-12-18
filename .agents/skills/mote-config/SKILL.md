@@ -1,6 +1,6 @@
 ---
 name: mote-config
-description: Safely inspect, change, preview and apply Mote Linux desktop preferences through the fixed `mote-config` CLI — appearance (light/dark, accent color, reduced motion), launcher program, bar provider (ironbar or optional mote-shell), wallpaper (image, scaling mode, color), idle screensaver (on/off, timeout, lock timeout), and the Plymouth boot splash on/off switch — with isolated one-shot previews via `mote-preview`, systemd-owned live apply/recovery via `mote-session-control`, and locale-safe Chinese input/user-directory migration via `mote-userdirs`. Use when a user asks to configure Mote desktop look/behavior, switch the optional bar provider, change wallpaper, preview a desktop change without touching the live session, apply or recover the desktop session, toggle or time the screensaver, adjust the idle lock delay, turn off boot animation, pick a launcher, fix Chinese locale/input/folder names, or asks an AI to adjust Mote settings instead of editing config files.
+description: Safely inspect, change, preview and apply Mote Linux desktop preferences through the fixed `mote-config` CLI — appearance (light/dark, accent color, reduced motion), launcher program, bar provider (default mote-shell with ironbar fallback), wallpaper (image, scaling mode, color), idle screensaver (on/off, timeout, lock timeout), and the Plymouth boot splash on/off switch — with isolated one-shot previews via `mote-preview`, systemd-owned live apply/recovery via `mote-session-control`, and locale-safe Chinese input/user-directory migration via `mote-userdirs`. Use when a user asks to configure Mote desktop look/behavior, switch the bar provider, change wallpaper, preview a desktop change without touching the live session, apply or recover the desktop session, toggle or time the screensaver, adjust the idle lock delay, turn off boot animation, pick a launcher, fix Chinese locale/input/folder names, or asks an AI to adjust Mote settings instead of editing config files.
 ---
 
 # Mote Config CLI
@@ -83,7 +83,7 @@ Use the installed `mote-config` command to read and change Mote desktop settings
 | `appearance.accent` | `iris`, `ocean`, `mono`, `amber`, `rose`, `mint` | user / `relogin` | |
 | `appearance.motion` | `normal`, `reduced` | user / `relogin` | `reduced` turns off Mote animations |
 | `launcher.program` | `auto`, `fuzzel`, `mote-launcher` | user / `next-launch` | Choosing `fuzzel` or `mote-launcher` requires it on `PATH` |
-| `bar.provider` | `ironbar`, `mote-shell` | user / `relogin` | Default `ironbar`; `mote-shell` is experimental and requires the `mote-shell` executable on `PATH`; restart the current bar through `mote-session-control apply` and fall back to Ironbar if it is missing or crashes |
+| `bar.provider` | `mote-shell`, `ironbar` | user / `relogin` | Default `mote-shell`; setting `mote-shell` requires it on `PATH`; restart the current bar through `mote-session-control apply`; use `ironbar` to switch back or as automatic fallback when `mote-shell` is missing or crashes |
 | `wallpaper.image` | absolute path to a readable PNG/JPEG | user / `wallpaper` | Default `/usr/share/mote/wallpapers/mote-grid.png`; bundled images are in `/usr/share/mote/wallpapers/`; after `set`, run `mote-wallpaper apply` for the current session |
 | `wallpaper.mode` | `fill`, `fit`, `stretch`, `center`, `tile` | user / `wallpaper` | Default `fill` |
 | `wallpaper.color` | six hex digits `RRGGBB` | user / `wallpaper` | Fallback color behind transparent images or when no image is shown; default `101015` |
@@ -97,7 +97,7 @@ Other commands: `mote-config list [--json]`, `mote-config get <key> [--json]`, `
 ## Guardrails
 
 - Do not invoke arbitrary shell commands, `sudo`, package managers, or config editors for these settings.
-- Do not install, remove, or switch desktop shells/compositors/packages through raw commands — those are package transactions and session changes, not config values. Explain that and point the user to Mote Settings / the software center. If `mote-shell` is already installed and the user explicitly asks to try the optional native bar, use `mote-config set bar.provider=mote-shell` (and `mote-session-control apply`), keeping `ironbar` as the fallback.
+- Do not install, remove, or switch desktop shells/compositors/packages through raw commands — those are package transactions and session changes, not config values. Explain that and point the user to Mote Settings / the software center. If the user explicitly asks for the Ironbar or native panel, use `mote-config set bar.provider=mote-shell|ironbar` (and `mote-session-control apply`); Ironbar remains the automatic fallback when `mote-shell` is missing or crashes.
 - Do not modify `/boot`, `/etc`, or `~/.config` files by hand; use `mote-config` so validation, backups and permissions stay consistent.
 - If `mote-config` is missing, say so instead of falling back to raw file edits.
 - `boot.splash` needs the user's explicit confirmation and their authorization dialog; never claim it changed if the command failed or was cancelled.

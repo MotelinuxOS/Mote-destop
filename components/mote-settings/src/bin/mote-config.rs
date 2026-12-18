@@ -109,7 +109,7 @@ fn default_value(key: &str) -> Result<&'static str, String> {
             "normal"
         }),
         "launcher.program" => Ok("auto"),
-        "bar.provider" => Ok("ironbar"),
+        "bar.provider" => Ok("mote-shell"),
         "boot.splash" => Ok("on"),
         "wallpaper.image" => Ok(wallpaper::DEFAULT_IMAGE),
         "wallpaper.mode" => Ok(wallpaper::DEFAULT_MODE),
@@ -144,7 +144,7 @@ fn description(key: &str) -> &'static str {
         "appearance.accent" => "界面强调色",
         "appearance.motion" => "是否减少动画",
         "launcher.program" => "面板/快捷键使用的应用启动器",
-        "bar.provider" => "顶栏 provider（默认 ironbar；实验性 mote-shell 需安装）",
+        "bar.provider" => "顶栏 provider（默认 mote-shell；缺失/崩溃自动回退 ironbar）",
         "boot.splash" => "开机 Plymouth 启动画面/动画（需系统授权，重启生效）",
         "wallpaper.image" => "桌面壁纸图片绝对路径（PNG/JPEG）；修改后运行 mote-wallpaper apply",
         "wallpaper.mode" => "壁纸缩放方式",
@@ -245,7 +245,7 @@ fn launcher_program() -> Result<String, String> {
 fn bar_provider() -> Result<String, String> {
     let path = bar_path()?;
     let Some(text) = read_text(&path)? else {
-        return Ok("ironbar".into());
+        return Ok("mote-shell".into());
     };
     let mut value = None;
     for line in text.lines() {
@@ -260,10 +260,10 @@ fn bar_provider() -> Result<String, String> {
         }
     }
     match value.as_deref() {
-        None | Some("") | Some("ironbar") => Ok("ironbar".into()),
-        Some("mote-shell") => Ok("mote-shell".into()),
+        None | Some("") | Some("mote-shell") => Ok("mote-shell".into()),
+        Some("ironbar") => Ok("ironbar".into()),
         Some(other) => Err(format!(
-            "bar.provider must be ironbar or mote-shell, got {other:?}"
+            "bar.provider must be mote-shell or ironbar, got {other:?}"
         )),
     }
 }
@@ -847,8 +847,8 @@ fn cmd_diff() -> Result<(), String> {
         differences += 1;
     }
     let bar = bar_provider()?;
-    if bar != "ironbar" {
-        println!("bar.provider: ironbar (default) -> {bar} (current)");
+    if bar != "mote-shell" {
+        println!("bar.provider: mote-shell (default) -> {bar} (current)");
         differences += 1;
     }
     if let Ok(splash) = boot_splash()

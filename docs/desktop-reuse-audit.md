@@ -16,10 +16,12 @@
 
 ## 现状与替代对照
 
+> **2026-12-19 更新**：根据 `mote-shell` 面板验证结果，默认 `bar.provider` 已从 Ironbar 切为 `mote-shell`（缺失/崩溃自动回退 Ironbar，仍可用 `mote-config bar.provider=ironbar` 手动切换）；下文筛选表保留 2026-12-18 的审计记录。
+
 | 领域 | 当前选择 / 自研 | Arch 官方 `extra` 候选（已核对） | 审计结论与下一步 |
 | --- | --- | --- | --- |
 | 合成器 / 会话 | Labwc（上游） | labwc 0.20.3-2、sway 1.12-4、wayfire 0.11.0-1、river 0.5.2-1、hyprland 0.57.2-5 | 保持 Labwc，自研会话包装只负责启动顺序与环境；不写合成器 |
-| 顶栏 / 面板 | Ironbar（默认依赖，提案）；`mote-shell` CPUI 顶栏（实验） | Ironbar 0.19.1-2（15 depends，Rust/GTK4）、Waybar 0.16.0-3（41 depends）、nwg-panel 0.12.4-1（16 depends，GTK3） | 默认继续 Ironbar；优先写 Ironbar 模块/配置。`mote-shell` 顶栏保持实验，先在 HP t628 测 idle PSS/CPU/首帧，未胜出不得替换默认 |
+| 顶栏 / 面板 | `mote-shell` CPUI 顶栏（默认 provider）；Ironbar（回退/替代） | Ironbar 0.19.1-2（15 depends，Rust/GTK4）、Waybar 0.16.0-3（41 depends）、nwg-panel 0.12.4-1（16 depends，GTK3） | 2026-12-19 按验证结果切为默认 `mote-shell`，保留 Ironbar 自动回退与 `mote-config bar.provider` 切换；继续在 HP t628 复测 idle PSS/CPU/首帧与真实托盘菜单 |
 | 启动器 | fuzzel（默认依赖）；`mote-launcher` 自研 | fuzzel 1.15.0-5（9 depends）、wofi 1.5.3-1、rofi 2.1.2-1 | 默认继续 fuzzel（layer-shell、轻量）。`mote-launcher` 目前缺 layer-shell 能力，只有中文检索/别名带来实测收益时才保留为可选；不双默认 |
 | 通知 | mako（默认依赖） | mako 1.11.0-1（7 depends）、swaync 0.12.7-1、dunst 1.13.2-3 | 保持 mako；不自研通知服务 |
 | 锁屏 / 空闲 / 显示输出 | 尚未定稿 | swaylock 1.8.6-1（5 depends）、gtklock 5.0.1-1（4 depends）、swayidle 1.9.1-1、kanshi 1.9.0-1、wdisplays 1.3.0-1、wlr-randr 0.5.0-1 | 直接复用上游组合；登录/认证不自研，避免假认证界面 |
@@ -71,7 +73,7 @@
 
 | 组件 | 筛选结论 |
 | --- | --- |
-| `mote-shell` | 顶栏不进入主线默认（保留实验可选）；控制中心只做薄聚合，删除/不扩展 NetworkManager Wi-Fi 配置页，设备页改调已定上游或显示不可用；未在 HP/Arch 实测前不替换 Ironbar |
+| `mote-shell` | 2026-12-19 按验证结果切为默认顶栏 provider，保留 Ironbar 自动回退/显式替代；控制中心只做薄聚合，删除/不扩展 NetworkManager Wi-Fi 配置页，设备页改调已定上游或显示不可用；继续在 HP t628/Arch 复测 |
 | `mote-launcher` | 移出主线默认：没有 layer-shell 覆盖能力且与 fuzzel 重叠；仅作为可选实验/中文别名检索候选，需先在 Arch 会话实测且不替代 fuzzel |
 | `mote-settings` | 只保留外观、默认应用、关于/系统信息、快捷键只读等跨域薄壳；显示/音频/蓝牙/网络/电源配置改为启动上游工具或交控制中心；网络页按 iwd + `impala` 重做，不再依赖 `nmcli` |
 | `mote-software` | 保留为 `pacman` 的薄 UI；更新/安全只读检查调用 `checkupdates`/`arch-audit`，不自研更新引擎或 AUR helper；继续由 `mote-catalog` 仓库构建 |

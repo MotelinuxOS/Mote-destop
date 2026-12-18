@@ -1,8 +1,8 @@
 #!/bin/sh
 # mote-bar — supervised Mote Grid top bar.
 # Started by mote-bar.service (systemd --user), never tied to a terminal.
-# Single owner via a runtime lock; validates and starts Ironbar, retries
-# limited crashes, then switches to a minimal fallback bar and records state.
+# Single owner via a runtime lock; prefers mote-shell (falling back to
+# Ironbar when it is missing or crashes), retries limited crashes, and records state.
 set -eu
 
 runtime_base=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
@@ -29,7 +29,7 @@ system_cfg="$system_config_dir/config.json"
 system_css="$system_config_dir/style.css"
 fallback_cfg="$system_config_dir/fallback.json"
 fallback_css="$system_config_dir/fallback.css"
-bar_provider=ironbar
+bar_provider=mote-shell
 state_provider=ironbar
 if [ -n "$config_home" ] && [ -r "$config_home/mote/bar" ]; then
     requested=$(sed -n 's/^[[:space:]]*provider[[:space:]]*=[[:space:]]*//p' \
@@ -99,12 +99,6 @@ if ! mkdir "$lock_dir" 2>/dev/null; then
 fi
 lock_owned=1
 printf '%s\n' "$$" > "$lock_dir/pid"
-
-command -v ironbar >/dev/null 2>&1 || {
-    write_state failed 0 ironbar-missing
-    printf 'mote-bar: ironbar is not installed\n' >&2
-    exit 1
-}
 
 choose_normal() {
     normal_cfg=
@@ -184,6 +178,12 @@ if [ "$bar_provider" = mote-shell ] && command -v mote-shell >/dev/null 2>&1; th
     done
     state_provider=ironbar
 fi
+
+command -v ironbar >/dev/null 2>&1 || {
+    write_state failed 0 ironbar-missing
+    printf 'mote-bar: ironbar is not installed\n' >&2
+    exit 1
+}
 
 choose_normal
 normal_reason=${normal_reason:-normal}

@@ -116,7 +116,7 @@ Mote 当前默认桌面能把单一 Labwc 会话装好并启动，但长期需�
 | 角色 | 目标唯一 owner | 失败/退出处理 | 验收 |
 | --- | --- | --- | --- |
 | compositor | 会话入口选中的合成器 | 回登录/安全会话，不循环拉起 | D-ARCH-03/08 |
-| panel | `mote-bar.service`（默认 Ironbar；替代 provider 需显式选择） | 限次重启→简化 bar；已有 `mote-session-control recover` | D-ARCH-04/06/08 |
+| panel | `mote-bar.service`（默认 `mote-shell`；Ironbar 为自动回退/显式替代 provider） | 限次重启→简化 bar；已有 `mote-session-control recover` | D-ARCH-04/06/08 |
 | notifications | 一个通知 daemon（mako 或替代） | 重启限次/降级，不重复 D-Bus 名 | D-ARCH-04/08 |
 | polkit agent | 一个代理（当前 polkit-gnome） | 缺失显示不可用，不裸重复启动 | D-ARCH-08 |
 | input method | 一个输入法进程（fcitx5 或替代） | 缺失保留键盘输入；不重复 profile 破坏 | D-ARCH-04/08 |

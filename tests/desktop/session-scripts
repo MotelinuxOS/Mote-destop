@@ -41,6 +41,7 @@ grep -q 'seed_user_config /usr/share/mote/config/foot/foot.ini' packages/mote-se
 grep -q 'seed_user_config /usr/share/mote/config/fuzzel/fuzzel.ini' packages/mote-session/mote-session-startup || fail "session startup does not seed fuzzel default"
 grep -q 'swayidle -w' packages/mote-session/mote-session-startup || fail "session startup does not start swayidle"
 grep -q 'LC_ALL=C.UTF-8 fuzzel --check-config' packages/mote-session/mote-session-control || fail "mote-session-control does not validate fuzzel under UTF-8 locale"
+grep -q 'bar_provider=mote-shell' packages/mote-session/mote-bar || fail "mote-bar default provider is not mote-shell"
 grep -q 'bar.provider' components/mote-settings/src/bin/mote-config.rs || fail "mote-config lacks bar.provider key"
 grep -q 'ironbar_style=/usr/share/mote/config/ironbar/style.css' packages/mote-session/mote-session-control || fail "mote-session-control lacks system ironbar style validation fallback"
 grep -q 'has_process swayidle' packages/mote-session/mote-session-startup || fail "session startup lacks existing swayidle guard"
@@ -448,6 +449,11 @@ run_bar_case() {
         i=$((i + 1))
     done
     printf '%s' "$state" > "$bar/$name.state"
+    local j=0
+    while [ "$j" -lt 20 ] && [ ! -s "$log" ]; do
+        sleep 0.05
+        j=$((j + 1))
+    done
     sleep 0.15
     local child
     child=$(sed -n 's/^pid=//p' "$statefile" 2>/dev/null | tail -n 1)
@@ -462,6 +468,7 @@ run_bar_case() {
 run_bar_case normal 0
 [ "$(cat "$bar/normal.state")" = normal ] || fail "mote-bar did not enter normal mode"
 grep -q 'CONTROL snapshot --if-missing' "$bar/normal.log" || fail "mote-bar did not request the initial snapshot"
+grep -q '^provider=ironbar$' "$bar/run/mote-session/bar.state" || fail "mote-bar did not fall back to Ironbar when mote-shell is missing"
 run_bar_case crash 1
 [ "$(cat "$bar/crash.state")" = fallback ] || fail "mote-bar did not enter fallback after repeated crashes"
 grep -q "$bar/sys/fallback.json" "$bar/crash.log" || fail "mote-bar crash fallback did not use fallback config"
@@ -473,7 +480,7 @@ grep -q "$bar/sys/fallback.json" "$bar/invalid.log" || fail "mote-bar invalid co
 
 printf '{"position":"top"}\n' > "$bar/home/.config/ironbar/config.json"
 mkdir -p "$bar/home/.config/mote"
-printf 'provider=mote-shell\n' > "$bar/home/.config/mote/bar"
+rm -f "$bar/home/.config/mote/bar"
 cat > "$bar/bin/mote-shell" <<'STUB'
 #!/bin/sh
 printf 'NATIVE %s\n' "$*" >> "$MOTE_TEST_LOG"
@@ -482,9 +489,14 @@ while :; do sleep 0.05; done
 STUB
 chmod +x "$bar/bin/mote-shell"
 run_bar_case native 0
-[ "$(cat "$bar/native.state")" = normal ] || fail "mote-bar did not enter normal mode for mote-shell provider"
-grep -q '^NATIVE --panel$' "$bar/native.log" || fail "mote-bar did not start mote-shell --panel"
+[ "$(cat "$bar/native.state")" = normal ] || fail "mote-bar did not enter normal mode for default mote-shell provider"
+grep -q '^NATIVE --panel$' "$bar/native.log" || fail "mote-bar did not start mote-shell --panel by default"
 grep -q '^provider=mote-shell$' "$bar/run/mote-session/bar.state" || fail "mote-bar did not record mote-shell provider"
+printf 'provider=ironbar\n' > "$bar/home/.config/mote/bar"
+run_bar_case ironbar_override 0
+[ "$(cat "$bar/ironbar_override.state")" = normal ] || fail "mote-bar did not enter normal mode for explicit ironbar provider"
+grep -q '^provider=ironbar$' "$bar/run/mote-session/bar.state" || fail "mote-bar did not honor explicit ironbar provider"
+if grep -q '^NATIVE' "$bar/ironbar_override.log"; then fail "mote-bar started mote-shell despite explicit ironbar provider"; fi
 rm -f "$bar/home/.config/mote/bar"
 
 # --- mote-session-control: snapshot, apply, rollback, recover and status ---

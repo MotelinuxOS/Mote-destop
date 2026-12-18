@@ -1,6 +1,6 @@
 # Mote 自有原生顶栏研究（issue #3 / 路线 3）
 
-> 状态：研究记录，2026-12-18（数据汇总见 [技术数据报告](mote-shell-data-report.md)）。目标是评估 `components/mote-shell --panel` 作为 **Mote 自有、可独立替换** 的顶栏，不 fork、不打补丁 Ironbar；未测性能结论前不替换默认顶栏。Ironbar 配置 A/B 见 [证据](evidence/session-metrics-preview-live/ab-ironbar-configs.md)：旧预览 Live 中 Ironbar 本体最小配置约 142.8 MiB PSS，开启 tray 约 208.35 MiB PSS，tray 单独约 60.7 MiB。
+> 状态：研究记录，2026-12-18（数据汇总见 [技术数据报告](mote-shell-data-report.md)）。目标是评估 `components/mote-shell --panel` 作为 **Mote 自有、可独立替换** 的顶栏，不 fork、不打补丁 Ironbar；2026-12-19 根据验证结果已将默认 provider 切为 `mote-shell`，保留 Ironbar 自动回退与显式选择。Ironbar 配置 A/B 见 [证据](evidence/session-metrics-preview-live/ab-ironbar-configs.md)：旧预览 Live 中 Ironbar 本体最小配置约 142.8 MiB PSS，开启 tray 约 208.35 MiB PSS，tray 单独约 60.7 MiB。
 
 > 初测更新（2026-12-18）：在同一旧预览 Live VM 中，`mote-shell --panel`（未含 tray 项）自身 PSS 约 **11.58 MiB**，整组用户 PSS 约 149.22 MiB，空闲 60 秒约 2 次自愿唤醒；对照 Ironbar minimal 142.80 MiB / 用户 273.98 MiB、Ironbar 含 tray 208.35 MiB / 用户 339.56 MiB。详见 [原生顶栏初测](evidence/session-metrics-preview-live/native-panel.md)。
 
@@ -57,7 +57,7 @@
 - 电池/音量/亮度如要进入顶栏，按“事件驱动 + 最小缓存 + 仅变化时重绘”实现；不要为每一项启动独立轮询线程。
 - 保持单进程单顶栏；Control Center 仍按需创建/释放独立 Wayland 连接与 `Offscreen`；面板空闲时只保留整分钟 wake。
 - 顶栏 SHM/Offscreen 尺寸跟随当前输出宽度；`SlotPool` 当前按控制中心 `408×414×4` 初始化，后续可移到按需创建，减少面板进程的固定分配。
-- 需要新增 `mote-shell` 的 Arch 打包与 `mote-bar` provider 选择（默认仍 Ironbar，通过标准会话/配置切换，可随时删除回退）；不修改 Ironbar 包。
+- 需要新增 `mote-shell` 的 Arch 打包与 `mote-bar` provider 选择（现默认 `mote-shell`，保留 Ironbar 回退与 `mote-config bar.provider` 切换）；不修改 Ironbar 包。
 
 ## 2.4 已落地代码（2026-12-18）
 
@@ -89,7 +89,7 @@
 2. **资源对比**（同一 Labwc 会话、相同字体/CSS、是否包含 tray 分别统计）：`mote-shell --panel` 与 Ironbar 的 60 秒 idle PSS、用户进程组 PSS、CPU ticks、voluntary/nonvoluntary 唤醒；托盘应用进程两边同样计入。
 3. **读取路径**：控制中心打开/刷新最长响应、fork 次数、无 D-Bus/缺服务/权限拒绝时的降级；无周期轮询（60 秒内除分钟跳变外无额外唤醒）。
 4. **生命周期**：重复启动、面板异常退出、控制中心弹层关闭、tray item 异常退出、会话注销后无残留进程/名字/临时文件。
-5. 只有资源显著低于 Ironbar 基线（当前旧预览实测最小 ~143 MiB PSS，含 tray ~208 MiB）且功能无缺口，才考虑在后续版本作为可选 provider 验证并切换默认；否则保留 Ironbar 默认与配置层降级。
+5. 2026-12-19 已按验证结果将 `mote-shell` 切为默认 provider，并保留 Ironbar 缺失/崩溃自动回退与 `mote-config bar.provider=ironbar` 手动切换；仍需在 HP t628 真机持续复测资源与第三方托盘互操作。
 
 ## 4. 一次只验证一个点的实验清单
 
@@ -100,5 +100,5 @@
 - [x] 亮度改直读 sysfs（已落地单测，fallback 保留）；
 - [ ] 电池/蓝牙/电源配置改 sysfs/D-Bus 读取，比较控制中心耗时与进程数；
 - [ ] 去掉 `nmcli` 路径后的纯 iwd 提示与降级；
-- [x] 可选 `mote-shell` PKGBUILD 与 `mote-bar` provider 配置/回退（默认仍 Ironbar）；`mote-config bar.provider` 提供固定配置接口与校验
+- [x] 可选 `mote-shell` PKGBUILD 与 `mote-bar` provider 配置/回退（已切为默认 `mote-shell`，保留 Ironbar 回退）；`mote-config bar.provider` 提供固定配置接口与校验
 - [ ] 同一 Labwc 会话做更完整的 Ironbar vs mote-shell 对照并记录原始 TSV/截图。
