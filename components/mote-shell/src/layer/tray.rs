@@ -4,10 +4,14 @@ use crate::panel::Item;
 use cpui::{Bitmap, Waker};
 use std::{
     collections::{HashMap, HashSet},
-    sync::mpsc::Sender,
+    sync::mpsc::{self, Sender},
     time::Duration,
 };
-use zbus::blocking::{Connection, Proxy, connection::Builder};
+use zbus::{
+    MatchRule,
+    blocking::{Connection, MessageIterator, Proxy, connection::Builder},
+    message::Type,
+};
 
 const ICON_TARGET_PX: i32 = 24;
 const ICON_MAX_PX: i32 = 64;
@@ -89,6 +93,98 @@ fn same_items(a: &[Item], b: &[Item]) -> bool {
                 }
         })
 }
+enum Event {
+    Refresh,
+    Ended,
+}
+
+fn load_items(
+    conn: &Connection,
+    watcher: &Proxy<'_>,
+    cache: &mut IconCache,
+) -> zbus::Result<Vec<Item>> {
+    let addresses: Vec<String> = watcher.get_property("RegisteredStatusNotifierItems")?;
+    let mut items = vec![];
+    let mut seen = HashSet::new();
+    for address in addresses.into_iter().take(16) {
+        let Ok(item) = proxy(conn, &address) else {
+            continue;
+        };
+        if item
+            .get_property::<String>("Status")
+            .is_ok_and(|v| v == "Passive")
+        {
+            continue;
+        }
+        seen.insert(address.clone());
+        let title = item
+            .get_property::<String>("Title")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| address.clone());
+        let icon = item
+            .get_property::<Vec<Pixmap>>("IconPixmap")
+            .ok()
+            .and_then(|images| cache.get(&address, images));
+        items.push(Item {
+            address: address.clone(),
+            title,
+            icon,
+        });
+    }
+    cache.retain(&seen);
+    Ok(items)
+}
+
+fn spawn_watcher_events(tx: Sender<Event>) {
+    std::thread::spawn(move || {
+        let run = || -> zbus::Result<()> {
+            let conn = session()?;
+            let watcher = zbus::blocking::proxy::Builder::<Proxy<'_>>::new(&conn)
+                .destination("org.kde.StatusNotifierWatcher")?
+                .path("/StatusNotifierWatcher")?
+                .interface("org.kde.StatusNotifierWatcher")?
+                .cache_properties(zbus::proxy::CacheProperties::No)
+                .build()?;
+            let mut signals = watcher.receive_all_signals()?;
+            loop {
+                if signals.next().is_none() {
+                    break;
+                }
+                if tx.send(Event::Refresh).is_err() {
+                    break;
+                }
+            }
+            Ok(())
+        };
+        let _ = run();
+        let _ = tx.send(Event::Ended);
+    });
+}
+
+fn spawn_item_events(tx: Sender<Event>) {
+    std::thread::spawn(move || {
+        let Ok(conn) = session() else {
+            return;
+        };
+        let Ok(rule) = MatchRule::builder()
+            .msg_type(Type::Signal)
+            .interface("org.kde.StatusNotifierItem")
+            .map(|b| b.build())
+        else {
+            return;
+        };
+        let Ok(mut messages) = MessageIterator::for_match_rule(rule, &conn, Some(64)) else {
+            return;
+        };
+        while let Some(Ok(_)) = messages.next() {
+            if tx.send(Event::Refresh).is_err() {
+                break;
+            }
+        }
+    });
+}
+
 fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<()> {
     let conn = session()?;
     let watcher = zbus::blocking::proxy::Builder::<Proxy<'_>>::new(&conn)
@@ -99,41 +195,14 @@ fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<()> {
         .build()?;
     let name = format!("org.kde.StatusNotifierHost-{}", std::process::id());
     conn.request_name(name.as_str())?;
-    let mut signals = watcher.receive_all_signals()?;
     watcher.call_method("RegisterStatusNotifierHost", &(name.as_str(),))?;
+    let (event_tx, event_rx) = mpsc::channel();
+    spawn_watcher_events(event_tx.clone());
+    spawn_item_events(event_tx);
     let mut cache = IconCache::default();
     let mut last_items: Option<Vec<Item>> = None;
     loop {
-        let addresses: Vec<String> = watcher.get_property("RegisteredStatusNotifierItems")?;
-        let mut items = vec![];
-        let mut seen = HashSet::new();
-        for address in addresses.into_iter().take(16) {
-            let Ok(item) = proxy(&conn, &address) else {
-                continue;
-            };
-            if item
-                .get_property::<String>("Status")
-                .is_ok_and(|v| v == "Passive")
-            {
-                continue;
-            }
-            seen.insert(address.clone());
-            let title = item
-                .get_property::<String>("Title")
-                .ok()
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| address.clone());
-            let icon = item
-                .get_property::<Vec<Pixmap>>("IconPixmap")
-                .ok()
-                .and_then(|images| cache.get(&address, images));
-            items.push(Item {
-                address: address.clone(),
-                title,
-                icon,
-            });
-        }
-        cache.retain(&seen);
+        let items = load_items(&conn, &watcher, &mut cache)?;
         let changed = last_items
             .as_deref()
             .is_none_or(|last| !same_items(last, &items));
@@ -144,8 +213,9 @@ fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<()> {
             last_items = Some(items);
             wake.wake();
         }
-        if signals.next().is_none() {
-            break;
+        match event_rx.recv() {
+            Ok(Event::Refresh) => {}
+            _ => break,
         }
     }
     Ok(())

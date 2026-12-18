@@ -4,10 +4,11 @@ use std::{
     sync::{Arc, Mutex},
 };
 use zbus::{
-    blocking::Connection,
+    MatchRule,
+    blocking::{Connection, MessageIterator},
     fdo::RequestNameFlags,
     interface,
-    message::Header,
+    message::{Header, Type},
     object_server::SignalEmitter,
 };
 
@@ -49,6 +50,15 @@ fn emit_item_registered(emitter: SignalEmitter<'_>, address: String) {
         .name("mote-tray-signal".into())
         .spawn(move || {
             let _ = zbus::block_on(Watcher::status_notifier_item_registered(emitter, &address));
+        });
+}
+
+fn emit_item_unregistered(emitter: SignalEmitter<'_>, address: String) {
+    let emitter = emitter.to_owned();
+    let _ = std::thread::Builder::new()
+        .name("mote-tray-signal".into())
+        .spawn(move || {
+            let _ = zbus::block_on(Watcher::status_notifier_item_unregistered(emitter, &address));
         });
 }
 
@@ -134,16 +144,86 @@ impl Watcher {
     ) -> zbus::Result<()>;
 
     #[zbus(signal)]
+    async fn status_notifier_item_unregistered(
+        emitter: SignalEmitter<'_>,
+        service: &str,
+    ) -> zbus::Result<()>;
+
+    #[zbus(signal)]
     async fn status_notifier_host_registered(emitter: SignalEmitter<'_>) -> zbus::Result<()>;
+}
+
+fn remove_bus(state: &mut State, bus: &str) -> Vec<String> {
+    let mut removed = Vec::new();
+    state.items.retain(|address| {
+        let owned = address.starts_with(bus)
+            && address[bus.len()..].starts_with('/');
+        if owned {
+            removed.push(address.clone());
+        }
+        !owned
+    });
+    state.hosts.retain(|host| host != bus);
+    removed
+}
+
+fn watch_owner_changes(conn: Connection, watcher: Watcher) {
+    let Ok(listener) = Connection::session() else {
+        return;
+    };
+    let rule = MatchRule::builder()
+        .msg_type(Type::Signal)
+        .sender("org.freedesktop.DBus")
+        .and_then(|b| b.interface("org.freedesktop.DBus"))
+        .and_then(|b| b.member("NameOwnerChanged"))
+        .map(|b| b.build());
+    let Ok(rule) = rule else {
+        return;
+    };
+    let Ok(mut messages) = MessageIterator::for_match_rule(rule, &listener, Some(64)) else {
+        return;
+    };
+    while let Some(Ok(message)) = messages.next() {
+        let Ok((name, _old, new_owner)) = message
+            .body()
+            .deserialize::<(String, String, String)>()
+        else {
+            continue;
+        };
+        if !new_owner.is_empty() {
+            continue;
+        }
+        let removed = watcher
+            .state
+            .lock()
+            .map(|mut state| remove_bus(&mut state, &name))
+            .unwrap_or_default();
+        if removed.is_empty() {
+            continue;
+        }
+        let Ok(emitter) = SignalEmitter::new(conn.inner(), OBJECT_PATH) else {
+            continue;
+        };
+        for address in removed {
+            emit_item_unregistered(emitter.clone(), address);
+        }
+    }
 }
 
 pub(super) fn ensure() -> Option<Connection> {
     let conn = Connection::session().ok()?;
+    let watcher = Watcher::default();
     conn.object_server()
-        .at(OBJECT_PATH, Watcher::default())
+        .at(OBJECT_PATH, watcher.clone())
         .ok()?;
     match conn.request_name_with_flags(BUS_NAME, RequestNameFlags::DoNotQueue.into()) {
-        Ok(_) => Some(conn),
+        Ok(_) => {
+            let connection = conn.clone();
+            let _ = std::thread::Builder::new()
+                .name("mote-tray-owner".into())
+                .spawn(move || watch_owner_changes(connection, watcher));
+            Some(conn)
+        }
         Err(_) => None,
     }
 }
@@ -183,5 +263,25 @@ mod tests {
         );
         assert!(watcher.is_status_notifier_host_registered());
         assert_eq!(watcher.protocol_version(), 0);
+    }
+
+    #[test]
+    fn vanished_bus_is_removed_without_touching_prefix_matches() {
+        let mut state = State::default();
+        state.items.insert(":1.4/StatusNotifierItem".into());
+        state.items.insert(":1.40/StatusNotifierItem".into());
+        state.items.insert("org.example.App/StatusNotifierItem".into());
+        state.hosts.insert(":1.4".into());
+        assert_eq!(
+            remove_bus(&mut state, ":1.4"),
+            vec![":1.4/StatusNotifierItem".to_string()]
+        );
+        assert!(state.items.contains(":1.40/StatusNotifierItem"));
+        assert!(state.items.contains("org.example.App/StatusNotifierItem"));
+        assert!(state.hosts.is_empty());
+        assert_eq!(
+            remove_bus(&mut state, "org.example.App"),
+            vec!["org.example.App/StatusNotifierItem".to_string()]
+        );
     }
 }

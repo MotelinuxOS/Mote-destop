@@ -7,4 +7,6 @@
 - 20 秒采样（5 秒间隔）：`mote-shell` PSS **12456 KiB（约 12.17 MiB）**，RSS 18332 KiB；用户全部进程 PSS 总和 149.51 MiB；目标组件 84.22 MiB；mote-shell 自身唤醒 0 voluntary / 0 nonvoluntary / 1 CPU tick；无重复进程；5 个进程 PSS 不可读未计入。
 - 原始输出：[native-watcher-check.txt](native-watcher-check.txt)、[native-watcher-summary.txt](native-watcher-summary.txt)、[native-watcher-memory.tsv](native-watcher-memory.tsv)。
 
-限制：尚未验证多 tray item 的图标更新/退出清理（watcher 尚未监听 NameOwnerChanged）、item 级 `NewIcon/NewTitle/NewStatus` 信号、DBusMenu/右键、以及带 16 个 item 的 PSS/唤醒上限；watcher 在已有 Ironbar 等 watcher 时会退让。
+后续回归（同一环境，加了 item 信号流与 NameOwnerChanged 清理代码后）：`StatusNotifierWatcher` 仍由 `mote-shell --panel` 持有，`ProtocolVersion=0`、`IsStatusNotifierHostRegistered=true`、item `:1.38/StatusNotifierItem` 注册；20 秒采样 PSS 12835 KiB（约 12.5 MiB）、自身 2 voluntary / 1 nonvoluntary / 1 CPU tick，日志无错误。
+
+限制：尚未用真实 tray item 验证 `NewIcon/NewTitle` 更新与退出后的清理、DBusMenu/右键、以及带 16 个 item 的 PSS/唤醒上限；watcher 在已有 Ironbar 等 watcher 时会退让。
