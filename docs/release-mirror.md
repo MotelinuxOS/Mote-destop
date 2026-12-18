@@ -23,7 +23,7 @@
 
 对每个公开仓库：
 
-1. 在 GitCode 仓库「项目设置 → 仓库镜像 → Pull」核对地址为 `https://github.com/MotelinuxOS/<repo>.git`（导入时已写入），开启镜像与覆盖分叉分支（pull-f），保存。
+1. 在 GitCode 仓库「项目设置 → 仓库镜像 → Pull」核对地址为 `https://github.com/MotelinuxOS/<repo>.git`（导入时已写入），勾选启用与覆盖分叉分支（pull-f），并在“个人令牌”填入 **GitHub 个人访问令牌** 后保存。GitCode 的 Pull 页面要求该令牌；留空/无效/权限不足会提示“身份验证失败，请确认你的认证信息正确无误”。建议只授予最小只读权限（classic token 仅勾 `public_repo`，或 fine-grained token 仅对公开仓库授予 Contents: Read-only），设置短有效期并定期轮换；不要把令牌提交到仓库或发给第三方。
 2. 仓库首页/README 标注：本仓库为 GitHub 的只读镜像，提交与问题请到 GitHub。
 3. 每次发布后核对分支与标签引用（优先使用脚本 `scripts/mirror-verify.sh`，退出码非 0 表示不一致）：
 
