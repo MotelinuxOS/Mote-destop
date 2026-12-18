@@ -13,6 +13,8 @@ jobs:
       image: archlinux:base-devel
       options: --privileged
     steps:
+      - name: Install git before checkout
+        run: pacman -Syu --noconfirm --needed git
       - uses: actions/checkout@v4
       - name: Read mote-catalog ref from mote.lock
         id: catalog_ref
