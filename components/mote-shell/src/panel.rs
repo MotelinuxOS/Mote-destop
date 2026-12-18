@@ -1,7 +1,7 @@
 //! Shared top bar. The Wayland host handles real actions after the CPUI pass.
 use crate::{Center, H, W};
 use chrono::{Local, Timelike};
-use cpui::{App, Bitmap, IconName as Icon, Key, Options, Ui, Window};
+use cpui::{App, Bitmap, IconName as Icon, Key, Options, Response, Ui, Window};
 use std::time::Duration;
 
 // An explicit choice is authoritative. Never run a second launcher after a user cancels.
@@ -63,6 +63,17 @@ pub enum Action {
     Control,
     Tray(String),
     TrayMenu(String),
+    TrayMenuEvent(i32),
+}
+
+#[derive(Clone)]
+pub struct MenuEntry {
+    pub id: i32,
+    pub label: String,
+    pub enabled: bool,
+    pub separator: bool,
+    pub checked: Option<bool>,
+    pub children: Vec<MenuEntry>,
 }
 
 #[derive(Clone)]
@@ -78,6 +89,11 @@ pub struct Panel {
     pub action: Option<Action>,
     pub demo: bool,
     pub message: Option<String>,
+    pub menu_target: Option<(Response, String)>,
+    pub menu_entries: Vec<MenuEntry>,
+    pub menu_loading: bool,
+    pub menu_error: bool,
+    menu_open: bool,
     battery: Option<(u8, bool)>,
     minute: u32,
     date: bool,
@@ -109,6 +125,11 @@ impl Panel {
             action: None,
             demo,
             message: None,
+            menu_target: None,
+            menu_entries: Vec::new(),
+            menu_loading: false,
+            menu_error: false,
+            menu_open: false,
             battery: if demo { None } else { crate::system::battery() },
             minute: u32::MAX,
             date: false,
@@ -142,6 +163,89 @@ impl Panel {
         {
             self.date = !self.date;
             ui.request_repaint()
+        }
+    }
+    pub fn menu_result(&mut self, address: &str, items: Option<Vec<MenuEntry>>) {
+        if !self
+            .menu_target
+            .as_ref()
+            .is_some_and(|(_, current)| current == address)
+        {
+            return;
+        }
+        self.menu_loading = false;
+        match items {
+            Some(entries) => {
+                self.menu_entries = entries;
+                self.menu_error = false;
+            }
+            None => {
+                self.menu_target = None;
+                self.menu_entries.clear();
+                self.menu_error = true;
+            }
+        }
+    }
+    fn menu(&mut self, ui: &mut Ui<'_>) {
+        let Some((target, _)) = self.menu_target else {
+            return;
+        };
+        let entries = self.menu_entries.clone();
+        let loading = self.menu_loading;
+        let error = self.menu_error;
+        let mut chosen = None;
+        let shown = ui.context_menu(&target).children(|ui| {
+            if loading {
+                ui.menu_item("Loading…");
+            } else if error {
+                ui.menu_item("Menu unavailable");
+            } else if entries.is_empty() {
+                ui.menu_item("No menu items");
+            } else {
+                render_menu_entries(ui, &entries, &mut chosen);
+            }
+        });
+        if shown.is_some() {
+            self.menu_open = true;
+        } else if self.menu_open {
+            self.menu_target = None;
+            self.menu_entries.clear();
+            self.menu_loading = false;
+            self.menu_error = false;
+            self.menu_open = false;
+        }
+        if let Some(id) = chosen {
+            self.action = Some(Action::TrayMenuEvent(id));
+        }
+    }
+}
+fn render_menu_entries(
+    ui: &mut Ui<'_>,
+    entries: &[MenuEntry],
+    chosen: &mut Option<i32>,
+) {
+    for entry in entries {
+        if entry.separator {
+            ui.menu_separator();
+            continue;
+        }
+        if !entry.enabled {
+            continue;
+        }
+        if !entry.children.is_empty() {
+            ui.submenu(&entry.label).children(|ui| {
+                render_menu_entries(ui, &entry.children, chosen);
+            });
+        } else {
+            let item = ui.menu_item(&entry.label);
+            let item = if let Some(checked) = entry.checked {
+                item.checked(checked)
+            } else {
+                item
+            };
+            if item.clicked() {
+                *chosen = Some(entry.id);
+            }
         }
     }
 }
@@ -220,6 +324,12 @@ impl App for Panel {
                                 if response.clicked() {
                                     self.action = Some(Action::Tray(item.address.clone()));
                                 } else if response.secondary_clicked() {
+                                    self.menu_target =
+                                        Some((response, item.address.clone()));
+                                    self.menu_entries.clear();
+                                    self.menu_loading = true;
+                                    self.menu_error = false;
+                                    self.menu_open = false;
                                     self.action = Some(Action::TrayMenu(item.address.clone()));
                                 }
                             });
@@ -260,6 +370,7 @@ impl App for Panel {
                     }
                 });
         });
+        self.menu(ui);
         if self.demo
             && let Some(Action::Activate(id)) = self.action
         {

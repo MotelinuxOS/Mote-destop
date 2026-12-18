@@ -1,6 +1,6 @@
 //! Host items from an existing StatusNotifierWatcher. Never contend for its bus name.
 use super::Notice;
-use crate::panel::Item;
+use crate::panel::{Item, MenuEntry};
 use cpui::{Bitmap, Waker};
 use std::{
     collections::{HashMap, HashSet},
@@ -11,7 +11,7 @@ use zbus::{
     MatchRule,
     blocking::{Connection, MessageIterator, Proxy, connection::Builder},
     message::Type,
-    zvariant::OwnedValue,
+    zvariant::{OwnedObjectPath, OwnedValue},
 };
 
 const ICON_TARGET_PX: i32 = 24;
@@ -265,6 +265,54 @@ fn spawn_watcher_events(tx: mpsc::SyncSender<Event>) {
     });
 }
 
+const SIGNAL_RATE_WINDOW: Duration = Duration::from_secs(1);
+const SIGNAL_RATE_MAX: u32 = 200;
+
+struct SignalRate {
+    start: Instant,
+    allowed: u32,
+    dropped: u32,
+}
+
+impl Default for SignalRate {
+    fn default() -> Self {
+        Self {
+            start: Instant::now(),
+            allowed: 0,
+            dropped: 0,
+        }
+    }
+}
+
+impl SignalRate {
+    fn allow(&mut self, now: Instant) -> bool {
+        if now.duration_since(self.start) >= SIGNAL_RATE_WINDOW {
+            if self.dropped > 0 {
+                eprintln!(
+                    "mote-shell: tray signal storm recorded: {} allowed/s, {} dropped/s",
+                    self.allowed, self.dropped
+                );
+            }
+            self.start = now;
+            self.allowed = 0;
+            self.dropped = 0;
+        }
+        if self.allowed < SIGNAL_RATE_MAX {
+            self.allowed += 1;
+            true
+        } else {
+            if self.dropped == 0 {
+                eprintln!(
+                    "mote-shell: tray signal rate limit reached ({}/s); dropping excess events",
+                    SIGNAL_RATE_MAX
+                );
+            }
+            self.dropped += 1;
+            false
+        }
+    }
+}
+
 fn spawn_item_events(tx: mpsc::SyncSender<Event>) {
     std::thread::spawn(move || {
         let Ok(conn) = session() else {
@@ -280,7 +328,11 @@ fn spawn_item_events(tx: mpsc::SyncSender<Event>) {
         let Ok(mut messages) = MessageIterator::for_match_rule(rule, &conn, Some(64)) else {
             return;
         };
+        let mut rate = SignalRate::default();
         while let Some(Ok(message)) = messages.next() {
+            if !rate.allow(Instant::now()) {
+                continue;
+            }
             let header = message.header();
             let (Some(sender), Some(path)) = (header.sender(), header.path()) else {
                 continue;
@@ -298,6 +350,7 @@ const TRAY_RETRY_MAX: Duration = Duration::from_secs(5);
 const COALESCE_WINDOW: Duration = Duration::from_millis(50);
 const RECONCILE_QUIET: Duration = Duration::from_millis(300);
 const RECONCILE_MAX: Duration = Duration::from_secs(2);
+const MAX_ITEM_UPDATES_PER_FLUSH: usize = 4;
 
 fn next_backoff(current: Duration) -> Duration {
     (current * 2).min(TRAY_RETRY_MAX)
@@ -346,7 +399,13 @@ fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<bool> {
                 reconcile_deadline = None;
                 dirty = true;
             } else {
-                for address in pending.drain() {
+                let batch: Vec<String> = pending
+                    .iter()
+                    .take(MAX_ITEM_UPDATES_PER_FLUSH)
+                    .cloned()
+                    .collect();
+                for address in batch {
+                    pending.remove(&address);
                     match load_item(&conn, &address, &mut cache) {
                         Ok(Some(item)) => {
                             if let Some(existing) =
@@ -364,7 +423,11 @@ fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<bool> {
                         Err(_) => {}
                     }
                 }
-                flush_at = None;
+                flush_at = if pending.is_empty() {
+                    None
+                } else {
+                    Some(Instant::now() + COALESCE_WINDOW)
+                };
                 dirty = true;
                 if reconcile_at.is_none() {
                     reconcile_at = Some(Instant::now() + RECONCILE_QUIET);
@@ -480,13 +543,152 @@ pub(super) fn activate(address: String, tx: Sender<Notice>, wake: Waker) {
     });
 }
 
+const MENU_MAX_DEPTH: usize = 3;
+const MENU_MAX_NODES: usize = 64;
+const MENU_MAX_LABEL: usize = 80;
+
+fn menu_path(conn: &Connection, address: &str) -> Option<String> {
+    let item = proxy(conn, address).ok()?;
+    let path: OwnedObjectPath = item.get_property("Menu").ok()?;
+    let path = path.as_str().to_owned();
+    (!path.is_empty() && path != "/").then_some(path)
+}
+
+fn clean_menu_label(raw: &str) -> String {
+    let label: String = raw
+        .chars()
+        .filter(|c| !c.is_control() && *c != '_')
+        .take(MENU_MAX_LABEL)
+        .collect();
+    let label = label.trim();
+    if label.is_empty() {
+        "Item".to_owned()
+    } else {
+        label.to_owned()
+    }
+}
+
+fn parse_menu_node(
+    value: OwnedValue,
+    depth: usize,
+    nodes: &mut usize,
+) -> Option<MenuEntry> {
+    if depth > MENU_MAX_DEPTH || *nodes >= MENU_MAX_NODES {
+        return None;
+    }
+    let (id, props, children): (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>) =
+        value.try_into().ok()?;
+    if !property::<bool>(&props, "visible").unwrap_or(true) {
+        return None;
+    }
+    *nodes += 1;
+    let separator = property::<String>(&props, "type").as_deref() == Some("separator");
+    let label = if separator {
+        String::new()
+    } else {
+        clean_menu_label(&property::<String>(&props, "label").unwrap_or_default())
+    };
+    let enabled = property::<bool>(&props, "enabled").unwrap_or(true);
+    let checked = match property::<i32>(&props, "toggle-state") {
+        Some(1) => Some(true),
+        Some(0) => Some(false),
+        _ => None,
+    };
+    let mut child_entries = Vec::new();
+    if !separator && depth < MENU_MAX_DEPTH {
+        for child in children {
+            if *nodes >= MENU_MAX_NODES {
+                break;
+            }
+            if let Some(entry) = parse_menu_node(child, depth + 1, nodes) {
+                child_entries.push(entry);
+            }
+        }
+    }
+    Some(MenuEntry {
+        id,
+        label,
+        enabled,
+        separator,
+        checked,
+        children: child_entries,
+    })
+}
+
+fn fetch_menu(address: &str) -> Option<Vec<MenuEntry>> {
+    let conn = session().ok()?;
+    let (bus, _) = address_parts(address)?;
+    let path = menu_path(&conn, address)?;
+    let menu = Proxy::new(&conn, bus, path.as_str(), "com.canonical.dbusmenu").ok()?;
+    let _ = menu.call_method("AboutToShow", &(0i32,));
+    let reply = menu
+        .call_method("GetLayout", &(0i32, -1i32, Vec::<&str>::new()))
+        .ok()?;
+    let (_, root): (u32, (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>)) =
+        reply.body().deserialize().ok()?;
+    let mut nodes = 0;
+    let mut entries = Vec::new();
+    for child in root.2 {
+        if nodes >= MENU_MAX_NODES {
+            break;
+        }
+        if let Some(entry) = parse_menu_node(child, 1, &mut nodes) {
+            entries.push(entry);
+        }
+    }
+    if entries.is_empty() {
+        return None;
+    }
+    Some(entries)
+}
+
 pub(super) fn context_menu(address: String, tx: Sender<Notice>, wake: Waker) {
     std::thread::spawn(move || {
-        if session()
-            .and_then(|conn| proxy(&conn, &address)?.call_method("ContextMenu", &(0i32, 0i32)))
-            .is_err()
-        {
-            let _ = tx.send(Notice::Failed("Tray menu failed"));
+        if let Some(entries) = fetch_menu(&address) {
+            let _ = tx.send(Notice::TrayMenu {
+                address,
+                items: Some(entries),
+            });
+            wake.wake();
+            return;
+        }
+        let fallback = session()
+            .and_then(|conn| proxy(&conn, &address)?.call_method("ContextMenu", &(0i32, 0i32)));
+        match fallback {
+            Ok(_) => {
+                let _ = tx.send(Notice::TrayMenu {
+                    address,
+                    items: Some(Vec::new()),
+                });
+            }
+            Err(_) => {
+                let _ = tx.send(Notice::TrayMenu {
+                    address,
+                    items: None,
+                });
+            }
+        }
+        wake.wake();
+    });
+}
+
+pub(super) fn menu_event(address: String, id: i32, tx: Sender<Notice>, wake: Waker) {
+    std::thread::spawn(move || {
+        let result = (|| -> zbus::Result<()> {
+            let conn = session()?;
+            let (bus, _) = address_parts(&address)
+                .ok_or_else(|| zbus::Error::Failure("invalid tray address".into()))?;
+            let path = menu_path(&conn, &address)
+                .ok_or_else(|| zbus::Error::Failure("tray menu missing".into()))?;
+            let menu = Proxy::new(&conn, bus, path.as_str(), "com.canonical.dbusmenu")?;
+            menu.call_method(
+                "Event",
+                &(id, "clicked", OwnedValue::from(0i32), 0u32),
+            )?;
+            Ok(())
+        })();
+        if result.is_err() {
+            let _ = tx.send(Notice::Failed("Tray menu action failed"));
             wake.wake();
         }
     });
@@ -526,6 +728,20 @@ mod tests {
         cache.retain(&HashSet::from(["app/a".to_string()]));
         assert!(cache.entries.contains_key("app/a"));
         assert!(!cache.entries.contains_key("app/b"));
+    }
+
+    #[test]
+    fn signal_rate_drops_bounded_per_window_and_restarts() {
+        let mut rate = SignalRate::default();
+        let start = Instant::now();
+        for _ in 0..SIGNAL_RATE_MAX {
+            assert!(rate.allow(start));
+        }
+        assert!(!rate.allow(start));
+        assert_eq!(rate.dropped, 1);
+        assert!(rate.allow(start + SIGNAL_RATE_WINDOW));
+        assert_eq!(rate.allowed, 1);
+        assert_eq!(rate.dropped, 0);
     }
 
     #[test]

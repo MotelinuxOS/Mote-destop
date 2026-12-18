@@ -10,6 +10,10 @@ use crate::{
 use std::sync::mpsc::{self, Receiver};
 enum Notice {
     Tray(Vec<panel::Item>),
+    TrayMenu {
+        address: String,
+        items: Option<Vec<panel::MenuEntry>>,
+    },
     Failed(&'static str),
     Completed,
 }
@@ -231,6 +235,9 @@ impl Host {
             for msg in self.notices.try_iter() {
                 match msg {
                     Notice::Tray(items) => panel.tray = items,
+                    Notice::TrayMenu { address, items } => {
+                        panel.menu_result(&address, items);
+                    }
                     Notice::Completed => self.launcher_running = false,
                     Notice::Failed(text) => {
                         panel.message = Some(text.into());
@@ -295,6 +302,11 @@ impl Host {
                 Action::Launch => {}
                 Action::Tray(address) => tray::activate(address, tx, wake),
                 Action::TrayMenu(address) => tray::context_menu(address, tx, wake),
+                Action::TrayMenuEvent(id) => {
+                    if let Some((_, address)) = panel.menu_target.clone() {
+                        tray::menu_event(address, id, tx, wake);
+                    }
+                }
             }
         }
         Ok(())
