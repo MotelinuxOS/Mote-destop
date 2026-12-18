@@ -31,8 +31,13 @@ wireless-regdb
 pciutils
 usbutils
 fastfetch
+plymouth
+swaybg
+ttf-nerd-fonts-symbols
 # Mote packages are provided by the local [mote] repository staged by scripts/build-iso.sh.
 mote-branding
+mote-plymouth
 mote-session
+mote-screensaver
 mote-desktop
 mote-installer
