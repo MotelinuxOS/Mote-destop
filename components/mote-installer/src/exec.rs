@@ -438,7 +438,10 @@ fn sync_mounted_root(path: &Path) -> Result<(), String> {
     {
         let dir = File::open(path).map_err(|err| format!("无法打开目标挂载点进行同步：{err}"))?;
         if unsafe { libc::syncfs(dir.as_raw_fd()) } != 0 {
-            return Err(format!("同步目标文件系统失败：{}", io::Error::last_os_error()));
+            return Err(format!(
+                "同步目标文件系统失败：{}",
+                io::Error::last_os_error()
+            ));
         }
     }
     #[cfg(not(target_os = "linux"))]
@@ -1080,7 +1083,10 @@ fn install_payload(
             let live_source = at_root(root, source::LIVE_SOURCE_DIR);
             for (name, dest_abs) in [
                 ("build-receipt.json", "/usr/share/mote/build-receipt.json"),
-                ("build-receipt.json.sig", "/usr/share/mote/build-receipt.json.sig"),
+                (
+                    "build-receipt.json.sig",
+                    "/usr/share/mote/build-receipt.json.sig",
+                ),
             ] {
                 let from = live_source.join(name);
                 if !from.is_file() {
@@ -1091,8 +1097,7 @@ fn install_payload(
                     fs::create_dir_all(parent)
                         .map_err(|e| wf("deploy", format!("无法创建回执目录：{e}")))?;
                 }
-                fs::copy(&from, &to)
-                    .map_err(|e| wf("deploy", format!("无法复制 {name}：{e}")))?;
+                fs::copy(&from, &to).map_err(|e| wf("deploy", format!("无法复制 {name}：{e}")))?;
                 fs::set_permissions(&to, fs::Permissions::from_mode(0o644))
                     .map_err(|e| wf("deploy", format!("无法设置 {name} 权限：{e}")))?;
             }
@@ -1220,9 +1225,8 @@ fn install_payload(
         .map(|t| t.lines().any(|l| l.trim_start().starts_with("Server")))
         .unwrap_or(false);
     let selection = live_mirror.as_deref().map(net::select_mirrorlist);
-    let mirror_text =
-        choose_mirrorlist_text(mirror_ok, live_mirror.as_deref(), selection.as_ref())
-            .map_err(|e| wf("configure", e))?;
+    let mirror_text = choose_mirrorlist_text(mirror_ok, live_mirror.as_deref(), selection.as_ref())
+        .map_err(|e| wf("configure", e))?;
     if let Some(text) = mirror_text {
         write_target(mount_root, "/etc/pacman.d/mirrorlist", &text, 0o644)
             .map_err(|e| wf("configure", e))?;
@@ -1758,9 +1762,8 @@ mod tests {
     #[test]
     fn mirrorlist_choice_ranks_when_reachable_even_with_existing_target_mirrorlist() {
         let live = "Server = https://old.example/$repo/os/$arch\n";
-        let online = net::select_mirrorlist_with(live, |_| {
-            Ok(std::time::Duration::from_millis(10))
-        });
+        let online =
+            net::select_mirrorlist_with(live, |_| Ok(std::time::Duration::from_millis(10)));
         let chosen = choose_mirrorlist_text(true, Some(live), Some(&online))
             .unwrap()
             .unwrap();

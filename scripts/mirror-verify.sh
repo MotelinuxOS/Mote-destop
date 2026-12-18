@@ -19,7 +19,7 @@ usage() {
     cat <<EOF
 Usage: $0 [repo ...]
        $0 --tag TAG --file NAME [--file NAME ...]
-Default repos: Mote-destop mote-catalog mote-branding mote-design mote-cursors MotelinuxOS.github.io .github
+Default repos: mote-desktop mote-catalog mote-branding mote-design mote-cursors MotelinuxOS.github.io .github
 Checks refs/heads/main + refs/tags/* SHA equality between GitHub and GitCode.
 With --tag, checks release asset SHA-256 equality (downloads both sides).
 EOF
@@ -97,7 +97,7 @@ if [ -n "$TAG" ]; then
         fi
     done
 elif [ "${#REPOS[@]}" -eq 0 ]; then
-    REPOS=(Mote-destop mote-catalog mote-branding mote-design mote-cursors MotelinuxOS.github.io .github)
+    REPOS=(mote-desktop mote-catalog mote-branding mote-design mote-cursors MotelinuxOS.github.io .github)
 fi
 
 if [ "${#REPOS[@]}" -gt 0 ]; then

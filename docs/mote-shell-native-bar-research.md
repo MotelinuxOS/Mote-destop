@@ -100,5 +100,5 @@
 - [x] 亮度改直读 sysfs（已落地单测，fallback 保留）；
 - [ ] 电池/蓝牙/电源配置改 sysfs/D-Bus 读取，比较控制中心耗时与进程数；
 - [ ] 去掉 `nmcli` 路径后的纯 iwd 提示与降级；
-- [x] 可选 `mote-shell` PKGBUILD 与 `mote-bar` provider 配置/回退（已切为默认 `mote-shell`，保留 Ironbar 回退）；`mote-config bar.provider` 提供固定配置接口与校验
+- [x] `mote-shell` PKGBUILD、`mote-bar` 默认 provider 与 Ironbar 回退；`mote-config bar.provider` 提供固定配置接口与校验；已加入 `target-packages.x86_64` 和 ISO 工作流构建列表
 - [ ] 同一 Labwc 会话做更完整的 Ironbar vs mote-shell 对照并记录原始 TSV/截图。

@@ -7,15 +7,15 @@
 在当前 Mac 的任意目录执行，不改变系统身份或个人配置：
 
 ```sh
-~/Mote-team/Mote-destop/branding/mote-fetch
-~/Mote-team/Mote-destop/branding/mote-fetch ascii
-~/Mote-team/Mote-destop/branding/mote-fetch logo
-~/Mote-team/Mote-destop/branding/mote-fetch small
+~/Mote-team/mote-desktop/branding/mote-fetch
+~/Mote-team/mote-desktop/branding/mote-fetch ascii
+~/Mote-team/mote-desktop/branding/mote-fetch logo
+~/Mote-team/mote-desktop/branding/mote-fetch small
 ```
 
 ## 构建和验证
 
-以下从 Mote-destop/ 执行。源码检查需要 Bash、shasum、file、rsvg-convert、fastfetch。修改源文件后用 scripts/build-branding --checksums 生成新摘要，人工审核后替换 PKGBUILD 中的 sha256sums 并递增版本。构建脚本只复制声明的本地品牌资源到临时目录，不从网络下载品牌文件。
+以下从 mote-desktop/ 执行。源码检查需要 Bash、shasum、file、rsvg-convert、fastfetch。修改源文件后用 scripts/build-branding --checksums 生成新摘要，人工审核后替换 PKGBUILD 中的 sha256sums 并递增版本。构建脚本只复制声明的本地品牌资源到临时目录，不从网络下载品牌文件。
 
 ```sh
 tests/branding

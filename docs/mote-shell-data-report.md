@@ -95,5 +95,5 @@
 2. 真实 tray 应用（Fcitx5/网络/音量/聊天类）的图标/标题/状态更新、Passive 切换、右键 DBusMenu 实际互操作与图标渲染截图。
 3. 长时间会话（锁屏/重登/切换用户/注销）下的进程/缓存/线程生命周期与无泄漏检查。
 4. 恶意/慢 item 超时隔离与 watcher 替换恢复的端到端测试。
-5. 2026-12-19 已按验证结果将 `mote-shell` 设为默认 provider，并将 `mote-shell` 加入 `mote-session`/`mote-desktop` 依赖；Ironbar 保留为自动回退与显式替代。
+5. 2026-12-19 已按验证结果将 `mote-shell` 设为默认 provider，并将 `mote-shell` 加入 `mote-session`/`mote-desktop` 依赖、`target-packages.x86_64` 与 ISO 工作流构建列表；Ironbar 保留为自动回退与显式替代。
 6. 最终发布验收时补齐本报告数据并复核 300–400 MiB 产品目标（当前仅 Live 初步证据，5 个进程 PSS 不可读，不能判定达标）。

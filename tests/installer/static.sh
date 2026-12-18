@@ -24,6 +24,11 @@ done
 grep -qx 'mote-plymouth' images/archiso/mote/packages.x86_64 || fail "live profile missing mote-plymouth"
 grep -qx 'mote-screensaver' images/archiso/mote/packages.x86_64 || fail "live profile missing mote-screensaver"
 grep -q 'mote-screensaver' packages/mote-desktop/PKGBUILD || fail "mote-desktop does not depend on mote-screensaver"
+grep -qx 'mote-shell' images/archiso/mote/target-packages.x86_64 || fail "target package list lacks mote-shell"
+grep -q 'mote-shell' packages/mote-session/PKGBUILD || fail "mote-session does not depend on mote-shell"
+grep -q 'mote-shell' packages/mote-desktop/PKGBUILD || fail "mote-desktop does not depend on mote-shell"
+[ -f packages/mote-shell/PKGBUILD ] || fail "missing mote-shell PKGBUILD"
+grep -q 'mote-shell' .github/workflows/iso.yml || fail "iso workflow does not build mote-shell"
 grep -q 'plymouth' images/archiso/mote/airootfs/etc/mkinitcpio.conf.d/archiso.conf || fail "live mkinitcpio lacks plymouth hook"
 grep -q 'splash' images/archiso/mote/efiboot/loader/entries/01-mote-install.conf || fail "live boot entry lacks splash"
 if grep -q 'splash' images/archiso/mote/efiboot/loader/entries/02-mote-rescue.conf; then

@@ -67,7 +67,7 @@ jobs:
       - name: Build Mote packages (unsigned development repository)
         env:
           MOTE_UNSIGNED_DEV: '1'
-          MOTE_ONLY_PACKAGES: 'mote-branding mote-cursors mote-keyring mote-plymouth mote-session mote-screensaver mote-desktop mote-settings mote-software mote-installer'
+          MOTE_ONLY_PACKAGES: 'mote-branding mote-cursors mote-keyring mote-plymouth mote-session mote-screensaver mote-desktop mote-settings mote-shell mote-software mote-installer'
         run: |
           scripts/build-packages.sh
 

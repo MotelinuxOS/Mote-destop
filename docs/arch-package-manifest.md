@@ -50,9 +50,10 @@
 | `labwc` | extra | 0.20.3-2 | Wayland 堆叠合成器；依赖含 `seatd`、`libwlroots-0.20.so`、`wayland`；自带 `labwc-portals.conf`、`labwc.desktop`（`DesktopNames=labwc;wlroots`）、`labwc-session.target` | 已验证 |
 | `ironbar` | extra | 0.19.1-2 | **面板基线提案**；Rust + GTK4 + `gtk4-layer-shell`；依赖含 `gtk4`、`gtk4-layer-shell`、`luajit`、`lua51-lgi` | 已验证；替换因官方仓库缺失的 yambar |
 | `waybar` | extra | 0.16.0-3 | 面板备选/对照；GTK3，依赖 41 项 | 已验证（可选） |
-| `fuzzel` | extra | 1.15.0-5 | 应用启动器；Wayland 原生 | 已验证 |
+| `fuzzel` | extra | 1.15.0-5 | 应用启动器；Wayland 原生；`mote-session` 提供 Mote Grid 默认样式 | 已验证 |
 | `mako` | extra | 1.11.0-1 | 通知守护进程；包内提供 `mako.service` 用户单元（`PartOf=graphical-session.target`，`Type=dbus`） | 已验证 |
-| `foot` | extra | 1.28.0-2 | 终端；Wayland；启动器 `xdg-terminal-exec` 的目标 | 已验证 |
+| `swaybg` | extra | 1.2.2-1 | 壁纸客户端；会话脚本启动 Mote Grid 默认壁纸，缺失时跳过 | 已验证 |
+| `foot` | extra | 1.28.0-2 | 终端；Wayland；启动器 `xdg-terminal-exec` 的目标；`mote-session` 提供深色默认样式 | 已验证 |
 | `greetd` | extra | 0.10.3-2 | 登录守护进程；包内 `greetd.service`，`Alias=display-manager.service` | 已验证 |
 | `greetd-tuigreet` | extra | 0.11.2-1 | 文本 UI greeter；默认会话目录 `/usr/share/wayland-sessions`；支持 `--cmd`/`--env`/`--session-wrapper` | 已验证 |
 | `xdg-terminal-exec` | extra | 0.14.4-1 | `xdg-terminal-exec` 约定 | 已验证 |
@@ -97,6 +98,7 @@
 | `mesa` | extra | 1:26.3.2-1 | OpenGL/EGL 与 VA-API 驱动（元包提供 `libva-mesa-driver`/`opengl-driver`） | 已验证 |
 | `vulkan-icd-loader` | extra | 1.4.370.0-1 | Vulkan loader（GPUI/Flea 需要） | 已验证 |
 | `vulkan-intel` / `vulkan-radeon` / `vulkan-swrast` | extra | 1:26.3.2-1 | Vulkan ICD；安装器按 GPU 选择，`swrast` 作为软件渲染回退 | 已验证 |
+| `plymouth` | extra | 26.134.222-3 | 启动画面守护进程与 `script` 主题插件；仅启动阶段运行，greetd 拉起后退出 | 已验证（主题运行待 VM 验收） |
 | `intel-media-driver` | extra | 26.3.5-1 | Intel VA-API 硬件视频解码（按 GPU 可选） | 已验证（可选） |
 | `pipewire` | extra | 1:1.6.12-1 | 音频/视频服务；用户单元含 `pipewire.socket` | 已验证 |
 | `pipewire-pulse` | extra | 1:1.6.12-1 | PulseAudio 兼容层 | 已验证 |
@@ -109,6 +111,9 @@
 | 软件包 | 内容 | 状态 |
 | --- | --- | --- |
 | `mote-branding` | 已有：桌面图标（`mote-logo*`）、安装器 artwork、Fastfetch ASCII 默认配置与 `mote-fetch`、`os-release` 身份文件（`/usr/share/mote/os-release`；Live profile 与安装器在无冲突时将其链接到 `/etc/os-release`）；已有 `scripts/build-branding`、`tests/branding*` | 已有（2026-12-18 仓库现有） |
+| `mote-plymouth` | Mote Grid Plymouth 启动主题（`/usr/share/plymouth/themes/mote/`，script 插件 + 少量 PNG 精灵）；依赖 `plymouth`，`mkinitcpio` hook 与 `splash` 内核参数 | Mote 自建（D1，待 VM 验收） |
+| `mote-screensaver` | Mote Grid 空闲屏保动画（`/usr/bin/mote-screensaver`，SCTK Layer Shell + CPUI；`mote-idle` 按 `$XDG_CONFIG_HOME/mote/screensaver` 配置由 swayidle 按需启动，默认 300s/600s，输入/锁屏即退出；不承担认证） | Mote 自建（D1，待 VM 验收） |
+| `mote-shell` | Mote 原生 CPUI 顶栏与控制中心（`/usr/bin/mote-shell --panel`，默认 bar provider，Ironbar 自动回退；可选 DBusMenu/托盘/电池显示） | Mote 自建（D1，默认切换待真机复测） |
 | `mote-desktop` | 桌面元包：`Depends` 引用 §3.1–§3.4 的基线包与 `mote-session`；作为安装器唯一桌面入口 | Mote 自建（规划） |
 | `mote-installer` | live-only 图形安装向导与特权执行器（`/usr/bin/mote-installer`、`/usr/bin/mote-installer-exec`）；不加入 `mote-desktop` 依赖，目标系统不安装 | Mote 自建（D1） |
 | `mote-software` | 基于 CPUI 的轻量软件中心（`/usr/bin/mote-software`），由 `mote-catalog` 仓库构建；`mote-desktop` 依赖它，按需运行并通过原生 pacman/polkit 安装卸载 Catalog 软件 | Mote 自建（D1） |

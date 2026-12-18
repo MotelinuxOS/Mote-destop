@@ -1,6 +1,6 @@
 # 安装器验收运行手册
 
-前置：一次性 x86_64 Arch 构建/测试机（KVM 优先）或支持 OVMF 的 QEMU；不要在宿主机真实磁盘上演练。以下命令都在 `Mote-destop` 仓库根目录执行。
+前置：一次性 x86_64 Arch 构建/测试机（KVM 优先）或支持 OVMF 的 QEMU；不要在宿主机真实磁盘上演练。以下命令都在 `mote-desktop` 仓库根目录执行。
 
 ## 本地静态/单元验证（可在 macOS）
 
@@ -64,7 +64,7 @@ runuser -u mote -- /usr/bin/mote-installer-exec --plan /nonexistent </dev/null
 bash /path/to/installed-system-check.sh   # 或将脚本内容粘贴到 root shell
 ```
 
-检查：目标 `pacman.conf` 无 `[mote]`/`file://`；mirrorlist 有启用 HTTPS；`mote-launcher`/`mote-settings` 已安装，Labwc 快捷键通过 `/usr/bin/mote-open-launcher` 与 `xdg-terminal-exec`；`/boot/loader/loader.conf` 默认 `mote-linux.conf`、`editor no`；主/fallback 两个 entry；`bootctl` 安装到 ESP；`display-manager.service -> greetd.service`；greetd 用 `tuigreet --cmd /usr/bin/mote-session`；`/etc/os-release` 链接到 `../usr/share/mote/os-release` 且无包归属、Fastfetch 默认 ASCII 字符画并报告 `Mote Linux`；无 `/usr/bin/mote-installer*`、Live 用户会话脚本、polkit 规则、getty 自动登录 drop-in；`/etc/mkinitcpio.conf` 与 initramfs 含 microcode；目标用户密码已设置且 sudoers wheel 规则有效。
+检查：目标 `pacman.conf` 无 `[mote]`/`file://`；mirrorlist 有启用 HTTPS；`mote-launcher`/`mote-settings` 已安装，Labwc 快捷键通过 `/usr/bin/mote-open-launcher` 与 `xdg-terminal-exec`；`/boot/loader/loader.conf` 默认 `mote-linux.conf`、`editor no`；主/fallback 两个 entry（含 `splash`）；`bootctl` 安装到 ESP；Plymouth 主题与 `mote-plymouth` 已安装，`/etc/plymouth/plymouthd.conf` 默认 `Theme=mote`，`mkinitcpio.conf` 含 `plymouth` hook 且 initramfs 内嵌主题；swaybg/swaylock 与 Mote 默认配置存在；mote-screensaver、`mote-idle` 与可配置的屏保/锁屏链路存在（默认 300/600 秒）；display-manager.service -> greetd.service；greetd 用 `tuigreet --cmd /usr/bin/mote-session`；`/etc/os-release` 链接到 `../usr/share/mote/os-release` 且无包归属、Fastfetch 默认 ASCII 字符画并报告 `Mote Linux`；无 `/usr/bin/mote-installer*`、Live 用户会话脚本、polkit 规则、getty 自动登录 drop-in；`/etc/mkinitcpio.conf` 与 initramfs 含 microcode；目标用户密码已设置且 sudoers wheel 规则有效。
 
 ## 真实写入怎么测（只允许一次性 UEFI VM）
 

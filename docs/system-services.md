@@ -5,7 +5,7 @@
 ## 1. 启动链路总览
 
 ```text
-UEFI firmware -> systemd-boot -> linux + initramfs
+UEFI firmware -> systemd-boot -> linux + initramfs (Plymouth Mote splash)
   -> systemd (PID 1)
        -> systemd-udevd / systemd-journald / systemd-logind / dbus  （基础单元）
        -> systemd-networkd (+ systemd-resolved, systemd-timesyncd)   （基线启用）
@@ -19,12 +19,14 @@ UEFI firmware -> systemd-boot -> linux + initramfs
                                      -> systemctl --user start graphical-session.target
                                      -> labwc-session.target
                                      -> ironbar.service（unit 无 [Install]，必须显式 start）
+                                     -> swaybg（可选，Mote Grid 默认壁纸）
+                                     -> mako（显式启动并应用 Mote Grid 默认样式）
                                      -> polkit-gnome（无 unit，会话脚本启动）
-                                     -> mako（可由 D-Bus 激活；也可显式 start）
                                      -> pipewire / pipewire-pulse / wireplumber（用户单元）
 ```
 
-- D-Bus 激活型（不常驻，有请求才启动）：`xdg-desktop-portal`、`xdg-desktop-portal-wlr`、`xdg-desktop-portal-gtk`、`xdg-document-portal`、`xdg-permission-store`、`polkit.service`、`udisks2.service`、`mako.service`。
+- Plymouth 只在启动阶段运行（initramfs 到 greetd 前），退出后不常驻；主题使用 Arch 官方 `plymouth` 自带的 `script` 插件和少量 PNG 精灵，没有全屏位图背景。
+- D-Bus 激活型（不常驻，有请求才启动）：`xdg-desktop-portal`、`xdg-desktop-portal-wlr`、`xdg-desktop-portal-gtk`、`xdg-document-portal`、`xdg-permission-store`、`polkit.service`、`udisks2.service`。
 - 按需启动（用户操作）：`fuzzel`（键绑定/菜单）、`foot`（终端）。
 
 已验证的包内事实：
@@ -63,16 +65,17 @@ UEFI firmware -> systemd-boot -> linux + initramfs
 | `pipewire-pulse.service` + socket | `pipewire-pulse` | PulseAudio 兼容 | 同上 | 是 | 兼容 PulseAudio 客户端 |
 | `wireplumber.service` | `wireplumber` | PipeWire 会话策略 | 同上 | 是 | 由 `pipewire.service` 依赖拉起 |
 | `graphical-session.target` / `labwc-session.target` | `labwc`（extra） | 会话目标，管理桌面用户服务生命周期 | 会话脚本显式 `systemctl --user start graphical-session.target`；随后启动 `labwc-session.target`（具体顺序 D1 实测确认，Arch Wiki labwc 示例为启动 `labwc-session.target`） | 会话期 | 被动目标，不常驻进程 |
-| `ironbar.service` | `ironbar`（extra） | 面板 | **必须显式** `systemctl --user start ironbar.service`（无 `[Install]` 段；要求 `graphical-session.target` 已 active） | 会话期 | 常驻面板进程；资源成本纳入性能基线 |
-| `mako.service` | `mako`（extra） | 通知守护进程 | D-Bus 激活（`fr.emersion.mako.service`）或会话显式启动 | 按需/会话 | 首次通知时可由 D-Bus 拉起；验证 D-Bus 与 systemd 用户单元的启动路径（D1） |
+| `ironbar.service` | `ironbar`（extra） | 面板 | **必须显式** `systemctl --user start ironbar.service`（无 `[Install]` 段；要求 `graphical-session.target` 已 active）；`mote-session` 提供 Mote Grid 默认配置/CSS，用户配置优先 | 会话期 | 常驻面板进程；面板默认配置不启用 `sys_info` 轮询模块；资源成本纳入性能基线 |
+| `mako.service` | `mako`（extra） | 通知守护进程 | 会话脚本显式以 Mote 配置启动，用户配置优先；无命令时回退 D-Bus/systemd 激活 | 会话/按需 | 单一通知进程；`mote-session` 提供方形 Mote Grid 样式 |
 | `xdg-desktop-portal.service` | `xdg-desktop-portal`（extra） | Portal 主服务 | **D-Bus 激活**（`org.freedesktop.portal.Desktop`），`PartOf=graphical-session.target` | 按需 | 不常驻；由 portal 请求触发 |
 | `xdg-desktop-portal-wlr.service` | `xdg-desktop-portal-wlr`（extra） | 截图/屏幕共享后端 | D-Bus 激活；`ConditionEnvironment=WAYLAND_DISPLAY` | 按需 | 需要会话环境包含 `WAYLAND_DISPLAY` |
 | `xdg-desktop-portal-gtk.service` | `xdg-desktop-portal-gtk`（extra） | 文件选择/设置等后端 | D-Bus 激活 | 按需 | 由 portal 配置路由（见 §4） |
 | `xdg-document-portal.service`、`xdg-permission-store.service` | `xdg-desktop-portal`（extra） | 文档门户/权限存储 | D-Bus 激活 | 按需 | 文件选择器、沙箱应用需要 |
 | `polkit-gnome` | `polkit-gnome`（extra） | GUI 授权代理 | 无 systemd 单元；由 labwc autostart/会话脚本启动 | 会话期 | 需要保持常驻以响应授权弹窗；若不需要交互授权可延迟启动 |
 | `foot-server.service` / `.socket` | `foot`（extra） | foot 服务端模式（单实例终端） | socket 激活或手动 | 否（默认不启用） | 基础终端不需要 |
-| `swaybg` | `swaybg`（extra，可选） | 壁纸 | 会话脚本显式启动（如配置了壁纸） | 可选 | 无壁纸时不启动，保持空闲零重绘 |
-| `swayidle` | `swayidle`（extra，可选） | 空闲锁屏/DPMS | 会话脚本启动 | 可选 | 笔记本/安全策略需要时启用；使用超时事件而非轮询 |
+| `swaybg` | `swaybg`（extra） | 壁纸 | 会话脚本调用 `mote-wallpaper apply`，由 helper 读取 `$XDG_CONFIG_HOME/mote/wallpaper` 并启动/替换单个 `swaybg` | 默认会话 | 无守护进程、无轮询；helper 只管理自己 PID 文件记录的 `swaybg`；缺失 `swaybg` 或壁纸时跳过，保持可替换 |
+| `swaylock` / `swayidle` | extra | 空闲锁定/DPMS | 会话脚本启动 `mote-idle`；`mote-idle` 读取 `$XDG_CONFIG_HOME/mote/screensaver` 后 `exec swayidle`，默认空闲 600 秒调用 `mote-wallpaper lock` | 会话 | 锁屏使用当前壁纸/底色，配置损坏时仍以安全默认底色锁定；超时由 `mote-config` 的 `screensaver.timeout/lock_timeout` 配置，下一次登录生效；swayidle 使用超时事件而非轮询 |
+| `mote-screensaver` | Mote 自建 | 空闲屏保动画（非认证） | `mote-idle` 默认在空闲 300 秒后按需启动（`screensaver.enabled=on`）；输入、`mote-wallpaper lock` 或睡眠前退出 | 仅屏保显示期间 | 单进程 Wayland overlay，无全屏位图、无轮询、非常驻；不接收凭据，真正锁屏仍由 `swaylock` 完成；每 700 ms 推进网格扫描，减弱动态时每分钟刷新；锁屏进程存在时不启动 |
 | `fuzzel`、`foot` | extra | 启动器、终端 | 键绑定/菜单按需启动 | 否 | 不常驻 |
 | `xdg-user-dirs-update.service` | `xdg-user-dirs`（extra） | 首次登录初始化用户目录 | 包提供的用户单元/D-Bus?；D1 验证是否自动启动 | 待验证 | 只在需要时创建目录 |
 

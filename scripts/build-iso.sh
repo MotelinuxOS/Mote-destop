@@ -20,7 +20,7 @@ while [ $# -gt 0 ]; do
         --build-packages) BUILD_PACKAGES=1; shift ;;
         -h|--help)
             echo "Usage: $0 [--build-packages]"
-            echo "  Env: OUT_DIR WORK_DIR REPO_DIR OFFLINE_OUT TARGET_PACKAGES MOTE_UNSIGNED_DEV=1 (dev only) MOTE_REPO_URL MOTE_REPO_SIGLEVEL MOTE_REPO_KEYRING SOURCE_DATE_EPOCH"
+            echo "  Env: OUT_DIR WORK_DIR REPO_DIR OFFLINE_OUT TARGET_PACKAGES MOTE_UNSIGNED_DEV=1 (dev only) MOTE_REUSE_OFFLINE_SOURCE=1 MOTE_REPO_URL MOTE_REPO_SIGLEVEL MOTE_REPO_KEYRING SOURCE_DATE_EPOCH"
             exit 0 ;;
         *) echo "build-iso: unknown option $1" >&2; exit 1 ;;
     esac
@@ -93,16 +93,23 @@ fi
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(date +%s)}
 export TZ=UTC
 [ -f "$TARGET_PACKAGES" ] || { echo "build-iso: target package list missing: $TARGET_PACKAGES" >&2; exit 1; }
-rm -rf -- "$OFFLINE_OUT"
-mkdir -p "$OFFLINE_OUT"
 offline_version=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y.%m.%d)
-echo "==> build clean offline system image (version $offline_version)"
-"$ROOT/scripts/build-offline-source.sh" \
-    --pacman-conf "$STAGE/pacman.conf" \
-    --packages "$TARGET_PACKAGES" \
-    --work "$WORK_DIR/offline-source-work" \
-    --out "$OFFLINE_OUT" \
-    --version "$offline_version"
+if [ "${MOTE_REUSE_OFFLINE_SOURCE:-0}" = "1" ]; then
+    echo "==> reusing existing offline source in $OFFLINE_OUT"
+    for f in root.squashfs manifest.json manifest.json.sig build-receipt.json build-receipt.json.sig offline-keyring.gpg; do
+        [ -f "$OFFLINE_OUT/$f" ] || { echo "build-iso: missing $OFFLINE_OUT/$f for reuse" >&2; exit 1; }
+    done
+else
+    rm -rf -- "$OFFLINE_OUT"
+    mkdir -p "$OFFLINE_OUT"
+    echo "==> build clean offline system image (version $offline_version)"
+    "$ROOT/scripts/build-offline-source.sh" \
+        --pacman-conf "$STAGE/pacman.conf" \
+        --packages "$TARGET_PACKAGES" \
+        --work "$WORK_DIR/offline-source-work" \
+        --out "$OFFLINE_OUT" \
+        --version "$offline_version"
+fi
 mkdir -p "$STAGE/airootfs/opt/mote/source" "$STAGE/airootfs/usr/share/mote"
 cp "$OFFLINE_OUT/root.squashfs" "$OFFLINE_OUT/manifest.json" "$OFFLINE_OUT/manifest.json.sig" \
     "$OFFLINE_OUT/build-receipt.json" "$OFFLINE_OUT/build-receipt.json.sig" \
