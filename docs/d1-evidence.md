@@ -65,3 +65,11 @@ scripts/qemu-test.sh stop --state-dir <dir>
 - 未做 A/B/C 性能测量（冷启动、PSS、空闲 CPU、功耗）；当前仅有 QEMU/TCG 功能环境，不能作为性能结论。
 - CI 工作流（`.github/workflows/packages.yml`、`iso.yml`）未在 GitHub 上实际运行；其中 `packages.yml` 依赖本仓库与同级 `mote-catalog` 的相对布局（`../mote-catalog`），单仓库 checkout 时可能失败，需要在 CI 中 checkout 对应仓库或调整路径。
 - 当前开发机为 macOS，不能本地执行 Arch 目标测试；上述 Arch/VM 结果来自 QEMU TCG 模拟，耗时明显长于真机（Rust 编译约 25+ 分钟、ISO 压缩约 10 分钟）。
+
+## 6. 后续进展（2026-12-18 晚）
+
+- ADR 0003 离线链路已实现并有测试：`source.rs` 清单/摘要/绑定校验、`transaction.rs` 伪写入器零写入测试、plan v3（offline 默认/online 显式）、`scripts/build-offline-source.sh`（干净目标根 → SquashFS → GPG 签名清单）、`exec.rs` 使用 `unsquashfs` 离线部署与 gpgv 验签；`tests/installer/static.sh` 与 `cargo test --locked` 通过（43 库测试 + 5 GUI/状态测试）。
+- 修复 Rust 打包问题：Arch makepkg 把 `-flto=auto` 注入 CFLAGS/LDFLAGS 导致 `ring` 链接缺符号；`mote-installer`/`mote-software` PKGBUILD 加 `options=('!lto')`；另修复 `mote-software` 暂存目录与 makepkg `$srcdir` 冲突（`$startdir/catalog/`）。
+- 测试仓库：`MotelinuxOS/Mote-destop`（public）、`MotelinuxOS/mote-catalog`（public）；GitHub Actions `iso.yml` 仅构建 ISO 所需包（`MOTE_ONLY_PACKAGES`）并产出未签名开发 ISO artifact。最新运行见 GitHub Actions（本次记录时仍在构建中，结果未回填；未签名产物不用于发布）。
+- 签名安全方案见 `docs/decisions/0005-release-signing.md`：开发用一次性测试密钥并标记 `DEV_UNSIGNED`；正式发布需离线保管的发布 GPG 私钥，通过受保护 Environment secret 注入发布 job，仓库/ISO 只含公钥。
+- 仍需在一次性 UEFI VM 完成 ADR 0003 的离线安装/拔盘冷启动/无网/损坏源等验收；本机 QEMU TCG 可运行但较慢。
