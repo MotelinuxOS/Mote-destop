@@ -57,16 +57,18 @@ source=(
     '20-ethernet.network'
     '20-wlan.network'
     'mote-screenshot'
+    'mote-open-launcher'
 )
 sha256sums=(
     '1e88540937568ac9b7fc4628cfab8db3cc8fe44b94cf07a3d7e90aa4a5baa1e7'
     '7e552d84dbfe820a9d4e950ff1108744528bfde4cd620251ee898255c70e0856'
     '87f4668e46a8b2af5226ef7be2bbba8fc1c2c9ab0efa9ccfc612e292dd2985a9'
-    'e9a3b30191fd23147b85b81f5011465d51259b3fb04aa1dbf858d8265f50e7fb'
-    '1e33fa4c5f8e86d3a79abd6141d759a4340df62ff7105893fc9bb2740adafae5'
+    '8b5a363baa08d0cb54257f54051d047dd6e1ef160c659bb4ba427348d7db6c63'
+    '8d44bc5506351fe7b0847d8fcbc32d2bc3241f5cb0be8f07ee12a202e23b2ff0'
     '6b119e7cf9a62925e08962bf6359597a9190e745c4dbe69a88f5a268e8731f36'
     '244ab403ccc3729e002287d26ab201a81b7695b57e8b697fa9e1375e91ca536c'
     '313c1b3e42a7c84003fe3681d4267628728f047266cf08178da66c47de0e4e8b'
+    '06768733a6fc487695f1e5b40785ffa68a232060c6496dead210b8db5422f8e2'
 )
 
 package() {
@@ -74,6 +76,7 @@ package() {
     install -Dm755 mote-session "$pkgdir/usr/bin/mote-session"
     install -Dm755 mote-session-startup "$pkgdir/usr/bin/mote-session-startup"
     install -Dm755 mote-screenshot "$pkgdir/usr/bin/mote-screenshot"
+    install -Dm755 mote-open-launcher "$pkgdir/usr/bin/mote-open-launcher"
     install -Dm644 mote.desktop "$pkgdir/usr/share/wayland-sessions/mote.desktop"
 
     install -Dm644 rc.xml "$pkgdir/etc/xdg/labwc/rc.xml"

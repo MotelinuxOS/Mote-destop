@@ -80,6 +80,28 @@ for pkgdir in "$ROOT"/packages/*/; do
             )
             rm -rf -- "$work"
             ;;
+        mote-launcher|mote-settings)
+            work="$BUILD_WORK/$pkgname"
+            rm -rf -- "$work"
+            mkdir -p "$work/components/mote-style" "$work/components/$pkgname"
+            cp "$ROOT/packages/$pkgname/PKGBUILD" "$ROOT/packages/$pkgname/MOTE-LICENSE.txt" "$work/"
+            cp -a "$ROOT/components/mote-style/Cargo.toml" "$ROOT/components/mote-style/src" \
+                "$work/components/mote-style/"
+            cp -a "$ROOT/components/$pkgname/Cargo.toml" "$ROOT/components/$pkgname/Cargo.lock" \
+                "$ROOT/components/$pkgname/src" "$work/components/$pkgname/"
+            if [ -d "$ROOT/components/$pkgname/integration" ]; then
+                cp -a "$ROOT/components/$pkgname/integration" "$work/components/$pkgname/"
+            fi
+            sign_args=()
+            if [ -n "$SIGN_KEY" ]; then
+                sign_args=(--sign --key "$SIGN_KEY")
+            fi
+            (
+                cd "$work"
+                PKGDEST="$REPO_DIR" makepkg --cleanbuild --nodeps -f "${sign_args[@]}"
+            )
+            rm -rf -- "$work"
+            ;;
         *)
             work="$BUILD_WORK/$pkgname"
             rm -rf -- "$work"

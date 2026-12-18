@@ -17,11 +17,17 @@ bash tests/installer/static.sh
 
 ```sh
 # 需要 base-devel、archiso、rust、git、repo-add、bsdtar、squashfs-tools、libisoburn、xorriso、mtools、dosfstools、e2fsprogs、gnupg、librsvg、fastfetch
-sudo bash scripts/build-iso.sh --build-packages
-bash scripts/verify-iso.sh dist/mote-*.iso
+# 开发构建：使用内嵌临时开发密钥签名离线清单（产物不可发布）
+sudo MOTE_UNSIGNED_DEV=1 bash scripts/build-iso.sh --build-packages
+bash scripts/verify-iso.sh dist/mote-*.iso --offline-source dist/offline-source
+# 发布构建：必须提供 MOTE_SIGN_KEY（签名密钥不入仓/不入 ISO，只导出公钥 keyring）
+sudo MOTE_SIGN_KEY=<gpg-key-id> bash scripts/build-iso.sh --build-packages
+bash scripts/verify-iso.sh dist/mote-*.iso --offline-source dist/offline-source
 ```
 
 `build-packages.sh` 在 root 下会自动通过 `runuser` 切换到非特权构包用户（优先 `SUDO_USER`，否则创建 `motebuild`），避免 `makepkg` 拒绝 root；`mote-installer` 的 PKGBUILD 在临时目录编译 Rust 两个二进制。CI 的 `iso.yml` 已安装 `rust`/`git` 并先跑安装器测试与静态检查。
+
+`build-iso.sh` 在打包 Live 之前还会执行 `scripts/build-offline-source.sh`：用 `images/archiso/mote/target-packages.x86_64` 通过 `pacstrap` 构建干净目标根（保留 pacman 本地数据库，剔除构建机标识与所有 Live 专用文件），生成 `root.squashfs`（zstd）与 `manifest.json`（绑定版本、架构、镜像摘要/大小、展开大小、文件数、内核与包版本表），用 `MOTE_SIGN_KEY` 或开发密钥签名并把清单、签名、镜像和公钥 keyring 放到 Live 根 `/opt/mote/source` 与 `/usr/share/mote/offline-keyring.gpg`。`dist/offline-source/` 是构建侧边车，供 `verify-iso.sh --offline-source` 校验摘要、签名与必要包；开发构建存在 `DEV_UNSIGNED` 标记时必须视为不可发布。
 
 ## QEMU 验收
 
@@ -58,7 +64,55 @@ runuser -u mote -- /usr/bin/mote-installer-exec --plan /nonexistent </dev/null
 bash /path/to/installed-system-check.sh   # 或将脚本内容粘贴到 root shell
 ```
 
-检查：目标 `pacman.conf` 无 `[mote]`/`file://`；mirrorlist 有启用 HTTPS；`/boot/loader/loader.conf` 默认 `mote-linux.conf`、`editor no`；主/fallback 两个 entry；`bootctl` 安装到 ESP；`display-manager.service -> greetd.service`；greetd 用 `tuigreet --cmd /usr/bin/mote-session`；无 `/usr/bin/mote-installer*`、Live 用户会话脚本、polkit 规则、getty 自动登录 drop-in；`/etc/mkinitcpio.conf` 与 initramfs 含 microcode；目标用户密码已设置且 sudoers wheel 规则有效。
+检查：目标 `pacman.conf` 无 `[mote]`/`file://`；mirrorlist 有启用 HTTPS；`mote-launcher`/`mote-settings` 已安装，Labwc 快捷键通过 `/usr/bin/mote-open-launcher` 与 `xdg-terminal-exec`；`/boot/loader/loader.conf` 默认 `mote-linux.conf`、`editor no`；主/fallback 两个 entry；`bootctl` 安装到 ESP；`display-manager.service -> greetd.service`；greetd 用 `tuigreet --cmd /usr/bin/mote-session`；`/etc/os-release` 链接到 `../usr/share/mote/os-release` 且无包归属、Fastfetch 默认 ASCII 字符画并报告 `Mote Linux`；无 `/usr/bin/mote-installer*`、Live 用户会话脚本、polkit 规则、getty 自动登录 drop-in；`/etc/mkinitcpio.conf` 与 initramfs 含 microcode；目标用户密码已设置且 sudoers wheel 规则有效。
+
+## 真实写入怎么测（只允许一次性 UEFI VM）
+
+真实写入绝不针对宿主机磁盘、宿主目录或透传块设备。所有写盘均只发生在 `--state-dir` 内新建的 `disk.qcow2` 上：QEMU 使用 OVMF（pflash code + 每次复制的新 vars），VNC 仅绑定 `127.0.0.1`，ISO 只读挂载；每个失败变体都必须使用新的 state-dir 和新的空白虚拟盘，不能复用上一变体的盘。`--no-network` 会省略网卡（离线部署接入 D1 产物后默认用于安装/冷启测试）；当前 GUI 为显式在线高级模式，在线路径测试才加网卡。
+
+`tests/installer/vm-disk-guard.sh` 负责“零写入”证据：在 VM 停止时记录 `disk.qcow2` 的 SHA-256、`qemu-img info --output=json` 与 `qemu-img map --output=json` 摘要，VM 停止后逐项比对；空盘只读启动不会改动 qcow2 字节（本机 QEMU 11.1.4 已验证）。
+
+### A. 写前拒绝 / 取消（目标盘必须零写入）
+
+```sh
+# 每个变体一个全新 state-dir；先建盘并记录基线
+tests/installer/vm-disk-guard.sh new --state-dir /tmp/mote-zero --disk-size 32G
+tests/installer/vm-disk-guard.sh baseline --state-dir /tmp/mote-zero
+
+# 启动 Live，抓帧后通过 --interactive 保持 VM 打开；
+# 在 VNC 中执行该变体的拒绝动作（例如核对后拔掉/替换虚拟盘、取消安装、
+# 无网时拒绝、授权失败；离线损坏源/错误签名在 D1 产物接入后同法注入）
+tests/installer/vm-acceptance.sh --state-dir /tmp/mote-zero \
+    --iso dist/mote-*.iso --mode live --interactive --vnc-port 5911
+# 按 Enter 停止 VM 后，断言目标盘与基线完全一致
+tests/installer/vm-disk-guard.sh verify --state-dir /tmp/mote-zero
+```
+
+- 写前拒绝的串口/执行器日志必须包含 `writable:false`；若出现 `writable:true` 或 `vm-disk-guard` 报告盘已变化，该变体直接 FAIL。
+- 旧 schema / 未知字段 / 改来源 / 重放确认用已生成的 `plan.json` 通过 Live 救援控制台 `mote-installer-exec --check-plan` 与 `--plan`（stdin 发送 `CANCEL`）复测；这类计划在任何写入器调用前被拒绝。
+- 热拔插用 QMP 或 QEMU monitor 在核对后移除/替换 virtio 盘（只操作该 VM 的 qcow2），确认执行器重探测失败且零写入。
+
+### B. 成功写入 + 拔 ISO 冷启动
+
+```sh
+tests/installer/vm-disk-guard.sh new --state-dir /tmp/mote-write --disk-size 32G
+tests/installer/vm-acceptance.sh --state-dir /tmp/mote-write \
+    --iso dist/mote-*.iso --mode all --vnc-port 5912
+# 在 VNC 中完成图形安装；安装器报告完成后回到终端按 Enter（先不拔盘）。
+# 脚本停止 VM，然后仅用该 state-dir 的磁盘冷启动；启动时不挂 ISO。
+```
+
+- 安装后第一次冷启：`--mode installed --fresh-ovmf --no-network` 更严格地模拟“独立固件变量 + 无安装介质 + 离线”启动，应进入 greetd 图形登录；VNC 登录后在目标系统运行 `installed-system-check.sh`。
+- 第二次冷启再次验证账户、语言、引导和“安装器不出现、不被自动重装”；随后联网执行一次 `pacman -Syu` 和桌面启动验证。
+- 成功路径的盘**应当变化**；可事后 `qemu-img check` 与启动验证，不要拿 `vm-disk-guard verify` 当成功断言。
+
+### C. 写入中断（W1–W5）与故障注入
+
+- W1 分区、W2 部署、W3 配置、W4 引导、W5 封存分别测：每个变体新建 state-dir/空白虚拟盘，在对应阶段可见时用 `scripts/qemu-test.sh stop --state-dir ...`（QMP quit）或直接断电方式中断。
+- 通过标准：执行器显示最后完成阶段、`writable:true` 与恢复边界；不会自动续写、回滚或重试分区；重启 Live 后半成品盘因已有分区/文件系统签名被列为不可选（不是空盘）。
+- 半成品盘保留作只读救援/诊断证据；下一次成功测试必须换全新空白盘。写入后错误（例如删除介质、模拟空间不足）同变体注入，同样不得自动重试或切回在线。
+
+当前边界：离线镜像构建与安装后端已在代码/脚本中接入，但本机 macOS 未执行 Arch 构建或真实 VM 验收；所有离线真实写入、损坏源、错误签名、容量不足、热拔插与中断用例仍须按上述 guard 流程在一次性 UEFI VM 补跑，未录得证据前不得宣称通过。伪设备/伪写入器的对应零写入断言已在 `cargo test --lib` 覆盖。
 
 ## 场景清单（发布门槛）
 

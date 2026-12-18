@@ -7,7 +7,7 @@
 - `cargo run --locked -- --preview` 使用固定数据，收藏仅保留在内存，Enter 只显示选择结果。非 Linux 总是预览。
 - Linux 开发机需 Rust、pkg-config 和 GIO 开发文件。用 `cargo build --release --locked` 构建，直接执行 mote-launcher。GIO 获取可见的桌面应用及本地化名称、分类、关键词，按桌面 ID 启动。搜索框不是命令行。
 - ↑↓ 选择，PageUp / PageDown 翻页，Enter 启动，Esc 退出。可搜索名称、关键词、分类或桌面 ID。星号收藏只在用户主动保存时写入 `$XDG_CONFIG_HOME/mote-launcher/favorites`，默认位于 `~/.config` 下。
-- Mote Panel 实机模式在 PATH 中优先查找 mote-launcher，找不到时调用 fuzzel。可设置 `MOTE_LAUNCHER=fuzzel` 固定回退。现有 Labwc 快捷键与 Ironbar 未更改。
+- Labwc 快捷键/菜单统一通过 `/usr/bin/mote-open-launcher`：优先 `MOTE_LAUNCHER`，其次 `$XDG_CONFIG_HOME/mote/launcher`（仅 `fuzzel`/`mote-launcher`），自动模式只在找不到 `mote-launcher` 时回退 `fuzzel`；显式选择失败或取消不会二次拉起。Mote Panel 实机模式采用同一顺序。
 - 本地验证：`cargo test --locked`；macOS 加 `-- --include-ignored` 比对快照。目标机还需验证中文输入、同名桌面项、应用实际拉起、无权限收藏和冷启动响应。不要把示例目录渲染耗时当作生产性能。
 
 ## 中文检索

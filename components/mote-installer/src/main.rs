@@ -4,6 +4,7 @@ use mote_installer::exec;
 use mote_installer::net::{self, MirrorCheck};
 use mote_installer::plan::{self, ExecEvent, InstallPlan};
 use mote_installer::probe::{self, Disk, DiskIdentity, ProbeResult};
+use mote_installer::source::{self, OfflineManifest, SourceBinding};
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -19,7 +20,7 @@ const WIDTH: u32 = 840;
 const HEIGHT: u32 = 540;
 const STEPS: [&str; 7] = [
     "地区与输入",
-    "网络检查",
+    "安装来源",
     "软件选择",
     "目标磁盘",
     "本地账户",
@@ -44,10 +45,11 @@ const STEP_HINTS: [&str; 7] = [
     "核对全部选项；开始安装前仍会要求确认写入。",
     "特权执行器会在管理员授权下完成部署并显示阶段进度。",
 ];
-const INSTALL_STAGES: [(&str, &str, f64); 11] = [
+const INSTALL_STAGES: [(&str, &str, f64); 12] = [
     ("partition", "写入 GPT 分区表与 ESP / 根分区", 0.04),
     ("format", "格式化 ESP 与 ext4 根分区", 0.10),
     ("mount", "挂载目标系统", 0.16),
+    ("deploy", "展开已验证的离线系统镜像", 0.22),
     ("pacstrap", "下载并安装 Arch 与 Mote 软件包", 0.22),
     ("fstab", "生成 /etc/fstab", 0.56),
     ("configure", "写入系统配置与图形登录配置", 0.62),
@@ -69,6 +71,50 @@ enum MirrorState {
 enum DiskState {
     Loading,
     Loaded(ProbeResult),
+}
+
+#[derive(Clone, Debug)]
+enum OfflineState {
+    Idle,
+    Checking,
+    Ready {
+        binding: SourceBinding,
+        manifest: OfflineManifest,
+    },
+    Failed(String),
+}
+
+fn preview_source() -> (SourceBinding, OfflineManifest) {
+    let binding = SourceBinding {
+        manifest_sha256: "0".repeat(64),
+        format_version: source::FORMAT_VERSION,
+        version: "2026.12.18-preview.1".into(),
+        arch: "x86_64".into(),
+        image: "root.squashfs".into(),
+        image_sha256: "0".repeat(64),
+        image_size: 1_800_000_000,
+        expanded_size: 4 * 1024 * 1024 * 1024,
+    };
+    let manifest = OfflineManifest {
+        format_version: source::FORMAT_VERSION,
+        version: binding.version.clone(),
+        arch: "x86_64".into(),
+        image: binding.image.clone(),
+        image_sha256: binding.image_sha256.clone(),
+        image_size: binding.image_size,
+        expanded_size: binding.expanded_size,
+        file_count: 1000,
+        kernel: "preview".into(),
+        packages: ["foot", "thunar", "kitty", "restic", "mote-desktop"]
+            .into_iter()
+            .map(|name| source::ManifestPackage {
+                name: name.into(),
+                version: "preview".into(),
+            })
+            .collect(),
+        local_packages: Vec::new(),
+    };
+    (binding, manifest)
 }
 
 #[derive(Clone, Debug)]
@@ -115,6 +161,9 @@ struct Wizard {
     account: String,
     password: String,
     password2: String,
+    backend: plan::Backend,
+    offline: OfflineState,
+    source_rx: Option<Receiver<Result<(SourceBinding, OfflineManifest), String>>>,
     mirror: MirrorState,
     mirror_rx: Option<Receiver<MirrorCheck>>,
     disks: DiskState,
@@ -149,6 +198,14 @@ impl Wizard {
             account: "mote".into(),
             password: String::new(),
             password2: String::new(),
+            backend: plan::Backend::Offline,
+            offline: if preview {
+                let (binding, manifest) = preview_source();
+                OfflineState::Ready { binding, manifest }
+            } else {
+                OfflineState::Idle
+            },
+            source_rx: None,
             mirror: if preview {
                 MirrorState::Done(net::preview_check())
             } else {
@@ -198,8 +255,38 @@ impl Wizard {
                 || (plan::valid_password(&self.password) && self.password == self.password2))
     }
 
+    fn source_ready(&self) -> bool {
+        match self.backend {
+            plan::Backend::Offline => matches!(self.offline, OfflineState::Ready { .. }),
+            plan::Backend::Online => {
+                matches!(&self.mirror, MirrorState::Done(check) if check.ok)
+            }
+        }
+    }
+
+    fn missing_software(&self) -> Vec<String> {
+        if self.backend != plan::Backend::Offline {
+            return Vec::new();
+        }
+        let OfflineState::Ready { manifest, .. } = &self.offline else {
+            return Vec::new();
+        };
+        let mut missing = Vec::new();
+        for id in &self.software {
+            if let Some(app) = self.catalog.find(id)
+                && let Some(pkg) = app.packages.iter().find(|p| !manifest.contains_package(p))
+            {
+                missing.push(format!("{}（{}）", app.name, pkg));
+            }
+        }
+        missing
+    }
+
     fn ready(&self) -> bool {
-        if self.step >= 1 && !matches!(&self.mirror, MirrorState::Done(check) if check.ok) {
+        if self.step >= 1 && !self.source_ready() {
+            return false;
+        }
+        if self.step >= 2 && !self.missing_software().is_empty() {
             return false;
         }
         match self.step {
@@ -218,14 +305,29 @@ impl Wizard {
     }
 
     fn blocker(&self) -> Option<String> {
-        if self.step >= 1 && !matches!(&self.mirror, MirrorState::Done(check) if check.ok) {
-            return Some("需要先通过网络与 Arch 镜像检查".into());
+        if self.step >= 1 && !self.source_ready() {
+            return Some(match self.backend {
+                plan::Backend::Offline => match &self.offline {
+                    OfflineState::Idle | OfflineState::Checking => {
+                        "正在校验离线镜像清单、签名与镜像摘要…".into()
+                    }
+                    OfflineState::Failed(err) => format!("离线镜像不可用：{err}"),
+                    OfflineState::Ready { .. } => String::new(),
+                },
+                plan::Backend::Online => match &self.mirror {
+                    MirrorState::Idle | MirrorState::Checking => "正在等待网络与镜像检查…".into(),
+                    MirrorState::Done(_) => "请连接网络并重新检查 Arch 镜像".into(),
+                },
+            });
+        }
+        if self.step >= 2 && !self.missing_software().is_empty() {
+            return Some(format!(
+                "离线镜像未包含所选软件：{}；请取消该项或改用在线高级模式",
+                self.missing_software().join("、")
+            ));
         }
         match self.step {
-            1 => Some(match &self.mirror {
-                MirrorState::Idle | MirrorState::Checking => "正在等待网络与镜像检查…".into(),
-                MirrorState::Done(_) => "请连接网络并重新检查 Arch 镜像".into(),
-            }),
+            1 => None,
             3 => {
                 if matches!(self.disks, DiskState::Loading) || self.probe_rx.is_some() {
                     Some("正在读取磁盘列表…".into())
@@ -266,11 +368,20 @@ impl Wizard {
     }
 
     fn plan(&self) -> Option<InstallPlan> {
+        let (backend, source) = match self.backend {
+            plan::Backend::Offline => {
+                let OfflineState::Ready { binding, .. } = &self.offline else {
+                    return None;
+                };
+                (plan::Backend::Offline, Some(binding.clone()))
+            }
+            plan::Backend::Online => (plan::Backend::Online, None),
+        };
         Some(InstallPlan {
             version: plan::PLAN_VERSION,
-            backend: plan::Backend::Online,
+            backend,
             session_id: self.session_id.clone(),
-            source: None,
+            source,
             disk: self.selected.clone()?,
             timezone: self.zone.into(),
             locale: self.locale.into(),
@@ -283,6 +394,47 @@ impl Wizard {
             bootloader: plan::BOOTLOADER.into(),
             boot_mode: plan::BOOT_MODE.into(),
         })
+    }
+
+    fn start_offline_check(&mut self, ui: &mut Ui<'_>) {
+        if self.preview {
+            let (binding, manifest) = preview_source();
+            self.offline = OfflineState::Ready { binding, manifest };
+            return;
+        }
+        if self.source_rx.is_some() {
+            return;
+        }
+        self.offline = OfflineState::Checking;
+        let (tx, rx) = mpsc::channel();
+        self.source_rx = Some(rx);
+        let wake = ui.waker();
+        thread::spawn(move || {
+            let source_dir = Path::new(source::LIVE_SOURCE_DIR);
+            let keyring = Path::new(source::LIVE_TRUSTED_KEYRING);
+            let result = source::inspect_source_with(source_dir, |manifest, signature| {
+                source::verify_signature_gpgv(keyring, manifest, signature)
+            });
+            let _ = tx.send(result);
+            wake.wake();
+        });
+        ui.request_repaint();
+    }
+
+    fn use_online(&mut self, ui: &mut Ui<'_>) {
+        self.backend = plan::Backend::Online;
+        self.confirmed = false;
+        if matches!(self.mirror, MirrorState::Idle) {
+            self.start_mirror(ui);
+        }
+    }
+
+    fn use_offline(&mut self, ui: &mut Ui<'_>) {
+        self.backend = plan::Backend::Offline;
+        self.confirmed = false;
+        if matches!(self.offline, OfflineState::Idle) {
+            self.start_offline_check(ui);
+        }
     }
 
     fn start_mirror(&mut self, ui: &mut Ui<'_>) {
@@ -345,11 +497,15 @@ impl Wizard {
         self.step = step;
         self.start_error.clear();
         match step {
-            1 => {
-                if matches!(self.mirror, MirrorState::Idle) {
+            1 => match self.backend {
+                plan::Backend::Offline if matches!(self.offline, OfflineState::Idle) => {
+                    self.start_offline_check(ui);
+                }
+                plan::Backend::Online if matches!(self.mirror, MirrorState::Idle) => {
                     self.start_mirror(ui);
                 }
-            }
+                _ => {}
+            },
             3 => self.start_probe(ui),
             5 => {
                 self.confirmed = false;
@@ -386,6 +542,21 @@ impl Wizard {
                 self.mirror_rx = None;
             }
             None => {}
+        }
+        let mut source_msg: Option<Result<(SourceBinding, OfflineManifest), String>> = None;
+        if let Some(rx) = &self.source_rx {
+            source_msg = match rx.try_recv() {
+                Ok(result) => Some(result),
+                Err(TryRecvError::Empty) => None,
+                Err(TryRecvError::Disconnected) => Some(Err("离线镜像校验线程意外停止".into())),
+            };
+        }
+        if let Some(result) = source_msg {
+            self.source_rx = None;
+            self.offline = match result {
+                Ok((binding, manifest)) => OfflineState::Ready { binding, manifest },
+                Err(err) => OfflineState::Failed(err),
+            };
         }
         let mut probe_msg: Option<Result<ProbeResult, ()>> = None;
         if let Some(rx) = &self.probe_rx {
@@ -653,7 +824,7 @@ impl Wizard {
             ui.text("安装前说明").font_medium();
             for line in [
                 "目标为 UEFI x86_64 系统：GPT 分区、512 MiB ESP、ext4 根分区与 systemd-boot。",
-                "软件来自 Mote Catalog 与 Arch 官方软件源；安装后仍可用原生 pacman 自由管理。",
+                "默认从 Live 离线镜像部署；也可显式切换在线高级模式；安装后仍可用原生 pacman 自由管理。",
                 "默认不选盘，只允许空白整盘；写入开始前可取消，写入后不会自动重试分区。",
             ] {
                 ui.text(line).muted().text_sm();
@@ -662,9 +833,84 @@ impl Wizard {
     }
 
     fn body_network(&mut self, ui: &mut Ui<'_>) {
+        match self.backend {
+            plan::Backend::Offline => self.body_source_offline(ui),
+            plan::Backend::Online => self.body_source_online(ui),
+        }
+    }
+
+    fn body_source_offline(&mut self, ui: &mut Ui<'_>) {
+        ui.text("本地离线镜像（默认）").font_medium();
+        ui.text("从 Live 介质内的只读系统镜像离线部署，不需要网络；写入前会再次校验清单、签名、镜像摘要与磁盘。")
+            .muted();
+        let checking = matches!(self.offline, OfflineState::Checking);
+        match self.offline.clone() {
+            OfflineState::Idle | OfflineState::Checking => {
+                ui.row().items_center().gap(8).children(|ui| {
+                    ui.spinner();
+                    ui.text("正在校验离线镜像清单、签名与镜像摘要…");
+                });
+            }
+            OfflineState::Failed(err) => {
+                ui.alert(&err).danger().title("离线镜像不可用");
+                ui.text("请更换或重新校验安装介质，或显式改用在线高级模式。")
+                    .muted();
+            }
+            OfflineState::Ready { binding, .. } => {
+                ui.alert("离线镜像清单、签名、版本、架构与镜像摘要已通过校验。")
+                    .success()
+                    .title("离线镜像可用");
+                let mut rows: Vec<(&str, String)> = Vec::new();
+                rows.push(("版本", binding.version.clone()));
+                rows.push(("架构", binding.arch.clone()));
+                rows.push(("镜像文件", binding.image.clone()));
+                rows.push((
+                    "压缩 / 展开",
+                    format!(
+                        "{} / {}",
+                        probe::human_bytes(binding.image_size),
+                        probe::human_bytes(binding.expanded_size)
+                    ),
+                ));
+                rows.push(("清单摘要", format!("{}…", &binding.manifest_sha256[..12])));
+                for (key, value) in rows {
+                    ui.row().w_fill().items_center().gap(8).children(|ui| {
+                        ui.text(key).muted();
+                        ui.spacer();
+                        ui.text(value).font_medium();
+                    });
+                }
+            }
+        }
+        ui.row().gap(10).children(|ui| {
+            if ui
+                .button("重新校验")
+                .outline()
+                .disabled(checking || self.preview)
+                .clicked()
+            {
+                self.source_rx = None;
+                self.start_offline_check(ui);
+            }
+            if ui
+                .button("改用在线高级模式")
+                .outline()
+                .disabled(checking)
+                .clicked()
+            {
+                self.use_online(ui);
+            }
+        });
+        if self.preview {
+            ui.text("预览模式：使用示例离线来源，不读取真实镜像也不访问网络。")
+                .muted();
+        }
+    }
+
+    fn body_source_online(&mut self, ui: &mut Ui<'_>) {
         ui.text("在线模式（高级）：连接 Arch 官方软件源下载基础软件包。")
             .font_medium();
-        ui.text("只检查镜像是否可访问，不会更改网络设置；离线镜像安装将在接入 D1 产物后成为默认。")
+        ui.text("只检查镜像是否可访问，不会更改网络设置；离线镜像（默认）不依赖网络。")
             .muted();
         let checking = matches!(self.mirror, MirrorState::Checking);
         let report = match &self.mirror {
@@ -693,15 +939,25 @@ impl Wizard {
                     .muted();
             }
         }
-        if ui
-            .button("重新检查")
-            .outline()
-            .disabled(checking || self.preview)
-            .clicked()
-        {
-            self.mirror_rx = None;
-            self.start_mirror(ui);
-        }
+        ui.row().gap(10).children(|ui| {
+            if ui
+                .button("重新检查")
+                .outline()
+                .disabled(checking || self.preview)
+                .clicked()
+            {
+                self.mirror_rx = None;
+                self.start_mirror(ui);
+            }
+            if ui
+                .button("改用离线镜像（默认）")
+                .outline()
+                .disabled(checking)
+                .clicked()
+            {
+                self.use_offline(ui);
+            }
+        });
         if self.preview {
             ui.text("预览模式：使用示例检查结果，不发起网络请求。")
                 .muted();
@@ -735,13 +991,28 @@ impl Wizard {
             ui.text("没有匹配的软件。").muted();
         }
         let mut toggles: Vec<(String, bool)> = Vec::new();
+        let manifest_packages = match (&self.backend, &self.offline) {
+            (plan::Backend::Offline, OfflineState::Ready { manifest, .. }) => Some(manifest),
+            _ => None,
+        };
         for app in apps {
             let mut checked = selected.contains(&app.id);
+            let missing: Vec<String> = manifest_packages
+                .map(|manifest| {
+                    app.packages
+                        .iter()
+                        .filter(|p| !manifest.contains_package(p))
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default();
+            let offline_missing = !missing.is_empty();
             ui.card().w_fill().p(12).gap(4).children(|ui| {
+                let disable_toggle = app.pending || (offline_missing && !checked);
                 ui.row().w_fill().items_center().gap(8).children(|ui| {
                     if ui
                         .checkbox(&mut checked, &app.name)
-                        .disabled(app.pending)
+                        .disabled(disable_toggle)
                         .changed()
                     {
                         toggles.push((app.id.clone(), checked));
@@ -755,11 +1026,22 @@ impl Wizard {
                     if app.pending {
                         tag(ui, "待验证", false);
                     }
+                    if offline_missing {
+                        tag(ui, "需在线", false);
+                    }
                 });
                 ui.text(&app.description).muted().text_sm();
                 ui.text(format!("软件包：{}", app.packages.join("、")))
                     .muted()
                     .text_sm();
+                if offline_missing {
+                    ui.text(format!(
+                        "当前离线镜像未内置 {}；需切换在线高级模式后再选择。",
+                        missing.join("、")
+                    ))
+                    .muted()
+                    .text_sm();
+                }
             });
         }
         for (id, on) in toggles {
@@ -910,7 +1192,14 @@ impl Wizard {
         rows.push(("语言", locale_label, Some(0)));
         rows.push(("时区", zone_label, Some(0)));
         rows.push(("键盘", self.keymap.into(), Some(0)));
-        rows.push(("安装来源", "在线（高级）· Arch 官方源".into(), Some(1)));
+        let source_label = match self.backend {
+            plan::Backend::Offline => match &self.offline {
+                OfflineState::Ready { binding, .. } => format!("离线镜像 · {}", binding.version),
+                _ => "离线镜像（未就绪）".into(),
+            },
+            plan::Backend::Online => "在线（高级）· Arch 官方源".into(),
+        };
+        rows.push(("安装来源", source_label, Some(1)));
         let software = if self.software.is_empty() {
             "仅桌面默认".to_string()
         } else {
@@ -983,7 +1272,7 @@ impl Wizard {
                 ui.text("正在重新核对目标磁盘的设备标识、容量与挂载状态…");
             });
         } else {
-            ui.text("开始安装前，特权执行器会再次核对磁盘标识、容量、挂载状态与软件源；任何变化都会撤销确认。")
+            ui.text("开始安装前，特权执行器会再次核对磁盘标识、容量、挂载状态与安装来源；任何变化都会撤销确认。")
                 .muted();
         }
         let can_confirm = self.selected_valid();
@@ -999,7 +1288,7 @@ impl Wizard {
             InstallState::Idle | InstallState::Starting => {
                 ui.row().items_center().gap(8).children(|ui| {
                     ui.spinner();
-                    ui.text("正在启动特权安装执行器并核对目标磁盘与软件源…");
+                    ui.text("正在启动特权安装执行器并核对目标磁盘与安装来源…");
                 });
                 ui.text("尚未写入磁盘；可随时取消。").muted();
                 if ui.button("取消安装").outline().clicked() {
@@ -1011,7 +1300,7 @@ impl Wizard {
                 model,
                 size_bytes,
             } => {
-                ui.alert("目标磁盘与安装方案已重新核对通过，软件源可用。")
+                ui.alert("目标磁盘、安装来源与安装方案已重新核对通过。")
                     .success()
                     .title("可以写入");
                 ui.text(format!(
@@ -1052,6 +1341,12 @@ impl Wizard {
                 ui.column().w_fill().gap(4).children(|ui| {
                     let t = ui.theme();
                     for (id, label, at) in INSTALL_STAGES {
+                        if id == "deploy" && self.backend != plan::Backend::Offline {
+                            continue;
+                        }
+                        if id == "pacstrap" && self.backend == plan::Backend::Offline {
+                            continue;
+                        }
                         let active = stage == id;
                         let done = fraction > at && !active;
                         ui.row().items_center().gap(6).children(|ui| {
@@ -1615,21 +1910,15 @@ mod tests {
         assert!(!w.ready());
         w.confirmed = true;
         assert!(w.ready());
-        w.mirror = MirrorState::Done(MirrorCheck {
-            ok: false,
-            network: false,
-            checked: 1,
-            total: 1,
-            mirror: None,
-            message: "down".into(),
-        });
+        w.offline = OfflineState::Failed("corrupt".into());
         assert!(!w.ready());
     }
 
     #[test]
     fn real_account_requires_matching_password() {
         let mut w = Wizard::new(false);
-        w.mirror = MirrorState::Done(net::preview_check());
+        let (binding, manifest) = preview_source();
+        w.offline = OfflineState::Ready { binding, manifest };
         w.step = 4;
         w.account = "mote".into();
         w.hostname = "mote".into();
@@ -1654,6 +1943,25 @@ mod tests {
         assert!(!w.confirmed);
         assert!(!w.disk_message.is_empty());
         assert!(!w.ready());
+    }
+
+    #[test]
+    fn offline_failure_can_explicitly_switch_online() {
+        let mut h = preview();
+        h.app.step = 1;
+        h.app.offline = OfflineState::Failed("清单摘要不匹配".into());
+        h.settle();
+        assert!(
+            h.app
+                .blocker()
+                .as_deref()
+                .is_some_and(|r| r.contains("离线镜像不可用"))
+        );
+        assert!(!h.app.ready());
+        h.click(Role::Button, "改用在线高级模式");
+        h.settle();
+        assert_eq!(h.app.backend, plan::Backend::Online);
+        assert!(h.app.ready());
     }
 
     #[test]

@@ -13,8 +13,16 @@ fail() { echo "live-check: FAIL: $*" >&2; exit 1; }
     pacman -Q mote-branding fastfetch >/dev/null
     test -x /usr/bin/mote-fetch
     HOME="$home" XDG_CONFIG_HOME="$home/.config" fastfetch --pipe false -s os > output
-    grep -Fq "$(head -1 /usr/share/mote/fastfetch/logo.txt)" output || fail "default Mote logo missing"
+    grep -Fq "$(head -1 /usr/share/mote/fastfetch/ascii.txt)" output || fail "default Mote ASCII logo missing"
+    grep -Fq 'Mote Linux' output || fail "fastfetch OS row is not Mote Linux"
 )
+[ -L /etc/os-release ] || fail "/etc/os-release symlink missing"
+[ "$(readlink /etc/os-release)" = "../usr/share/mote/os-release" ] || fail "/etc/os-release does not point at Mote identity"
+grep -qx 'ID=mote' /etc/os-release || fail "ID=mote missing"
+grep -qx 'ID_LIKE=arch' /etc/os-release || fail "ID_LIKE=arch missing"
+grep -qx 'LOGO=mote-logo' /etc/os-release || fail "LOGO=mote-logo missing"
+if pacman -Qo /etc/os-release >/dev/null 2>&1; then fail "/etc/os-release must not be package-owned"; fi
+pacman -Qo /usr/lib/os-release >/dev/null || fail "/usr/lib/os-release package ownership missing"
 
 command -v mote-installer >/dev/null || fail "mote-installer not installed"
 command -v mote-installer-exec >/dev/null || fail "mote-installer-exec not installed"
@@ -24,6 +32,32 @@ grep -q 'org.freedesktop.policykit.exec.path">/usr/bin/mote-installer-exec<' \
     /usr/share/polkit-1/actions/org.motelinux.installer.policy || fail "polkit action missing"
 grep -q 'subject.user == "mote"' /etc/polkit-1/rules.d/50-mote-installer.rules || fail "polkit rule missing"
 grep -q '^\[initial_session\]' /etc/greetd/config.toml || fail "live greetd initial session missing"
+
+echo "== offline source artifact =="
+for f in /opt/mote/source/manifest.json /opt/mote/source/manifest.json.sig /opt/mote/source/root.squashfs /usr/share/mote/offline-keyring.gpg; do
+    [ -f "$f" ] || fail "offline source file missing: $f"
+done
+command -v gpgv >/dev/null || fail "gpgv missing in live environment"
+gpgv --keyring /usr/share/mote/offline-keyring.gpg /opt/mote/source/manifest.json.sig /opt/mote/source/manifest.json >/dev/null     || fail "offline manifest signature verification failed"
+python3 - <<'PYSRC'
+import hashlib, json, os, sys
+m = json.load(open("/opt/mote/source/manifest.json", encoding="utf-8"))
+assert m.get("format_version") == 1, m.get("format_version")
+assert m.get("arch") == "x86_64", m.get("arch")
+assert m.get("image") == "root.squashfs", m.get("image")
+h = hashlib.sha256()
+with open("/opt/mote/source/root.squashfs", "rb") as f:
+    for chunk in iter(lambda: f.read(1024 * 1024), b""):
+        h.update(chunk)
+assert h.hexdigest() == m["image_sha256"], "offline image digest mismatch"
+assert os.path.getsize("/opt/mote/source/root.squashfs") == m["image_size"]
+names = {p["name"] for p in m.get("packages", [])}
+for required in ("mote-desktop", "mote-session", "mote-branding", "foot", "thunar"):
+    assert required in names, f"offline manifest missing package {required}"
+if os.path.exists("/opt/mote/source/DEV_UNSIGNED"):
+    print("WARN: development-only embedded offline signing key")
+print("offline source:", m["version"], "expanded:", m["expanded_size"], "files:", m["file_count"])
+PYSRC
 
 echo "== read-only probe as unprivileged live user =="
 probe=$(runuser -u mote -- /usr/bin/mote-installer --probe)

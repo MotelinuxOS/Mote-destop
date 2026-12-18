@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
+if command -v sha256sum >/dev/null; then
+    sha256=(sha256sum)
+else
+    sha256=(shasum -a 256)
+fi
 cd "$(dirname "$0")/.."
 root=$PWD
 work=$(mktemp -d)
@@ -12,12 +17,13 @@ cp branding/icons/mote-logo{,-symbolic,-white}.svg branding/fastfetch/{logo.txt,
     branding/{MOTE-LICENSE,MIT-legacy}.txt branding/{mote-fetch,os-release} "$work/src/"
 cd "$work/src"
 for i in "${!source[@]}"; do
-    printf '%s  %s\n' "${sha256sums[i]}" "${source[i]}" | shasum -a 256 -c -
+    printf '%s  %s\n' "${sha256sums[i]}" "${source[i]}" | "${sha256[@]}" -c -
 done
 build
 package
 [[ ! -e "$pkgdir/usr/lib/os-release" && ! -e "$pkgdir/etc/os-release" ]]
 cmp config.jsonc "$pkgdir/etc/fastfetch/config.jsonc"
+grep -Fq '/usr/share/mote/fastfetch/ascii.txt' "$pkgdir/etc/fastfetch/config.jsonc"
 grep -qx 'LOGO=mote-logo' "$pkgdir/usr/share/mote/os-release"
 for n in 16 24 32 48 64 128 256 512; do
     [[ $(file "$pkgdir/usr/share/icons/hicolor/${n}x${n}/apps/mote-logo.png") == *"$n x $n"* ]]
@@ -34,7 +40,12 @@ for f in MOTE-LICENSE.txt MIT-legacy.txt; do
 done
 cd "$work"
 for cmd in "$root/branding/mote-fetch" "$pkgdir/usr/bin/mote-fetch"; do
-    for variant in logo small ascii; do
+    "$cmd" --pipe false -s os > output
+    while IFS= read -r line; do
+        grep -Fq -- "$line" output
+    done < "$root/branding/fastfetch/ascii.txt"
+    grep -Fq '38;2;112;214;188' output
+    for variant in ascii logo small; do
         "$cmd" "$variant" --pipe false -s os > output
         while IFS= read -r line; do
             grep -Fq -- "$line" output

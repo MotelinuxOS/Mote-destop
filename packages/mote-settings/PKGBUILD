@@ -1,0 +1,24 @@
+pkgname=mote-settings
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Mote settings center"
+arch=('x86_64')
+url="https://github.com/mote-linux/Mote-destop"
+license=('LicenseRef-Mote-1.0')
+depends=('glibc' 'gcc-libs' 'glib2' 'fontconfig' 'libxkbcommon' 'hicolor-icon-theme' 'xdg-terminal-exec' 'mote-launcher')
+makedepends=('rust' 'git')
+source=()
+sha256sums=()
+
+build() {
+    cd "$startdir/components/mote-settings"
+    cargo build --release --locked
+}
+
+package() {
+    install -Dm644 "$startdir/MOTE-LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/MOTE-LICENSE.txt"
+    install -Dm755 "$startdir/components/mote-settings/target/release/mote-settings" \
+        "$pkgdir/usr/bin/mote-settings"
+    install -Dm644 "$startdir/components/mote-settings/integration/mote-settings.desktop" \
+        "$pkgdir/usr/share/applications/mote-settings.desktop"
+}

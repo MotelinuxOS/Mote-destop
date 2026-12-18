@@ -13,7 +13,25 @@ if [ -e images/archiso/mote/airootfs/usr/local/bin/mote-install ]; then
     fail "legacy mote-install script is still present"
 fi
 
+grep -qx 'gnupg' images/archiso/mote/packages.x86_64 || fail "live profile does not include gpgv/gnupg for offline manifest verification"
+grep -qx 'squashfs-tools' images/archiso/mote/packages.x86_64 || fail "live profile does not include unsquashfs"
+[ -f images/archiso/mote/target-packages.x86_64 ] || fail "missing clean target package list"
+for pkg in base linux mkinitcpio e2fsprogs sudo mote-branding fastfetch mote-desktop mote-session mote-software mote-launcher mote-settings thunar; do
+    grep -qx "$pkg" images/archiso/mote/target-packages.x86_64 || fail "target package list missing $pkg"
+done
+if grep -Eq '^(mote-installer|archiso|mkinitcpio-archiso|archinstall)$' images/archiso/mote/target-packages.x86_64; then
+    fail "live-only package leaked into target package list"
+fi
+grep -q 'build-offline-source.sh' scripts/build-iso.sh || fail "build-iso does not build offline source"
+grep -q '/opt/mote/source' scripts/build-iso.sh || fail "build-iso does not stage offline source"
+grep -q '/usr/share/mote/offline-keyring.gpg' scripts/build-iso.sh || fail "build-iso does not stage trusted offline keyring"
+grep -q 'LIVE_SOURCE_DIR: &str = "/opt/mote/source"' components/mote-installer/src/source.rs || fail "installer source dir constant drift"
+grep -q 'LIVE_TRUSTED_KEYRING: &str = "/usr/share/mote/offline-keyring.gpg"' components/mote-installer/src/source.rs || fail "installer keyring constant drift"
+grep -q -- '--offline-source' scripts/verify-iso.sh || fail "verify-iso lacks offline source verification"
 grep -qx 'mote-installer' images/archiso/mote/packages.x86_64 || fail "live profile does not include mote-installer"
+[ -L images/archiso/mote/airootfs/etc/os-release ] || fail "live os-release symlink missing"
+[ "$(readlink images/archiso/mote/airootfs/etc/os-release)" = "../usr/share/mote/os-release" ] || fail "live os-release does not point at Mote identity"
+grep -Fq '/usr/share/mote/fastfetch/ascii.txt' branding/fastfetch/config.jsonc || fail "branding default logo is not ascii.txt"
 grep -qx 'pkgname=mote-installer' packages/mote-installer/PKGBUILD || fail "missing mote-installer PKGBUILD"
 [ -f packages/mote-installer/MOTE-LICENSE.txt ] || fail "missing mote-installer license file"
 grep -q "LicenseRef-Mote-1.0" packages/mote-installer/PKGBUILD || fail "mote-installer license field missing"
@@ -62,9 +80,18 @@ grep -q 'Exec=/usr/bin/mote-installer' images/archiso/mote/airootfs/usr/share/ap
 grep -q 'mote-live-session' images/archiso/mote/profiledef.sh || fail "profiledef lacks live script permissions"
 if grep -q 'mote-install' images/archiso/mote/profiledef.sh; then fail "profiledef still references legacy mote-install"; fi
 
-for f in scripts/build-packages.sh scripts/build-iso.sh scripts/verify-iso.sh scripts/qemu-test.sh tests/installer/vm-acceptance.sh tests/installer/live-check.sh tests/installer/installed-system-check.sh; do
+for f in scripts/build-packages.sh scripts/build-iso.sh scripts/build-offline-source.sh scripts/verify-iso.sh scripts/qemu-test.sh tests/installer/vm-acceptance.sh tests/installer/live-check.sh tests/installer/installed-system-check.sh tests/installer/vm-disk-guard.sh; do
     [ -f "$root/$f" ] && bash -n "$root/$f"
 done
+if command -v qemu-img >/dev/null; then
+    guard_tmp=$(mktemp -d "${TMPDIR:-/tmp}/mote-guard.XXXXXX")
+    trap 'rm -rf -- "$guard_tmp"' EXIT
+    tests/installer/vm-disk-guard.sh new --state-dir "$guard_tmp/vm" --disk-size 1G >/dev/null
+    tests/installer/vm-disk-guard.sh baseline --state-dir "$guard_tmp/vm" >/dev/null
+    tests/installer/vm-disk-guard.sh verify --state-dir "$guard_tmp/vm" >/dev/null
+    rm -rf -- "$guard_tmp"
+    trap - EXIT
+fi
 bash -n packages/mote-installer/PKGBUILD
 
 echo "OK: installer static checks"

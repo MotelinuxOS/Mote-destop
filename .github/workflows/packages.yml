@@ -6,6 +6,8 @@ on:
       - 'packages/**'
       - 'branding/**'
       - 'components/mote-installer/**'
+      - 'components/mote-launcher/**'
+      - 'components/mote-settings/**'
       - 'components/mote-style/**'
       - 'scripts/build-packages.sh'
       - 'scripts/build-branding'
@@ -15,6 +17,8 @@ on:
       - 'packages/**'
       - 'branding/**'
       - 'components/mote-installer/**'
+      - 'components/mote-launcher/**'
+      - 'components/mote-settings/**'
       - 'components/mote-style/**'
       - 'scripts/build-packages.sh'
       - 'scripts/build-branding'
@@ -45,6 +49,7 @@ jobs:
       - name: Installer static checks
         run: |
           bash tests/installer/static.sh
+          bash tests/desktop/session-scripts
 
       - name: Build Mote packages (unsigned development repository)
         env:

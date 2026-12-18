@@ -2,6 +2,7 @@ use crate::boot;
 use crate::net;
 use crate::plan::{self, ExecEvent, InstallPlan};
 use crate::probe::{self, Disk, ProbeResult};
+use crate::source::{self, OfflineManifest};
 use serde_json::json;
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
@@ -164,6 +165,31 @@ pub fn verify_against_probe(plan: &InstallPlan, probe: &ProbeResult) -> Result<D
     Ok(disk.clone())
 }
 
+fn verify_offline_source_at(root: &Path, plan: &InstallPlan) -> Result<OfflineManifest, String> {
+    let binding = plan
+        .source
+        .as_ref()
+        .ok_or_else(|| "离线安装方案缺少来源绑定".to_string())?;
+    let source_dir = at_root(root, source::LIVE_SOURCE_DIR);
+    let keyring = at_root(root, source::LIVE_TRUSTED_KEYRING);
+    source::verify_source_with(&source_dir, binding, |manifest, signature| {
+        source::verify_signature_gpgv(&keyring, manifest, signature)
+    })
+}
+
+fn verify_offline_selection(plan: &InstallPlan, manifest: &OfflineManifest) -> Result<(), String> {
+    let catalog = mote_catalog::Catalog::bundled()?;
+    for spec in catalog.plan_many(&plan.software)? {
+        let name = spec.rsplit_once('/').map(|(_, name)| name).unwrap_or(&spec);
+        if !manifest.contains_package(name) {
+            return Err(format!(
+                "所选软件包 {name} 不在离线镜像中；请取消该项或改用在线高级模式"
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub fn check_plan_at(plan_path: &Path, root: &Path) -> Result<Disk, String> {
     let plan = read_plan_secure(plan_path)?;
     let probe = probe::probe_with(
@@ -171,7 +197,13 @@ pub fn check_plan_at(plan_path: &Path, root: &Path) -> Result<Disk, String> {
         std::env::consts::ARCH,
         root.join("sys/firmware/efi").is_dir(),
     );
-    verify_against_probe(&plan, &probe)
+    let disk = verify_against_probe(&plan, &probe)?;
+    if plan.backend == plan::Backend::Offline {
+        let manifest = verify_offline_source_at(root, &plan)?;
+        source::verify_capacity(&manifest, disk.identity.size_bytes)?;
+        verify_offline_selection(&plan, &manifest)?;
+    }
+    Ok(disk)
 }
 
 pub fn sgdisk_args(plan: &InstallPlan) -> Vec<String> {
@@ -270,7 +302,7 @@ pub fn detect_vulkan(root: &Path) -> &'static str {
     }
 }
 
-fn required_tools() -> [&'static str; 13] {
+fn required_tools() -> [&'static str; 15] {
     [
         "sgdisk",
         "mkfs.fat",
@@ -285,6 +317,8 @@ fn required_tools() -> [&'static str; 13] {
         "mount",
         "umount",
         "sync",
+        "unsquashfs",
+        "gpgv",
     ]
 }
 
@@ -389,6 +423,63 @@ fn symlink_target(root: &Path, abs: &str, target: &str) -> Result<(), String> {
     std::os::unix::fs::symlink(target, &path).map_err(|err| format!("无法创建链接 {abs}：{err}"))
 }
 
+fn validate_os_release_existing(path: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            let target = fs::read_link(path)
+                .map_err(|err| format!("无法读取 /etc/os-release 链接：{err}"))?;
+            if target == Path::new("../usr/lib/os-release")
+                || target == Path::new("/usr/lib/os-release")
+            {
+                Ok(())
+            } else {
+                Err("/etc/os-release 存在非默认本地链接，停止替换".into())
+            }
+        }
+        Ok(meta) if meta.is_file() => Err("/etc/os-release 存在本地文件，停止覆盖".into()),
+        Ok(_) => Err("/etc/os-release 已存在且不是普通文件或符号链接，停止替换".into()),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(format!("无法检查 /etc/os-release：{err}")),
+    }
+}
+
+fn link_mote_os_release(mount_root: &Path) -> Result<(), String> {
+    let source = at_root(mount_root, "/usr/share/mote/os-release");
+    let meta =
+        fs::metadata(&source).map_err(|_| "目标系统缺少 /usr/share/mote/os-release".to_string())?;
+    if !meta.is_file() {
+        return Err("目标系统 /usr/share/mote/os-release 不是普通文件".into());
+    }
+    let content = fs::read_to_string(&source)
+        .map_err(|err| format!("无法读取 /usr/share/mote/os-release：{err}"))?;
+    if !content.lines().any(|line| line.trim() == "ID=mote") {
+        return Err("目标系统 /usr/share/mote/os-release 缺少 ID=mote".into());
+    }
+    let lib = run_chroot_output(
+        mount_root,
+        &["pacman".into(), "-Qo".into(), "/usr/lib/os-release".into()],
+    )?;
+    if lib.status.code() != Some(0) {
+        return Err("/usr/lib/os-release 不属于任何软件包，停止替换 os-release".into());
+    }
+    let etc = run_chroot_output(
+        mount_root,
+        &["pacman".into(), "-Qo".into(), "/etc/os-release".into()],
+    )?;
+    match etc.status.code() {
+        Some(0) => return Err("/etc/os-release 已由软件包拥有，停止替换".into()),
+        Some(1) => {}
+        _ => return Err("无法核对 /etc/os-release 归属，停止替换".into()),
+    }
+    let path = at_root(mount_root, "/etc/os-release");
+    validate_os_release_existing(&path)?;
+    symlink_target(
+        mount_root,
+        "/etc/os-release",
+        "../usr/share/mote/os-release",
+    )
+}
+
 fn run_tool(program: &str, args: &[String]) -> Result<String, String> {
     let output = Command::new(program)
         .args(args)
@@ -427,6 +518,18 @@ fn run_chroot(root: &Path, args: &[String]) -> Result<String, String> {
     let mut full = vec![root.to_string_lossy().into_owned()];
     full.extend(args.iter().cloned());
     run_tool("arch-chroot", &full)
+}
+
+fn run_chroot_output(root: &Path, args: &[String]) -> Result<std::process::Output, String> {
+    let mut full = vec![root.to_string_lossy().into_owned()];
+    full.extend(args.iter().cloned());
+    Command::new("arch-chroot")
+        .args(full)
+        .env("PATH", SAFE_PATH)
+        .env("LC_ALL", "C")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|err| format!("无法运行 arch-chroot：{err}"))
 }
 
 fn set_password(root: &Path, user: &str, secret: &Secret) -> Result<(), String> {
@@ -494,9 +597,14 @@ impl Drop for MountGuard {
     }
 }
 
+enum Payload {
+    Online { packages: Vec<String> },
+    Offline { manifest: OfflineManifest },
+}
+
 struct Prepared {
     disk: Disk,
-    packages: Vec<String>,
+    payload: Payload,
 }
 
 fn preflight(plan: &InstallPlan, root: &Path, mount_root: &Path) -> Result<Prepared, String> {
@@ -506,9 +614,6 @@ fn preflight(plan: &InstallPlan, root: &Path, mount_root: &Path) -> Result<Prepa
         root.join("sys/firmware/efi").is_dir(),
     );
     let disk = verify_against_probe(plan, &probe)?;
-    if plan.backend == plan::Backend::Offline {
-        return Err("离线部署后端尚未接入 D1 产物；不会回退到在线 pacstrap".into());
-    }
     let mountpoint = mount_root.to_string_lossy().into_owned();
     if let Some(info) = read_root_text(root, "/proc/self/mountinfo") {
         for line in info.lines() {
@@ -519,19 +624,31 @@ fn preflight(plan: &InstallPlan, root: &Path, mount_root: &Path) -> Result<Prepa
         }
     }
     check_tools()?;
-    let ucode = detect_microcode(root)?;
-    let vulkan = detect_vulkan(root);
-    let packages = package_list(plan, ucode, vulkan)?;
-    let mirror = net::check_mirrors();
-    if !mirror.ok {
-        return Err(mirror.message);
-    }
-    run_args("pacman", &["-Sy".into(), "--noconfirm".into()])
-        .map_err(|err| format!("同步软件源失败：{err}"))?;
-    let mut print_args = vec!["-Sp".into(), "--noconfirm".into()];
-    print_args.extend(packages.iter().cloned());
-    run_args("pacman", &print_args).map_err(|err| format!("安装方案中的软件包无法解析：{err}"))?;
-    Ok(Prepared { disk, packages })
+    let payload = match plan.backend {
+        plan::Backend::Offline => {
+            let manifest = verify_offline_source_at(root, plan)?;
+            source::verify_capacity(&manifest, disk.identity.size_bytes)?;
+            verify_offline_selection(plan, &manifest)?;
+            Payload::Offline { manifest }
+        }
+        plan::Backend::Online => {
+            let ucode = detect_microcode(root)?;
+            let vulkan = detect_vulkan(root);
+            let packages = package_list(plan, ucode, vulkan)?;
+            let mirror = net::check_mirrors();
+            if !mirror.ok {
+                return Err(mirror.message);
+            }
+            run_args("pacman", &["-Sy".into(), "--noconfirm".into()])
+                .map_err(|err| format!("同步软件源失败：{err}"))?;
+            let mut print_args = vec!["-Sp".into(), "--noconfirm".into()];
+            print_args.extend(packages.iter().cloned());
+            run_args("pacman", &print_args)
+                .map_err(|err| format!("安装方案中的软件包无法解析：{err}"))?;
+            Payload::Online { packages }
+        }
+    };
+    Ok(Prepared { disk, payload })
 }
 
 fn progress(stage: &str, message: &str, fraction: f64) {
@@ -546,13 +663,60 @@ fn progress(stage: &str, message: &str, fraction: f64) {
 struct WriteFailure {
     stage: &'static str,
     message: String,
+    writable: bool,
 }
 
 fn wf(stage: &'static str, message: impl Into<String>) -> WriteFailure {
     WriteFailure {
         stage,
         message: message.into(),
+        writable: true,
     }
+}
+
+fn wf_pre(stage: &'static str, message: impl Into<String>) -> WriteFailure {
+    WriteFailure {
+        stage,
+        message: message.into(),
+        writable: false,
+    }
+}
+
+fn fresh_machine_id() -> Result<String, String> {
+    let mut bytes = [0u8; 16];
+    File::open("/dev/urandom")
+        .and_then(|mut file| file.read_exact(&mut bytes))
+        .map_err(|err| format!("无法生成机器标识：{err}"))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn reverify_before_write(
+    plan: &InstallPlan,
+    root: &Path,
+    mount_root: &Path,
+) -> Result<Disk, WriteFailure> {
+    let probe = probe::probe_with(
+        root,
+        std::env::consts::ARCH,
+        root.join("sys/firmware/efi").is_dir(),
+    );
+    let disk = verify_against_probe(plan, &probe).map_err(|e| wf_pre("reverify", e))?;
+    let mountpoint = mount_root.to_string_lossy().into_owned();
+    if let Some(info) = read_root_text(root, "/proc/self/mountinfo") {
+        for line in info.lines() {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            if fields.len() > 4 && fields[4] == mountpoint {
+                return Err(wf_pre("reverify", format!("挂载点 {mountpoint} 正被占用")));
+            }
+        }
+    }
+    if plan.backend == plan::Backend::Offline {
+        let manifest = verify_offline_source_at(root, plan).map_err(|e| wf_pre("source", e))?;
+        source::verify_capacity(&manifest, disk.identity.size_bytes)
+            .map_err(|e| wf_pre("source", e))?;
+        verify_offline_selection(plan, &manifest).map_err(|e| wf_pre("source", e))?;
+    }
+    Ok(disk)
 }
 
 fn wait_partitions(root: &Path, disk_path: &str) -> Result<(String, String), String> {
@@ -579,6 +743,7 @@ fn install_payload(
     root: &Path,
     mount_root: &Path,
 ) -> Result<(), WriteFailure> {
+    let _rechecked = reverify_before_write(plan, root, mount_root)?;
     let disk = &plan.disk.path;
     progress("partition", "正在写入 GPT 分区表与 ESP/根分区…", 0.04);
     let args = sgdisk_args(plan);
@@ -626,26 +791,90 @@ fn install_payload(
     )
     .map_err(|e| wf("mount", e))?;
     let boot_dir = mount_root.join("boot");
-    fs::create_dir_all(&boot_dir).map_err(|e| wf("mount", format!("无法创建 /boot：{e}")))?;
-    run_args(
-        "mount",
-        &[
-            "-t".into(),
-            "vfat".into(),
-            esp.clone(),
-            boot_dir.to_string_lossy().into_owned(),
-        ],
-    )
-    .map_err(|e| wf("mount", e))?;
-
-    progress(
-        "pacstrap",
-        "正在下载并安装 Arch 与 Mote 软件包，可能需要几分钟…",
-        0.22,
-    );
-    let mut pac_args = vec!["-K".into(), mount_str.clone()];
-    pac_args.extend(prepared.packages.iter().cloned());
-    run_args("pacstrap", &pac_args).map_err(|e| wf("pacstrap", e))?;
+    let mount_esp = |boot_dir: &Path, esp: &str| -> Result<(), WriteFailure> {
+        fs::create_dir_all(boot_dir).map_err(|e| wf("mount", format!("无法创建 /boot：{e}")))?;
+        run_args(
+            "mount",
+            &[
+                "-t".into(),
+                "vfat".into(),
+                esp.to_string(),
+                boot_dir.to_string_lossy().into_owned(),
+            ],
+        )
+        .map_err(|e| wf("mount", e))?;
+        Ok(())
+    };
+    match &prepared.payload {
+        Payload::Online { packages } => {
+            mount_esp(&boot_dir, &esp)?;
+            progress(
+                "pacstrap",
+                "正在下载并安装 Arch 与 Mote 软件包，可能需要几分钟…",
+                0.22,
+            );
+            let mut pac_args = vec!["-K".into(), mount_str.clone()];
+            pac_args.extend(packages.iter().cloned());
+            run_args("pacstrap", &pac_args).map_err(|e| wf("pacstrap", e))?;
+        }
+        Payload::Offline { manifest } => {
+            progress("deploy", "正在从已验证的离线镜像部署系统文件…", 0.22);
+            let image = at_root(root, source::LIVE_SOURCE_DIR).join(&manifest.image);
+            let image_arg = image.to_string_lossy().into_owned();
+            let extract_stage = mount_root.join(".mote-root-stage");
+            if extract_stage.exists() {
+                fs::remove_dir_all(&extract_stage)
+                    .map_err(|e| wf("deploy", format!("无法清理旧展开暂存目录：{e}")))?;
+            }
+            let extract_arg = extract_stage.to_string_lossy().into_owned();
+            run_args(
+                "unsquashfs",
+                &["-f".into(), "-d".into(), extract_arg.clone(), image_arg],
+            )
+            .map_err(|e| wf("deploy", e))?;
+            let entries = fs::read_dir(&extract_stage)
+                .map_err(|e| wf("deploy", format!("无法读取展开暂存目录：{e}")))?;
+            for entry in entries {
+                let entry =
+                    entry.map_err(|e| wf("deploy", format!("无法读取展开暂存目录项：{e}")))?;
+                let name = entry.file_name();
+                if name == "lost+found" {
+                    continue;
+                }
+                let dest = mount_root.join(&name);
+                if fs::symlink_metadata(&dest).is_ok() {
+                    return Err(wf(
+                        "deploy",
+                        format!("目标根已存在同名路径，拒绝覆盖：{}", name.to_string_lossy()),
+                    ));
+                }
+                fs::rename(entry.path(), &dest).map_err(|e| {
+                    wf(
+                        "deploy",
+                        format!("无法移动镜像文件到目标根 {}：{e}", name.to_string_lossy()),
+                    )
+                })?;
+            }
+            fs::remove_dir(&extract_stage)
+                .map_err(|e| wf("deploy", format!("无法删除展开暂存目录：{e}")))?;
+            let staged_boot = mount_root.join(".mote-boot-stage");
+            let image_boot = mount_root.join("boot");
+            if !image_boot.is_dir() {
+                return Err(wf("deploy", "离线镜像缺少 /boot 目录"));
+            }
+            fs::rename(&image_boot, &staged_boot)
+                .map_err(|e| wf("deploy", format!("无法暂存镜像 /boot：{e}")))?;
+            mount_esp(&boot_dir, &esp)?;
+            let from = format!("{}/.", staged_boot.to_string_lossy());
+            let to = boot_dir.to_string_lossy().into_owned();
+            run_args("cp", &["-a".into(), from, to]).map_err(|e| wf("deploy", e))?;
+            fs::remove_dir_all(&staged_boot)
+                .map_err(|e| wf("deploy", format!("无法清理 /boot 暂存目录：{e}")))?;
+            if !boot_dir.join("vmlinuz-linux").is_file() {
+                return Err(wf("deploy", "离线镜像缺少 /boot/vmlinuz-linux"));
+            }
+        }
+    }
 
     progress("fstab", "正在生成 /etc/fstab…", 0.56);
     let fstab =
@@ -692,6 +921,19 @@ fn install_payload(
         0o644,
     )
     .map_err(|e| wf("configure", e))?;
+    let machine_id = fresh_machine_id().map_err(|e| wf("configure", e))?;
+    write_target(
+        mount_root,
+        "/etc/machine-id",
+        &format!("{machine_id}\n"),
+        0o444,
+    )
+    .map_err(|e| wf("configure", e))?;
+    let _ = fs::remove_file(at_root(mount_root, "/var/lib/systemd/random-seed"));
+    if at_root(mount_root, "/var/lib/dbus").is_dir() {
+        symlink_target(mount_root, "/var/lib/dbus/machine-id", "/etc/machine-id")
+            .map_err(|e| wf("configure", e))?;
+    }
     symlink_target(
         mount_root,
         "/etc/localtime",
@@ -715,6 +957,7 @@ fn install_payload(
         write_target(mount_root, "/etc/pacman.d/mirrorlist", &live_mirror, 0o644)
             .map_err(|e| wf("configure", e))?;
     }
+    link_mote_os_release(mount_root).map_err(|e| wf("configure", e))?;
     symlink_target(
         mount_root,
         "/etc/resolv.conf",
@@ -897,7 +1140,7 @@ pub fn run_install(plan_path: &Path) -> i32 {
             emit(&ExecEvent::Done);
             0
         }
-        Err(err) => fail(err.stage, err.message, true),
+        Err(err) => fail(err.stage, err.message, err.writable),
     }
 }
 
@@ -1070,6 +1313,60 @@ mod tests {
     }
 
     #[test]
+    fn offline_selection_requires_packages_in_manifest() {
+        use crate::source::{FORMAT_VERSION, ManifestPackage, OfflineManifest};
+        let manifest = OfflineManifest {
+            format_version: FORMAT_VERSION,
+            version: "2026.12.18-preview.1".into(),
+            arch: "x86_64".into(),
+            image: "root.squashfs".into(),
+            image_sha256: "a".repeat(64),
+            image_size: 1,
+            expanded_size: 1,
+            file_count: 1,
+            kernel: "7.3.9-arch1-1".into(),
+            packages: vec![
+                ManifestPackage {
+                    name: "foot".into(),
+                    version: "1.0-1".into(),
+                },
+                ManifestPackage {
+                    name: "thunar".into(),
+                    version: "1.0-1".into(),
+                },
+            ],
+            local_packages: Vec::new(),
+        };
+        let mut plan = update_plan();
+        plan.backend = plan::Backend::Offline;
+        plan.software = vec!["foot".into(), "thunar".into()];
+        assert!(verify_offline_selection(&plan, &manifest).is_ok());
+        plan.software = vec!["kitty".into()];
+        let err = verify_offline_selection(&plan, &manifest).unwrap_err();
+        assert!(err.contains("kitty"));
+        plan.software = vec!["vykar".into()];
+        assert!(verify_offline_selection(&plan, &manifest).is_err());
+        let mut with_local = manifest.clone();
+        with_local.local_packages.push(ManifestPackage {
+            name: "kitty".into(),
+            version: "1.0-1".into(),
+        });
+        plan.software = vec!["kitty".into()];
+        assert!(verify_offline_selection(&plan, &with_local).is_ok());
+    }
+
+    #[test]
+    fn fresh_machine_id_is_32_hex_chars() {
+        let id = fresh_machine_id().unwrap();
+        assert_eq!(id.len(), 32);
+        assert!(
+            id.bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        );
+        assert_ne!(id, fresh_machine_id().unwrap());
+    }
+
+    #[test]
     fn detects_cpu_vendor_and_vulkan_from_sysfs() {
         let root = std::env::temp_dir().join(format!("mote-exec-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
@@ -1115,5 +1412,26 @@ mod tests {
         input.read_line(&mut line).unwrap();
         assert_eq!(line.trim(), "GO");
         assert!(read_secret_from(&mut BufReader::new(&b"\n"[..])).is_err());
+    }
+
+    #[test]
+    fn os_release_link_only_replaces_absent_or_default_link() {
+        let root = std::env::temp_dir().join(format!("mote-os-release-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("etc")).unwrap();
+        let etc = root.join("etc/os-release");
+        assert!(validate_os_release_existing(&etc).is_ok());
+        std::os::unix::fs::symlink("../usr/lib/os-release", &etc).unwrap();
+        assert!(validate_os_release_existing(&etc).is_ok());
+        fs::remove_file(&etc).unwrap();
+        std::os::unix::fs::symlink("/usr/lib/os-release", &etc).unwrap();
+        assert!(validate_os_release_existing(&etc).is_ok());
+        fs::remove_file(&etc).unwrap();
+        fs::write(&etc, "custom\n").unwrap();
+        assert!(validate_os_release_existing(&etc).is_err());
+        fs::remove_file(&etc).unwrap();
+        std::os::unix::fs::symlink("../custom/os-release", &etc).unwrap();
+        assert!(validate_os_release_existing(&etc).is_err());
+        let _ = fs::remove_dir_all(&root);
     }
 }

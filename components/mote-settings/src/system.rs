@@ -136,7 +136,7 @@ fn shortcuts(xml: &str) -> Result<Rows, roxmltree::Error> {
             let label = match action.attribute("name").unwrap_or("") {
                 "Execute" => match command {
                     "foot" | "xdg-terminal-exec" => "打开终端",
-                    "fuzzel" | "mote-launcher" => "应用启动器",
+                    "fuzzel" | "mote-launcher" | "mote-open-launcher" => "应用启动器",
                     "mote-screenshot region" => "区域截图",
                     "mote-screenshot full" => "全屏截图",
                     _ => "自定义命令",
@@ -151,8 +151,8 @@ fn shortcuts(xml: &str) -> Result<Rows, roxmltree::Error> {
 }
 pub fn bindings(preview: bool) -> Result<Rows, &'static str> {
     let xml = if preview {
-        r#"<keyboard><keybind key="W-Return"><action name="Execute" command="foot"/></keybind>
-        <keybind key="W-space"><action name="Execute" command="mote-launcher"/></keybind>
+        r#"<keyboard><keybind key="W-Return"><action name="Execute" command="xdg-terminal-exec"/></keybind>
+        <keybind key="W-space"><action name="Execute" command="mote-open-launcher"/></keybind>
         <keybind key="W-q"><action name="Close"/></keybind>
         <keybind key="Print"><action name="Execute" command="mote-screenshot region"/></keybind>
         <keybind key="W-Print"><action name="Execute" command="mote-screenshot full"/></keybind></keyboard>"#.into()

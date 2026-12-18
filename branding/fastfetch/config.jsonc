@@ -1,9 +1,71 @@
 {
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/2.72.0/doc/json_schema.json",
   "logo": {
     "type": "file",
-    "source": "/usr/share/mote/fastfetch/logo.txt",
+    "source": "/usr/share/mote/fastfetch/ascii.txt",
     "color": {
       "1": "#70D6BC"
     }
-  }
+  },
+  "display": {
+    "separator": ": ",
+    "key": {
+      "width": 10
+    },
+    "duration": {
+      "abbreviation": true,
+      "spaceBeforeUnit": "never"
+    },
+    "percent": {
+      "color": {
+        "green": "#70D6BC",
+        "yellow": "#F2DA8C",
+        "red": "#E99390"
+      }
+    },
+    "color": {
+      "keys": "default",
+      "title": "default",
+      "separator": "default"
+    }
+  },
+  "modules": [
+    "title",
+    {
+      "type": "separator",
+      "string": "-",
+      "times": 16
+    },
+    "os",
+    "kernel",
+    "host",
+    "uptime",
+    "packages",
+    "shell",
+    {
+      "type": "wm",
+      "key": "WM"
+    },
+    "cpu",
+    "gpu",
+    "memory",
+    {
+      "type": "disk",
+      "key": "Disk",
+      "folders": ["/"]
+    },
+    {
+      "type": "localip",
+      "key": "Local IP"
+    },
+    "break",
+    {
+      "type": "colors",
+      "symbol": "background",
+      "block": {
+        "width": 3,
+        "range": [0, 7]
+      }
+    }
+  ]
 }

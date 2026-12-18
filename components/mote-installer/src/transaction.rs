@@ -94,8 +94,8 @@ mod tests {
     use super::*;
     use crate::plan::{Backend, ExecEvent, PLAN_VERSION};
     use crate::probe::preview_probe;
-    use crate::source::test_support::{self, fixture};
     use crate::source::SourceBinding;
+    use crate::source::test_support::{self, fixture};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[derive(Default)]
@@ -184,7 +184,7 @@ mod tests {
         let (sessions, _log) = session_log("tx-corrupt");
         let mut writer = CountingWriter::default();
         let err = run(&plan, &probe, &fx.dir, &sessions, &mut writer).unwrap_err();
-        assert!(err.contains("摘要")); 
+        assert!(err.contains("摘要"));
         assert_eq!(writer.begun, 0);
 
         let fx = fixture("tx-unsigned", 4 * 1024 * 1024 * 1024);

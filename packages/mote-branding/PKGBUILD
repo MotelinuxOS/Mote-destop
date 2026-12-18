@@ -1,6 +1,6 @@
 pkgname=mote-branding
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 license=('LicenseRef-Mote-1.0' 'MIT')
 pkgdesc="Mote Linux desktop icons, installer artwork and Fastfetch defaults"
 arch=('any')
@@ -20,8 +20,8 @@ sha256sums=(
     '25079d974263927f6e72a4e9c854b6780b1249e0e5325c2adf8d5acc8301bc57'
     'd93071ee144b16cc57aa352767e38b42c7553da84f8434eb56b57e0ae3f585e5'
     'b546046acfe8bdeb8b9caab3dfab0fedf03c134c54641f4c55fa10d34ae0401c'
-    'a0d392cf82aba64d8fe2faae03f5e126c2237e60e3ff0f8201b8efe70ca839c9'
-    'f8991a08effc117cea5c53c759a10d34e456a14e72b7ce23464d6b622d05e8a3'
+    'a06214155096c1a3645586ea7671e9b329a360ebb6a16fd909a793c4e4b63f7e'
+    '59b477079a2b5fd5d78717e553619f484e47deb04da1654b7d1e83c84f2695d6'
     '4cb7dcf1ac1b6721bab6b01346ae39492ff0aa840196545482f36fcc378b5e39'
     'fcb880e2d8cd920ed888931754a63d5265247a6f266fd54def56901bd73df56f'
     'd2c7e218012156b1983b636e680ddb32b876de40fddb08b072403624951580d9'

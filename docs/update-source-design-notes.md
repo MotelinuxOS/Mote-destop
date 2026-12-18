@@ -24,3 +24,10 @@
 - 将来 Mote 自研 CPUI 小组件若来自更新：可用 wmlUpdate 样式——本地 `updater.json`、显式 Check/Apply、GitHub Releases 主源 + `asset_mirrors`（jsdelivr/ghproxy 等）作 fallback；强校验 SHA-256 / 签名，镜像不敢改内容；有 xmake 的测速排序作加分。
 - 不要常驻 daemon、不要定时器轮询；只在显式点击或启动时 one-shot。
 - 我们的组件是 Rust：可以先包 wmlUpdate 的 release CLI/sidecar，或按同 schema 小实现；统一字段命名与 manifest 格式，不重新发明。
+
+## 2026-12-18 补充：yxxbc/wmlUpdate v1.4.0 核对
+
+- 来源：GitHub `yxxbc/wmlUpdate`（Go SDK + CLI + sidecar，Apache-2.0）。
+- `docs/package-managers.md`：`install.update_policy` 支持 `self` / `managed` / `auto` / `disabled`；`pacman`、`yay`、`paru`、Pamac（ALPM 包）用 `/usr/bin/pacman -Qo` 判定归属并报告为 `pacman`。
+- `docs/adapters.md`：WUAP v1 是可选本地适配器（绝对路径 argv、无 shell、NDJSON），按单目标 `discover → plan → apply`，选择适配器后失败也不回退到 WML 覆盖文件；v1 明确不做自动全系统/批量升级、不隐式刷新索引、不自行提权。
+- 落地边界与软件商店/仓库/AUR 规则见 [ADR 0004](decisions/0004-update-ownership-and-wml-update.md)：系统更新仍只走 `pacman -Syu`；pacman 管理的组件只允许 `managed` 检测/提示，不用 WUAP 做整机升级。

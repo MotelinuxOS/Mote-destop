@@ -19,6 +19,34 @@
 - **QEMU 虚拟机**：用于构建、安装、功能验收和相对性能检查；不得把虚拟机启动秒数/功耗外推为真机结果。
 - **真机**：启动时长、功耗与空闲 CPU 的正式成绩只在目标机型上报告；首次机型清单由维护者确认后冻结。
 
+### 1.1 维护者指定的最低标准参考机（2026-12-18 SSH 只读探测）
+
+| 项目 | 实测记录 |
+| --- | --- |
+| 整机 | HP t628 Thin Client（HP） |
+| CPU | Intel Celeron J1900 @ 1.99GHz，4 核，x86_64 |
+| GPU / 显示 | Intel Atom Z36xxx/Z37xxx 核显；HDMI 1920×1080 |
+| 内存 / 交换 | MemTotal 3,424,836 kB（约 3.27 GiB，标称 4GB）；探测时 Cinnamon + Firefox 会话 MemAvailable 1,179,416 kB（约 1.13 GiB，非空载基准）；Swap 2,097,148 kB |
+| 磁盘 | `/dev/sda3` 根分区 15G（已用 85%）；`/home` 在 `/dev/sdb1` 110G（已用 6%） |
+| 网络 / 电源 | 有线 `enp2s0`；无电池（`/sys/class/power_supply` 为空），AC 供电 |
+| 当前系统（探测时） | Linux Mint 27（Ubuntu base、apt，非 Arch），内核 7.0.0-48-generic，Cinnamon 6.8.7 X11 + LightDM，zh_CN.UTF-8 + fcitx5 |
+| 已装相关组件 | labwc 0.9.3、fuzzel 1.12.0、foot 1.25.0、mako、fastfetch 2.57.1；未安装 ironbar、pacman；Wayland 会话含 `labwc.desktop` |
+
+用途与限制：该机是维护者指定的桌面最低标准硬件门槛（J1900 / 4GB / 1080p / 核显），Mote 桌面必须在此级别可日用；当前系统为 Linux Mint，不是 Arch 目标环境，上述数据只能作为硬件与外围体验基线，不能产生正式 Arch 性能成绩。正式成绩需在一次性环境以 Arch/Mote 构建复测，并按 §1 完整记录环境。
+
+### 1.2 最低标准参考机隔离 Labwc 首轮空载基线（2026-12-18，非 Arch，仅外围参考）
+
+在 HP t628 上用临时 `XDG_RUNTIME_DIR`/`XDG_CONFIG_HOME`/`HOME` 启动隔离的 headless Labwc 会话（`WLR_BACKENDS=headless`、`WLR_RENDERER=pixman`、无用户配置，不触碰原有 Cinnamon 会话）。PSS 取 `/proc/<pid>/smaps_rollup` 的 `Pss`（0.5 s 采样，单位 MiB）；CPU 取 `/proc/<pid>/stat` 的 `utime+stime` 差值（10 ms tick）；上下文切换取 `/proc/<pid>/status` 差值。各组件在同一会话中**依次**启动测量，未同时叠加。
+
+| 组件（Mint 实测版本） | 场景 | 窗口 | PSS 中位 / 峰值 | CPU（窗口内） | 自愿/非自愿切换 |
+| --- | --- | --- | --- | --- | --- |
+| labwc 0.9.3 | 空会话 | 60.44 s | 20.07 / 20.07 MiB | 0.0000 s（tick 分辨率内 0） | 0 / 0 |
+| foot 1.25.0 | `foot -e sleep 120` 一个窗口 | 30.14 s | 10.39 / 10.39 MiB | 0.0000 s | 0 / 0 |
+| fuzzel 1.12.0 | 空启动器弹层 idle | 30.15 s | 8.34 / 8.34 MiB | 0.0000 s | 0 / 0 |
+| mako | 独立 dbus-run-session 中 idle | 30.09 s | 1.76 / 1.76 MiB | 0.0000 s | 0 / 0 |
+
+说明与限制：单个组件 PSS 不能相加当作整机内存；本机未安装 Ironbar、Thunar、`mote-shell`/`mote-launcher`/`mote-settings`/`mote-software`，因此没有自研 vs 上游对照；首帧/首次操作延迟、多组件叠加、挂载真实面板后的内存与唤醒仍待测。此表只证明参考机上的上游最小栈空载占用，不是 Arch/Mote 正式成绩。
+
 ## 2. 指标定义与测量方法
 
 ### 2.1 系统冷启动
@@ -113,12 +141,12 @@ journalctl -b -o short-monotonic
 - `bench/`：固定负载定义、fixtures 生成/校验脚本、采样脚本（单调时钟、PSS、CPU cgroup、Wayland/合成器窗口事件探测）、结果 JSON/CSV 格式；原始大日志放制品存储并在结果目录留路径。
 - 复用 Flea 的 `docs/benchmarks.md` / `tools/flea-field-*` 的方法学而非数值；Flea 相关测试由 Flea 团队维护。
 - `tests/desktop/`：功能烟雾测试（登录→面板→启动器→终端→Flea→portal→音频→注销再登录）；`tests/upgrade/`：Arch 滚动更新回归与故障注入。
-- CI 限制：GitHub Actions 托管 runner 若无 KVM，仅运行静态校验/容器检查；完整 VM 基准在支持 KVM 的机器执行并附环境记录（当前开发机为 macOS，已有一台局域网 Linux Mint 主机可做外围验证，但不是 Arch 目标环境，不能产生正式 Arch 成绩）。
+- CI 限制：GitHub Actions 托管 runner 若无 KVM，仅运行静态校验/容器检查；完整 VM 基准在支持 KVM 的机器执行并附环境记录（当前开发机为 macOS，已有一台局域网 Linux Mint 主机 HP t628 可做外围验证，但不是 Arch 目标环境，不能产生正式 Arch 成绩；详见 §1.1）。
 
 ## 5. 未验证项
 
 - 尚未在 Arch 上运行任何测量；以上所有“待测”均为未测。
-- 功耗测量仪器、目标真机型号、维护者可投入的重复测试预算未确定。
+- 最低标准参考机已定为 HP t628（见 §1.1）；功耗测量仪器、正式成绩目标机型的冻结清单与维护者可投入的重复测试预算未确定。
 - 登录→桌面可操作的外部观测方法需在 D1 实现并验证其误差（避免内部日志假阳性）。
 
 ## 6. CachyOS：仅对照测试，不改变发行基线

@@ -11,8 +11,16 @@ fail() { echo "installed-check: FAIL: $*" >&2; exit 1; }
     pacman -Q mote-branding fastfetch >/dev/null
     test -x /usr/bin/mote-fetch
     HOME="$home" XDG_CONFIG_HOME="$home/.config" fastfetch --pipe false -s os > output
-    grep -Fq "$(head -1 /usr/share/mote/fastfetch/logo.txt)" output || fail "default Mote logo missing"
+    grep -Fq "$(head -1 /usr/share/mote/fastfetch/ascii.txt)" output || fail "default Mote ASCII logo missing"
+    grep -Fq 'Mote Linux' output || fail "fastfetch OS row is not Mote Linux"
 )
+[ -L /etc/os-release ] || fail "/etc/os-release symlink missing"
+[ "$(readlink /etc/os-release)" = "../usr/share/mote/os-release" ] || fail "/etc/os-release does not point at Mote identity"
+grep -qx 'ID=mote' /etc/os-release || fail "ID=mote missing"
+grep -qx 'ID_LIKE=arch' /etc/os-release || fail "ID_LIKE=arch missing"
+grep -qx 'LOGO=mote-logo' /etc/os-release || fail "LOGO=mote-logo missing"
+if pacman -Qo /etc/os-release >/dev/null 2>&1; then fail "/etc/os-release must not be package-owned"; fi
+pacman -Qo /usr/lib/os-release >/dev/null || fail "/usr/lib/os-release package ownership missing"
 
 
 grep -q '^SigLevel *= *Required' /etc/pacman.conf || fail "target pacman.conf uses weak SigLevel"
@@ -60,6 +68,15 @@ if grep -q '^mote:' /etc/shadow; then
     [ -n "$mode" ] && [ "$mode" != "!" ] && [ "$mode" != "*" ] || fail "target user password is not set"
 fi
 grep -q '^%wheel ALL=(ALL:ALL) ALL' /etc/sudoers.d/10-wheel || fail "sudoers wheel rule missing"
+[ -f /etc/machine-id ] || fail "/etc/machine-id missing"
+grep -Eq '^[0-9a-f]{32}$' /etc/machine-id || fail "/etc/machine-id is not a fresh 32-char lowercase hex id"
+for offline_leftover in /opt/mote/source /opt/mote/repo /usr/share/mote/offline-keyring.gpg; do
+    [ ! -e "$offline_leftover" ] || fail "live-only offline source leaked into target: $offline_leftover"
+done
+pacman -Q mote-launcher mote-settings >/dev/null || fail "Mote Launcher/Settings packages missing"
+[ -x /usr/bin/mote-open-launcher ] || fail "single launcher entry missing"
+grep -q 'command="mote-open-launcher"' /etc/xdg/labwc/rc.xml || fail "W-space does not use single launcher entry"
+grep -q 'command="xdg-terminal-exec"' /etc/xdg/labwc/rc.xml || fail "W-Return does not use xdg-terminal-exec"
 grep -Eq '^HOOKS=.*microcode' /etc/mkinitcpio.conf || fail "microcode hook missing from mkinitcpio.conf"
 microcode_pkgs=$(pacman -Qq intel-ucode amd-ucode 2>/dev/null || true)
 [ -n "$microcode_pkgs" ] || fail "no CPU microcode package installed"

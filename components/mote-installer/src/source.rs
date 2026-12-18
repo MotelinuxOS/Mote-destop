@@ -1,13 +1,17 @@
 use ring::digest::{Context, SHA256};
 use serde::{Deserialize, Serialize};
-use std::fs::{self, File};
-use std::io::Read;
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Write};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::Path;
+use std::process::{Command, Stdio};
 
 pub const MANIFEST_FILE: &str = "manifest.json";
 pub const SIGNATURE_FILE: &str = "manifest.json.sig";
 pub const FORMAT_VERSION: u32 = 1;
 pub const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
+pub const LIVE_SOURCE_DIR: &str = "/opt/mote/source";
+pub const LIVE_TRUSTED_KEYRING: &str = "/usr/share/mote/offline-keyring.gpg";
 pub const ESP_BYTES: u64 = 512 * 1024 * 1024;
 pub const UPDATE_RESERVE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 pub const EXPANDED_OVERHEAD_PERCENT: u64 = 10;
@@ -25,6 +29,8 @@ pub struct OfflineManifest {
     pub file_count: u64,
     pub kernel: String,
     pub packages: Vec<ManifestPackage>,
+    #[serde(default)]
+    pub local_packages: Vec<ManifestPackage>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,7 +70,9 @@ impl SourceBinding {
     }
 }
 
-pub fn binding_from_manifest(manifest_bytes: &[u8]) -> Result<(SourceBinding, OfflineManifest), String> {
+pub fn binding_from_manifest(
+    manifest_bytes: &[u8],
+) -> Result<(SourceBinding, OfflineManifest), String> {
     let manifest: OfflineManifest =
         serde_json::from_slice(manifest_bytes).map_err(|_| "离线来源清单格式无效".to_string())?;
     manifest.validate()?;
@@ -82,6 +90,13 @@ pub fn binding_from_manifest(manifest_bytes: &[u8]) -> Result<(SourceBinding, Of
 }
 
 impl OfflineManifest {
+    pub fn contains_package(&self, name: &str) -> bool {
+        self.packages
+            .iter()
+            .chain(self.local_packages.iter())
+            .any(|package| package.name == name)
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         validate_common(
             self.format_version,
@@ -102,7 +117,7 @@ impl OfflineManifest {
             return Err("离线清单缺少软件包表".into());
         }
         let mut names = std::collections::BTreeSet::new();
-        for package in &self.packages {
+        for package in self.packages.iter().chain(self.local_packages.iter()) {
             if !valid_name(&package.name) || !valid_text(&package.version, 128) {
                 return Err("离线清单软件包条目不合法".into());
             }
@@ -165,9 +180,11 @@ pub fn valid_image_filename(value: &str) -> bool {
 
 pub fn valid_name(value: &str) -> bool {
     (1..=64).contains(&value.len())
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'@' | b'.' | b'_' | b'+' | b'-'))
+        && value.bytes().all(|b| {
+            b.is_ascii_lowercase()
+                || b.is_ascii_digit()
+                || matches!(b, b'@' | b'.' | b'_' | b'+' | b'-')
+        })
         && value.starts_with(|c: char| c.is_ascii_alphanumeric())
 }
 
@@ -216,6 +233,24 @@ pub fn sha256_file(path: &Path) -> Result<(String, u64), String> {
     Ok((hex(context.finish().as_ref()), total))
 }
 
+pub fn inspect_source_with(
+    source_dir: &Path,
+    verify_signature: impl Fn(&[u8], &[u8]) -> Result<(), String>,
+) -> Result<(SourceBinding, OfflineManifest), String> {
+    let manifest_path = source_dir.join(MANIFEST_FILE);
+    let metadata =
+        fs::symlink_metadata(&manifest_path).map_err(|_| "找不到离线来源清单".to_string())?;
+    if !metadata.file_type().is_file() || metadata.len() == 0 || metadata.len() > MAX_MANIFEST_BYTES
+    {
+        return Err("离线来源清单文件类型或大小不合法".into());
+    }
+    let manifest_bytes =
+        fs::read(&manifest_path).map_err(|_| "无法读取离线来源清单".to_string())?;
+    let (binding, _) = binding_from_manifest(&manifest_bytes)?;
+    let manifest = verify_source_with(source_dir, &binding, verify_signature)?;
+    Ok((binding, manifest))
+}
+
 pub fn verify_source_with(
     source_dir: &Path,
     binding: &SourceBinding,
@@ -223,12 +258,14 @@ pub fn verify_source_with(
 ) -> Result<OfflineManifest, String> {
     binding.validate()?;
     let manifest_path = source_dir.join(MANIFEST_FILE);
-    let metadata = fs::symlink_metadata(&manifest_path)
-        .map_err(|_| "找不到离线来源清单".to_string())?;
-    if !metadata.file_type().is_file() || metadata.len() == 0 || metadata.len() > MAX_MANIFEST_BYTES {
+    let metadata =
+        fs::symlink_metadata(&manifest_path).map_err(|_| "找不到离线来源清单".to_string())?;
+    if !metadata.file_type().is_file() || metadata.len() == 0 || metadata.len() > MAX_MANIFEST_BYTES
+    {
         return Err("离线来源清单文件类型或大小不合法".into());
     }
-    let manifest_bytes = fs::read(&manifest_path).map_err(|_| "无法读取离线来源清单".to_string())?;
+    let manifest_bytes =
+        fs::read(&manifest_path).map_err(|_| "无法读取离线来源清单".to_string())?;
     if sha256_hex(&manifest_bytes) != binding.manifest_sha256 {
         return Err("离线来源清单摘要与方案不一致".into());
     }
@@ -246,9 +283,12 @@ pub fn verify_source_with(
         return Err("离线来源清单与方案绑定不一致".into());
     }
     let signature_path = source_dir.join(SIGNATURE_FILE);
-    let signature_meta = fs::symlink_metadata(&signature_path)
-        .map_err(|_| "找不到离线来源清单签名".to_string())?;
-    if !signature_meta.file_type().is_file() || signature_meta.len() == 0 || signature_meta.len() > 64 * 1024 {
+    let signature_meta =
+        fs::symlink_metadata(&signature_path).map_err(|_| "找不到离线来源清单签名".to_string())?;
+    if !signature_meta.file_type().is_file()
+        || signature_meta.len() == 0
+        || signature_meta.len() > 64 * 1024
+    {
         return Err("离线来源清单签名文件类型或大小不合法".into());
     }
     let signature =
@@ -286,6 +326,69 @@ pub fn verify_capacity(manifest: &OfflineManifest, disk_bytes: u64) -> Result<()
         ));
     }
     Ok(())
+}
+
+pub fn verify_signature_gpgv(
+    keyring: &Path,
+    manifest: &[u8],
+    signature: &[u8],
+) -> Result<(), String> {
+    if manifest.is_empty() || signature.is_empty() {
+        return Err("待验证的清单或签名数据为空".into());
+    }
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("mote-gpgv-{}-{nanos}", std::process::id()));
+    let create = || -> Result<(), String> {
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&dir)
+            .map_err(|err| format!("无法创建签名校验临时目录：{err}"))?;
+        let manifest_path = dir.join("manifest.json");
+        let sig_path = dir.join("manifest.json.sig");
+        for (path, data) in [(&manifest_path, manifest), (&sig_path, signature)] {
+            let mut opts = OpenOptions::new();
+            opts.write(true).create_new(true).mode(0o600);
+            let mut file = opts
+                .open(path)
+                .map_err(|err| format!("无法写入签名校验临时文件：{err}"))?;
+            file.write_all(data)
+                .and_then(|_| file.sync_all())
+                .map_err(|err| format!("无法写入签名校验临时文件：{err}"))?;
+        }
+        let output = Command::new("gpgv")
+            .arg("--homedir")
+            .arg(&dir)
+            .arg("--keyring")
+            .arg(keyring)
+            .arg(&sig_path)
+            .arg(&manifest_path)
+            .env("LC_ALL", "C")
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|err| format!("无法运行 gpgv：{err}"))?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            let mut tail = String::from_utf8_lossy(&output.stderr).into_owned();
+            if tail.len() > 600 {
+                tail = tail
+                    .chars()
+                    .rev()
+                    .take(600)
+                    .collect::<String>()
+                    .chars()
+                    .rev()
+                    .collect();
+            }
+            Err(format!("gpgv 拒绝离线清单签名：{}", tail.trim()))
+        }
+    };
+    let result = create();
+    let _ = fs::remove_dir_all(&dir);
+    result
 }
 
 #[cfg(test)]
@@ -345,13 +448,18 @@ pub(crate) mod test_support {
                 name: "mote-desktop".into(),
                 version: "0.1.0-1".into(),
             }],
+            local_packages: Vec::new(),
         };
         let manifest_bytes = serde_json::to_vec(&manifest).unwrap();
         fs::write(dir.join(MANIFEST_FILE), &manifest_bytes).unwrap();
         fs::write(dir.join(SIGNATURE_FILE), b"valid-signature").unwrap();
         fs::write(dir.join(&manifest.image), &image).unwrap();
         let (binding, _) = binding_from_manifest(&manifest_bytes).unwrap();
-        Fixture { dir, binding, manifest }
+        Fixture {
+            dir,
+            binding,
+            manifest,
+        }
     }
 }
 
@@ -415,7 +523,9 @@ mod tests {
         wrong_version.version = "other".into();
         assert!(verify_source_with(&fx.dir, &wrong_version, accept).is_err());
 
-        assert!(verify_source_with(&fx.dir, &fx.binding, |_, _| Err("signature bad".into())).is_err());
+        assert!(
+            verify_source_with(&fx.dir, &fx.binding, |_, _| Err("signature bad".into())).is_err()
+        );
 
         let image_path = fx.dir.join(&fx.manifest.image);
         let mut image = fs::read(&image_path).unwrap();

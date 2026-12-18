@@ -10,6 +10,8 @@ PROFILE=${PROFILE:-"$ROOT/images/archiso/mote"}
 OUT_DIR=${OUT_DIR:-"$ROOT/dist"}
 WORK_DIR=${WORK_DIR:-"$ROOT/dist/work"}
 REPO_DIR=${REPO_DIR:-"$ROOT/dist/repo/x86_64"}
+OFFLINE_OUT=${OFFLINE_OUT:-"$OUT_DIR/offline-source"}
+TARGET_PACKAGES=${TARGET_PACKAGES:-"$ROOT/images/archiso/mote/target-packages.x86_64"}
 MOTE_UNSIGNED_DEV=${MOTE_UNSIGNED_DEV:-0}
 BUILD_PACKAGES=0
 
@@ -18,7 +20,7 @@ while [ $# -gt 0 ]; do
         --build-packages) BUILD_PACKAGES=1; shift ;;
         -h|--help)
             echo "Usage: $0 [--build-packages]"
-            echo "  Env: OUT_DIR WORK_DIR REPO_DIR MOTE_UNSIGNED_DEV=1 (dev only) SOURCE_DATE_EPOCH"
+            echo "  Env: OUT_DIR WORK_DIR REPO_DIR OFFLINE_OUT TARGET_PACKAGES MOTE_UNSIGNED_DEV=1 (dev only) SOURCE_DATE_EPOCH"
             exit 0 ;;
         *) echo "build-iso: unknown option $1" >&2; exit 1 ;;
     esac
@@ -57,6 +59,11 @@ mkdir -p "$OUT_DIR" "$WORK_DIR"
 rm -rf -- "$WORK_DIR"/*
 
 cp -a "$PROFILE/." "$STAGE/"
+os_release_link="$STAGE/airootfs/etc/os-release"
+if [ ! -L "$os_release_link" ] || [ "$(readlink "$os_release_link")" != "../usr/share/mote/os-release" ]; then
+    echo "build-iso: live os-release link missing or not pointing to ../usr/share/mote/os-release" >&2
+    exit 1
+fi
 mkdir -p "$STAGE/airootfs/opt/mote/repo/x86_64"
 cp -a "$REPO_DIR/." "$STAGE/airootfs/opt/mote/repo/x86_64/"
 
@@ -85,6 +92,24 @@ fi
 
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(date +%s)}
 export TZ=UTC
+[ -f "$TARGET_PACKAGES" ] || { echo "build-iso: target package list missing: $TARGET_PACKAGES" >&2; exit 1; }
+rm -rf -- "$OFFLINE_OUT"
+mkdir -p "$OFFLINE_OUT"
+offline_version=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y.%m.%d)
+echo "==> build clean offline system image (version $offline_version)"
+"$ROOT/scripts/build-offline-source.sh" \
+    --pacman-conf "$STAGE/pacman.conf" \
+    --packages "$TARGET_PACKAGES" \
+    --work "$WORK_DIR/offline-source-work" \
+    --out "$OFFLINE_OUT" \
+    --version "$offline_version"
+mkdir -p "$STAGE/airootfs/opt/mote/source" "$STAGE/airootfs/usr/share/mote"
+cp "$OFFLINE_OUT/root.squashfs" "$OFFLINE_OUT/manifest.json" "$OFFLINE_OUT/manifest.json.sig" \
+    "$STAGE/airootfs/opt/mote/source/"
+cp "$OFFLINE_OUT/offline-keyring.gpg" "$STAGE/airootfs/usr/share/mote/offline-keyring.gpg"
+if [ -f "$OFFLINE_OUT/DEV_UNSIGNED" ]; then
+    cp "$OFFLINE_OUT/DEV_UNSIGNED" "$STAGE/airootfs/opt/mote/source/DEV_UNSIGNED"
+fi
 echo "==> mkarchiso (SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH)"
 mkarchiso -v -w "$WORK_DIR" -o "$OUT_DIR" "$STAGE"
 

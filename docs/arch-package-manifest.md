@@ -108,7 +108,7 @@
 
 | 软件包 | 内容 | 状态 |
 | --- | --- | --- |
-| `mote-branding` | 已有：桌面图标（`mote-logo*`）、安装器 artwork、Fastfetch 默认配置、`mote-fetch`、候选 `os-release` 身份文件（`/usr/share/mote/os-release`，不直接覆盖 `/usr/lib/os-release`）；已有 `scripts/build-branding`、`tests/branding*` | 已有（2026-12-18 仓库现有） |
+| `mote-branding` | 已有：桌面图标（`mote-logo*`）、安装器 artwork、Fastfetch ASCII 默认配置与 `mote-fetch`、`os-release` 身份文件（`/usr/share/mote/os-release`；Live profile 与安装器在无冲突时将其链接到 `/etc/os-release`）；已有 `scripts/build-branding`、`tests/branding*` | 已有（2026-12-18 仓库现有） |
 | `mote-desktop` | 桌面元包：`Depends` 引用 §3.1–§3.4 的基线包与 `mote-session`；作为安装器唯一桌面入口 | Mote 自建（规划） |
 | `mote-installer` | live-only 图形安装向导与特权执行器（`/usr/bin/mote-installer`、`/usr/bin/mote-installer-exec`）；不加入 `mote-desktop` 依赖，目标系统不安装 | Mote 自建（D1） |
 | `mote-software` | 基于 CPUI 的轻量软件中心（`/usr/bin/mote-software`），由 `mote-catalog` 仓库构建；`mote-desktop` 依赖它，按需运行并通过原生 pacman/polkit 安装卸载 Catalog 软件 | Mote 自建（D1） |

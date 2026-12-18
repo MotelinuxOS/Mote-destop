@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Offline tests for the single launcher entry and Labwc default shortcuts.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+root=$PWD
+script="$root/packages/mote-session/mote-open-launcher"
+fail() { echo "desktop-session: FAIL: $*" >&2; exit 1; }
+
+grep -q 'command="mote-open-launcher"' packages/mote-session/rc.xml || fail "W-space does not use mote-open-launcher"
+grep -q 'command="xdg-terminal-exec"' packages/mote-session/rc.xml || fail "W-Return does not use xdg-terminal-exec"
+grep -q 'command="mote-open-launcher"' packages/mote-session/menu.xml || fail "menu launcher does not use mote-open-launcher"
+grep -q 'command="xdg-terminal-exec"' packages/mote-session/menu.xml || fail "menu terminal does not use xdg-terminal-exec"
+if grep -Eq 'command="(fuzzel|foot)"' packages/mote-session/rc.xml packages/mote-session/menu.xml; then
+    fail "default shortcuts/menu still hardcode fuzzel/foot"
+fi
+
+# Verify PKGBUILD source checksums include the new wrapper.
+if command -v sha256sum >/dev/null; then
+    hash_cmd=(sha256sum)
+else
+    hash_cmd=(shasum -a 256)
+fi
+(
+    source packages/mote-session/PKGBUILD
+    cd packages/mote-session
+    for i in "${!source[@]}"; do
+        printf '%s  %s\n' "${sha256sums[i]}" "${source[i]}" | "${hash_cmd[@]}" -c - >/dev/null
+    done
+) || fail "mote-session PKGBUILD checksum mismatch"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/bin" "$work/bin-fuzzel" "$work/bin-empty" "$work/home/.config/mote"
+tr_bin=$(command -v tr)
+ln -s "$tr_bin" "$work/bin-empty/tr"
+for name in fuzzel mote-launcher; do
+    cat > "$work/bin/$name" <<STUB
+#!/bin/sh
+printf '%s\n' "$name" >> "\$MOTE_TEST_LOG"
+exit "\${MOTE_STUB_STATUS:-0}"
+STUB
+    chmod +x "$work/bin/$name"
+done
+cp "$work/bin/fuzzel" "$work/bin-fuzzel/fuzzel"
+chmod +x "$work/bin-fuzzel/fuzzel"
+
+last_log=""
+run() {
+    # usage: run <log> <path> <env assignments...>
+    log=$1 path=$2; shift 2
+    last_log=$log
+    : > "$log"
+    set +e
+    env -i HOME="$work/home" PATH="$path:$work/bin-empty" MOTE_TEST_LOG="$log" "$@" "$script" 2>/dev/null
+    rc=$?
+    set -e
+    printf '%s' "$rc" > "$work/rc"
+}
+last() { tr -d '\n' < "$last_log"; }
+expect_rc() { [ "$(cat "$work/rc")" = "$1" ] || fail "${2}: expected exit $1, got $(cat "$work/rc")"; }
+
+# 1. default: prefer mote-launcher when both exist
+run "$work/log1" "$work/bin" ; expect_rc 0 "auto" ; [ "$(last)" = "mote-launcher" ] || fail "auto did not prefer mote-launcher"
+# 2. auto fallback: only fuzzel exists
+run "$work/log2" "$work/bin-fuzzel" ; expect_rc 0 "fallback" ; [ "$(last)" = "fuzzel" ] || fail "auto did not fall back to fuzzel"
+# 3. saved preference overrides auto
+printf 'fuzzel\n' > "$work/home/.config/mote/launcher"
+run "$work/log3" "$work/bin" ; expect_rc 0 "saved" ; [ "$(last)" = "fuzzel" ] || fail "saved fuzzel preference ignored"
+# 4. whitespace in saved file is trimmed
+printf '  fuzzel  \n' > "$work/home/.config/mote/launcher"
+run "$work/log4" "$work/bin" ; expect_rc 0 "trim" ; [ "$(last)" = "fuzzel" ] || fail "saved preference was not trimmed"
+# 5. unknown saved value is ignored, auto used
+printf 'wofi\n' > "$work/home/.config/mote/launcher"
+run "$work/log5" "$work/bin" ; expect_rc 0 "invalid" ; [ "$(last)" = "mote-launcher" ] || fail "invalid saved preference was used"
+# 6. env overrides saved file
+printf 'mote-launcher\n' > "$work/home/.config/mote/launcher"
+run "$work/log6" "$work/bin" MOTE_LAUNCHER=fuzzel ; expect_rc 0 "env" ; [ "$(last)" = "fuzzel" ] || fail "MOTE_LAUNCHER did not override saved file"
+# 7. explicit missing launcher fails and does not fall back
+rm -f "$work/home/.config/mote/launcher"
+run "$work/log7" "$work/bin" MOTE_LAUNCHER=does-not-exist
+[ "$(cat "$work/rc")" != 0 ] || fail "missing explicit launcher succeeded"
+[ ! -s "$work/log7" ] || fail "missing explicit launcher fell back to another launcher"
+# 8. non-zero/cancel from explicit launcher is not retried with a second launcher
+run "$work/log8" "$work/bin" MOTE_LAUNCHER=fuzzel MOTE_STUB_STATUS=2
+expect_rc 2 "cancel"
+[ "$(cat "$work/log8")" = "fuzzel" ] || fail "cancel launched a second launcher"
+# 9. no launcher available exits 127 with no fallback
+run "$work/log9" "$work/bin-empty" ; expect_rc 127 "none" ; [ ! -s "$work/log9" ] || fail "no-launcher case unexpectedly ran a stub"
+# 10. relative XDG_CONFIG_HOME falls back to HOME/.config
+mkdir -p "$work/home/.config/mote"
+printf 'fuzzel\n' > "$work/home/.config/mote/launcher"
+run "$work/log10" "$work/bin" XDG_CONFIG_HOME=relative ; expect_rc 0 "relative" ; [ "$(last)" = "fuzzel" ] || fail "relative XDG_CONFIG_HOME was used"
+
+echo "OK: desktop launcher entry, selection order and session shortcut checks"

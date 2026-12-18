@@ -1,0 +1,24 @@
+# Clean installed-system package set deployed offline from the verified image.
+# Live-only packages (mote-installer, archiso, live network tools) must not be listed.
+base
+linux
+linux-firmware
+intel-ucode
+amd-ucode
+mkinitcpio
+e2fsprogs
+dosfstools
+sudo
+mesa
+vulkan-icd-loader
+vulkan-intel
+vulkan-radeon
+vulkan-swrast
+mote-branding
+fastfetch
+mote-desktop
+mote-session
+mote-software
+mote-launcher
+mote-settings
+thunar

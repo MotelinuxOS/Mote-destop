@@ -11,9 +11,9 @@ else
     assets=$base/../share/mote/fastfetch
 fi
 case ${1:-} in
-    small|ascii|logo) variant=$1; shift ;;
-    -h|--help) echo "Usage: mote-fetch [logo|small|ascii] [fastfetch options...]"; exit 0 ;;
-    *) variant=logo ;;
+    ascii|logo|small) variant=$1; shift ;;
+    -h|--help) echo "Usage: mote-fetch [ascii|logo|small] [fastfetch options...]"; exit 0 ;;
+    *) variant=ascii ;;
 esac
 if ! command -v fastfetch >/dev/null 2>&1; then
     echo "mote-fetch: fastfetch not found (Arch: pacman -S fastfetch; macOS: brew install fastfetch)" >&2

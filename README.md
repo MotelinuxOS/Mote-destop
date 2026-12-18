@@ -17,6 +17,7 @@ Mote 的目标是交付可安装、可更新、可恢复的完整 Linux 发行�
 - [Flea CPUI 迁移与验收计划](docs/cpui-frontend-parity-checklist.md) · 独立推进，不阻塞底座验证
 - [Mote 品牌包与 Fastfetch](branding/README.md) · 预览、打包与发行版接入
 - [Mote 设置中心](components/mote-settings/README.md) · [启动器](components/mote-launcher/README.md) · [顶栏与控制中心](components/mote-shell/README.md) · [安装程序与特权执行器](components/mote-installer/README.md) · [Mote Catalog 与软件中心](../mote-catalog/README.md)
+- [桌面组件复用审计](docs/desktop-reuse-audit.md) · 官方仓库现成项目 vs 自研边界（含 HP t628 最低标准参考机）
 
 ## 硬性目标
 

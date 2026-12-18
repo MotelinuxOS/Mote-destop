@@ -23,6 +23,7 @@ cryptsetup
 lvm2
 mdadm
 squashfs-tools
+gnupg
 iwd
 wpa_supplicant
 iw

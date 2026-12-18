@@ -11,16 +11,22 @@ state=""
 vnc=5911
 keep=0
 mem=2048
-disk_size=24G
+disk_size=32G
+no_network=0
+fresh_ovmf=0
+interactive=0
 
 usage() {
     cat <<EOF
 Usage: $0 --state-dir DIR [--iso FILE] [--mode live|installed|all]
           [--vnc-port PORT] [--memory MB] [--disk-size SIZE] [--keep]
+          [--no-network] [--fresh-ovmf] [--interactive]
 Modes:
   live       boot the ISO to the live installer and capture a framebuffer
   installed  boot an already-installed disk in the same state-dir
   all        live capture, stop, then boot the installed disk
+Options: --no-network omits the NIC; --fresh-ovmf starts with fresh OVMF vars;
+         --interactive with live pauses after capture until Enter (for manual pre-write tests).
 Evidence (serial.log, *.ppm, summary.txt) stays in --state-dir.
 EOF
 }
@@ -34,6 +40,9 @@ while [ $# -gt 0 ]; do
         --memory) mem=${2:?}; shift 2 ;;
         --disk-size) disk_size=${2:?}; shift 2 ;;
         --keep) keep=1; shift ;;
+        --no-network) no_network=1; shift ;;
+        --fresh-ovmf) fresh_ovmf=1; shift ;;
+        --interactive) interactive=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "vm-acceptance: unknown option $1" >&2; exit 2 ;;
     esac
@@ -145,8 +154,11 @@ echo "mode=$mode" >> "$summary"
 
 if [ "$mode" = "live" ] || [ "$mode" = "all" ]; then
     : > "$serial"
-    "$qemu_test" start --state-dir "$state" --iso "$iso" --boot iso \
-        --vnc-port "$vnc" --memory "$mem" --disk-size "$disk_size"
+    live_args=(start --state-dir "$state" --iso "$iso" --boot iso
+        --vnc-port "$vnc" --memory "$mem" --disk-size "$disk_size")
+    [ "$no_network" -eq 1 ] && live_args+=(--no-network)
+    [ "$fresh_ovmf" -eq 1 ] && live_args+=(--fresh-ovmf)
+    "$qemu_test" "${live_args[@]}"
     echo "waiting for live graphical session (serial=$serial, vnc=127.0.0.1:$vnc)..."
     wait_log 'Started.*greetd\.service' 240
     wait_log 'Reached target.*graphical\.target' 60 || true
@@ -158,6 +170,11 @@ if [ "$mode" = "live" ] || [ "$mode" = "all" ]; then
         echo "Live image captured. Perform the GUI install through VNC 127.0.0.1:$vnc,"
         echo "then press Enter here after the installer reports completion (before rebooting)."
         read -r _
+    elif [ "$interactive" -eq 1 ]; then
+        echo
+        echo "Live VM is ready on VNC 127.0.0.1:$vnc. Perform the pre-write/rejection action,"
+        echo "then press Enter here to stop the VM and verify the disk image stayed unchanged."
+        read -r _
     fi
     stop_vm
 fi
@@ -168,8 +185,11 @@ if [ "$mode" = "installed" ] || [ "$mode" = "all" ]; then
         exit 1
     fi
     : > "$serial"
-    "$qemu_test" start --state-dir "$state" --boot disk \
-        --vnc-port "$vnc" --memory "$mem" --disk-size "$disk_size"
+    installed_args=(start --state-dir "$state" --boot disk
+        --vnc-port "$vnc" --memory "$mem" --disk-size "$disk_size")
+    [ "$no_network" -eq 1 ] && installed_args+=(--no-network)
+    [ "$fresh_ovmf" -eq 1 ] && installed_args+=(--fresh-ovmf)
+    "$qemu_test" "${installed_args[@]}"
     echo "waiting for installed graphical login (serial=$serial, vnc=127.0.0.1:$vnc)..."
     wait_log 'Started.*greetd\.service' 180
     sleep 4

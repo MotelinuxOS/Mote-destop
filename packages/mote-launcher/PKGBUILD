@@ -1,0 +1,22 @@
+pkgname=mote-launcher
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Mote application launcher"
+arch=('x86_64')
+url="https://github.com/mote-linux/Mote-destop"
+license=('LicenseRef-Mote-1.0')
+depends=('glibc' 'gcc-libs' 'glib2' 'fontconfig' 'libxkbcommon' 'hicolor-icon-theme')
+makedepends=('rust' 'git')
+source=()
+sha256sums=()
+
+build() {
+    cd "$startdir/components/mote-launcher"
+    cargo build --release --locked
+}
+
+package() {
+    install -Dm644 "$startdir/MOTE-LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/MOTE-LICENSE.txt"
+    install -Dm755 "$startdir/components/mote-launcher/target/release/mote-launcher" \
+        "$pkgdir/usr/bin/mote-launcher"
+}

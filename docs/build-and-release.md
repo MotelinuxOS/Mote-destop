@@ -24,7 +24,7 @@ images/archiso/mote/              自定义 Archiso profile（不 fork archiso�
   pacman.conf                      live 构建用 pacman 配置
   airootfs/                        仅 live 环境的覆盖文件（systemd live 单元、installer 等）
   efiboot/                         systemd-boot 配置（loader.conf + entries）
-branding/                         现有，Mote 品牌资源（图标、fastfetch、os-release 候选）+ README
+branding/                         现有，Mote 品牌资源（图标、Fastfetch ASCII 默认配置、os-release）+ README
 packages/<pkg>/                   Mote 自建包 PKGBUILD（现有 mote-branding；规划 mote-session、mote-desktop、mote-keyring …）
 profiles/common/                   共享桌面默认配置源（labwc/ironbar/fuzzel/mako/portal 等，由 Mote 包安装到目标系统）
 profiles/arch/                     包选择策略与参考清单（与 docs/arch-package-manifest.md 对齐）
@@ -102,7 +102,7 @@ mkarchiso -v -w /tmp/mote-archiso-work -o /path/to/out images/archiso/mote
 - 每个 `packages/<pkg>/PKGBUILD` 遵守 Arch package guidelines / `PKGBUILD(5)`：显式 `pkgname`/`pkgver`/`pkgrel`/`arch`/`source`/`sha256sums`/`depends`/`makedepends`/`package()`；不引入 AUR 依赖；已有 `packages/mote-branding` 与 `scripts/build-branding` 遵循该约定，保留并接入 CI；
 - 源码用固定 tag/commit + 校验值或 VCS `pkgver()`；提交 `.SRCINFO`（`makepkg --printsrcinfo > .SRCINFO`）；
 - 构建在干净 Arch 容器/clean chroot（`devtools` 的 `pkgctl build` 或容器内 `makepkg`）里执行，用 `namcap` 检查；
-- 现有品牌包契约以 `branding/README.md` 为准：Live 与目标系统都显式安装 `mote-branding` 与 `fastfetch`；品牌包不接管 `/usr/lib/os-release`，仅提供 `/usr/share/mote/os-release`，由镜像层在确认无包归属/无本地冲突时才建立 `/etc/os-release` 相对链接；冲突即停止；
+- 现有品牌包契约以 `branding/README.md` 为准：Live 与目标系统都显式安装 `mote-branding` 与 `fastfetch`；品牌包不接管 `/usr/lib/os-release`，仅提供 `/usr/share/mote/os-release`；Live profile 与安装器在确认 `/etc/os-release` 无包归属且无本地冲突（或仅为默认 `../usr/lib/os-release` 链接）后，才建立指向 `/usr/share/mote/os-release` 的相对链接，冲突即停止；
 - 自研组件（`mote-session`、`mote-desktop`、`mote-keyring`、未来的 Mote UI 应用）都以标准 `.pkg.tar.zst` 产出；Flea 的 PKGBUILD 由其团队维护并遵守同一规范。
 
 ### 3.2 分发（不自建服务器）

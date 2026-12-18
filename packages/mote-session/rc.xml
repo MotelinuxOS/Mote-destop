@@ -8,10 +8,10 @@
   <keyboard>
     <default />
     <keybind key="W-Return">
-      <action name="Execute" command="foot" />
+      <action name="Execute" command="xdg-terminal-exec" />
     </keybind>
     <keybind key="W-space">
-      <action name="Execute" command="fuzzel" />
+      <action name="Execute" command="mote-open-launcher" />
     </keybind>
     <keybind key="W-q">
       <action name="Close" />

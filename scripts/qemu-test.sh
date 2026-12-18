@@ -13,6 +13,7 @@ usage() {
 Usage:
   $0 start --state-dir DIR [--iso FILE] [--vnc-port PORT] [--boot iso|disk]
            [--memory MB] [--cpus N] [--disk-size SIZE]
+           [--no-network] [--fresh-ovmf] [--serial-socket]
   $0 status --state-dir DIR
   $0 capture --state-dir DIR FILE.ppm
   $0 stop --state-dir DIR
@@ -25,7 +26,7 @@ EOF
 
 [ $# -ge 1 ] || { usage >&2; exit 2; }
 cmd=$1; shift
-STATE=""; ISO=""; VNC_PORT=5911; BOOT=iso; MEM=2048; CPUS=2; DISK_SIZE="20G"; CLEAN_ALL=0; SERIAL_SOCKET=0; POS=""
+STATE=""; ISO=""; VNC_PORT=5911; BOOT=iso; MEM=2048; CPUS=2; DISK_SIZE="20G"; CLEAN_ALL=0; SERIAL_SOCKET=0; NO_NETWORK=0; FRESH_OVMF=0; POS=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --state-dir) STATE=${2:?}; shift 2 ;;
@@ -37,6 +38,8 @@ while [ $# -gt 0 ]; do
         --disk-size) DISK_SIZE=${2:?}; shift 2 ;;
         --all) CLEAN_ALL=1; shift ;;
         --serial-socket) SERIAL_SOCKET=1; shift ;;
+        --no-network) NO_NETWORK=1; shift ;;
+        --fresh-ovmf) FRESH_OVMF=1; shift ;;
         -h|--help) usage; exit 0 ;;
         -*) die "unknown option $1" ;;
         *) [ -z "$POS" ] || die "unexpected argument: $1"; POS=$1; shift ;;
@@ -122,6 +125,7 @@ case "$cmd" in
         fw=$(find_ovmf) || die "OVMF not found; set OVMF_CODE to an x86_64 OVMF code image"
         vars_tpl=$(find_ovmf_vars) || die "OVMF vars template not found; set OVMF_VARS"
         vars="$STATE/ovmf_vars.fd"
+        [ "$FRESH_OVMF" -eq 1 ] && rm -f "$vars"
         [ -f "$vars" ] || cp "$vars_tpl" "$vars"
 
         accel_args=()
@@ -144,12 +148,16 @@ case "$cmd" in
             -drive "if=pflash,format=raw,readonly=on,file=$fw"
             -drive "if=pflash,format=raw,file=$vars"
             -drive "file=$DISK,if=virtio,format=qcow2"
-            -netdev user,id=n0 -device virtio-net-pci,netdev=n0
             -display none -vnc "127.0.0.1:$display"
             -qmp "unix:$QMP,server=on,wait=off"
             -pidfile "$PIDFILE"
             -daemonize
         )
+        if [ "$NO_NETWORK" -eq 1 ]; then
+            args+=(-nic none)
+        else
+            args+=(-netdev user,id=n0 -device virtio-net-pci,netdev=n0)
+        fi
         if [ "$SERIAL_SOCKET" -eq 1 ]; then
             args+=(-serial "unix:$RUNDIR/serial.sock,server=on,wait=off")
             echo "$RUNDIR/serial.sock" > "$STATE/serial.sock.path"
