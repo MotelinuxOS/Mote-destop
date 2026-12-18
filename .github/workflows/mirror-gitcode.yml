@@ -30,6 +30,7 @@ jobs:
             rm -rf -- "$dir"
             echo "==> mirroring $repo"
             git clone --mirror "https://github.com/${GH_ORG}/${repo}.git" "$dir"
+            git -C "$dir" config --unset-all remote.origin.mirror || true
             git -C "$dir" remote set-url --push origin \
               "https://oauth2:${GITCODE_TOKEN}@gitcode.com/${GC_ORG}/${repo}.git"
             if ! git -C "$dir" push --force --prune origin \
