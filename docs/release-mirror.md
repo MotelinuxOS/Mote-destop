@@ -15,9 +15,9 @@
 
 ## 2. 源码镜像
 
-公开仓库当前清单：`Mote-destop`、`MotelinuxOS.github.io`、`mote-design`、`mote-catalog`、`mote-branding`、`mote-cursors`、`.github`。仅 `mote-ci` 私有、不镜像。
+公开仓库当前清单：`mote-desktop`、`MotelinuxOS.github.io`、`mote-design`、`mote-catalog`、`mote-branding`、`mote-cursors`、`.github`。仅 `mote-ci` 私有、不镜像。
 
-当前状态（2026-12-18 复核）：GitCode 组织 `MotelinuxOS` 已存在；上述 7 个公开仓库均已在 GitCode 建立并完成首次导入（`Mote-destop` 为后补；`mote-releases` 也已在 GitCode 建立，GitHub 同名仓库已创建）。`repo_remote_mirror` 查询显示**所有仓库 `mirroring_enabled=false`、`force=false`**，自动同步尚未开启。`scripts/mirror-verify.sh` 测得漂移：`Mote-destop`（GitHub `ca629345` / GitCode `68dbf42e`）、`mote-catalog`（`158d930f` / `c7c3ebc5`）、`mote-design`（`4d94eb0a` / `36b1772f`）、`MotelinuxOS.github.io`（`cccf8e8e` / `7727814d`）；`mote-branding`、`mote-cursors`、`.github` 一致。漂移需在开启 Pull 前重同步，或提供 `GITCODE_TOKEN` 走 Actions 推送。
+当前状态（2026-12-18 复核）：GitCode 组织 `MotelinuxOS` 已存在；上述 7 个公开仓库均已在 GitCode 建立并完成首次导入（`mote-desktop` 为后补；`mote-releases` 也已在 GitCode 建立，GitHub 同名仓库已创建）。`repo_remote_mirror` 查询显示**所有仓库 `mirroring_enabled=false`、`force=false`**，自动同步尚未开启。`scripts/mirror-verify.sh` 测得漂移：`mote-desktop`（GitHub `ca629345` / GitCode `68dbf42e`）、`mote-catalog`（`158d930f` / `c7c3ebc5`）、`mote-design`（`4d94eb0a` / `36b1772f`）、`MotelinuxOS.github.io`（`cccf8e8e` / `7727814d`）；`mote-branding`、`mote-cursors`、`.github` 一致。漂移需在开启 Pull 前重同步，或提供 `GITCODE_TOKEN` 走 Actions 推送。
 
 ### 方式 A（首选）：GitCode 原生 Pull 镜像
 
@@ -30,7 +30,7 @@
 ```bash
 scripts/mirror-verify.sh
 # 或逐个仓库：
-for repo in Mote-destop mote-catalog mote-branding mote-design mote-cursors MotelinuxOS.github.io .github; do
+for repo in mote-desktop mote-catalog mote-branding mote-design mote-cursors MotelinuxOS.github.io .github; do
     gh_sha=$(git ls-remote "https://github.com/MotelinuxOS/$repo.git" refs/heads/main | cut -f1)
     gc_sha=$(git ls-remote "https://gitcode.com/MotelinuxOS/$repo.git" refs/heads/main | cut -f1)
     [ "$gh_sha" = "$gc_sha" ] || echo "MIRROR DRIFT: $repo github=$gh_sha gitcode=$gc_sha"
@@ -39,7 +39,7 @@ done
 
 ### 方式 B（备选）：GitHub Actions 推送
 
-原生 Pull 镜像不可用或需要统一控制时，在 GitHub Actions 中用 `GITCODE_TOKEN` 推送到 GitCode，并以同样的 SHA 比对做验收。令牌只存 GitHub Actions Secrets 受保护环境，不入库。
+原生 Pull 镜像不可用或需要统一控制时，曾评估在 GitHub Actions 中用 `GITCODE_TOKEN` 推送到 GitCode；2026-12-18 实测被平台拒绝：以镜像方式导入的仓库推送返回 403 `CH.00905403: This operation is not allowed because the repository is an image repository`（只有非镜像的 `.github` 仓库可推送）。因此 **必须** 在 GitCode 网页逐仓库开启 Pull 镜像并覆盖分叉分支；不要把 `GITCODE_TOKEN` 用作镜像推送。
 
 ### 本地从 GitCode 镜像构建
 
@@ -47,9 +47,9 @@ GitCode 镜像只读、不运行 GitHub Actions；需要本地构建时，从 Gi
 
 ```bash
 mkdir mote && cd mote
-git clone https://gitcode.com/MotelinuxOS/Mote-destop.git
+git clone https://gitcode.com/MotelinuxOS/mote-desktop.git
 git clone https://gitcode.com/MotelinuxOS/mote-catalog.git
-cd Mote-destop && scripts/build-packages.sh && MOTE_UNSIGNED_DEV=1 scripts/build-iso.sh
+cd mote-desktop && scripts/build-packages.sh && MOTE_UNSIGNED_DEV=1 scripts/build-iso.sh
 ```
 
 GitCode 只作为字节一致的只读副本；提交仍走 GitHub。
@@ -127,11 +127,11 @@ Server = https://<主源地址>/x86_64
 
 ## 6. 当前阻塞项与需要的条件
 
-已完成：GitCode 组织 `MotelinuxOS`、7 个公开源码仓库（含后补的 `Mote-destop`）首次导入、GitHub/GitCode 的 `MotelinuxOS/mote-releases`、Release 附件上传/匿名下载流程验证、`scripts/mirror-verify.sh` 镜像校验脚本。
+已完成：GitCode 组织 `MotelinuxOS`、7 个公开源码仓库（含后补的 `mote-desktop`）首次导入、GitHub/GitCode 的 `MotelinuxOS/mote-releases`、Release 附件上传/匿名下载流程验证、`scripts/mirror-verify.sh` 镜像校验脚本。
 
 仍需要：
 
-1. **开启 Pull 自动镜像并修复漂移**：GitCode 无公开设置 API，需要在网页对公开仓库逐个开启「项目设置 → 仓库镜像 → Pull」并打开覆盖分叉分支，先处理 `Mote-destop`/`mote-catalog`/`mote-design`/`MotelinuxOS.github.io` 的当前漂移；或提供 `GITCODE_TOKEN` 存 GitHub Actions Secret，改走 Actions 推送镜像。
+1. **开启 Pull 自动镜像并修复漂移**：GitCode 无公开设置 API，需要在网页对公开仓库逐个开启「项目设置 → 仓库镜像 → Pull」并打开覆盖分叉分支，先处理 `mote-desktop`/`mote-catalog`/`mote-design`/`MotelinuxOS.github.io` 的当前漂移；或提供 `GITCODE_TOKEN` 存 GitHub Actions Secret，改走 Actions 推送镜像。
 2. **GitHub 发布流水线接入**：当前 `iso.yml` 仅产出 unsigned dev artifact；需先完成签名发布 job，再在其后调用 `gitcode release create/upload`、回拉校验（可用 `scripts/mirror-verify.sh --tag ...`）并记录结果。
 3. **GitCode 确认/实测**：Release 附件单文件与总配额（真实 ISO 大小）、匿名下载限流、raw 分支路径为何 403「暂不支持预览」；`[mote]` 仓库镜像需另行解决承载方式（目前保留 GitHub Pages 主源）。
-4. `Mote-destop` 已按确认公开并加入镜像；`mote-ci` 保持私有不镜像。
+4. `mote-desktop` 已按确认公开并加入镜像；`mote-ci` 保持私有不镜像。
