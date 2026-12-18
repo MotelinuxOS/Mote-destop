@@ -8,6 +8,7 @@ publish = false
 mote-style = { path = "../mote-style" }
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 cpui = { git = "https://github.com/DEEIX-AI/cpui", rev = "ac063fe8fe0485dc99844cfed22c4166476e51e1" }
+zbus = "5.19"
 
 [dev-dependencies]
 cpui-test = { git = "https://github.com/DEEIX-AI/cpui", rev = "ac063fe8fe0485dc99844cfed22c4166476e51e1" }
@@ -18,4 +19,3 @@ wayland-client = "0.31"
 calloop = "0.13"
 calloop-wayland-source = "0.3"
 wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }
-zbus = "5.19"

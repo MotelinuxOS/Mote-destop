@@ -63,7 +63,8 @@
 
 - `src/layer/tray.rs`：图标选择上限从 256 降到 64px、显示目标 24px；新增 `IconCache`（按 address + 像素 hash 复用 `Bitmap::clone`，item 消失时回收）；仅当 item 列表（address/title/icon）实际变化时才发送 `Notice::Tray` 并唤醒 UI，避免 watcher 无关信号触发全量重绘。尚未实现 item 级信号订阅与自带 watcher（见 2.1 第 1/4 项）。
 - `src/system.rs`：亮度读取优先直接读 `/sys/class/backlight/*/brightness` 与 `max_brightness`（无 fork、四舍五入百分比），无设备/非法值时回退原有 `brightnessctl`；新增临时目录单元测试覆盖 75%、1/3 四舍五入、max=0、缺目录。另新增 `/sys/class/power_supply` 电池直接读取（`type=Battery`、`capacity`、`status`，无 fork），面板在整分钟时钟唤醒时顺带刷新电池显示（仅 `percent`/charging 图标，点击打开 Control Center），不新增定时器；支持 15% 以下低电量图标。
-- 测试更新：`cargo test --locked --offline` 13 passed / 2 ignored；Linux release 离线交叉编译持续通过。
+- 系统读取继续优化（2026-12-18）：`run()` 先检查工具是否存在于 PATH，缺失工具（如纯 iwd 环境的 `nmcli`）不再 fork `timeout`+工具；蓝牙读取优先 `org.bluez` `/org/bluez/hci0` `org.bluez.Adapter1.Powered`（系统总线，2 秒超时），失败回退 `bluetoothctl show`；电源配置优先 `net.hadess.PowerProfiles` `ActiveProfile`（系统总线），失败回退 `powerprofilesctl get`；对应解析函数有单测。`zbus` 改为跨平台直接依赖以便单测在 macOS 运行。
+- 测试更新：`cargo test --locked --offline` 13 passed / 2 ignored；Linux release 离线交叉编译与 `cargo check --tests --target x86_64-unknown-linux-gnu` 通过。
 - 验证：`cargo test --locked --offline` 12 passed / 2 ignored；`CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=x86_64-linux-gnu-gcc cargo build --locked --release --offline --target x86_64-unknown-linux-gnu` 成功（17MB 二进制）；未联网下载。
 
 ## 2.5 自带 StatusNotifierWatcher（2026-12-18 已落地并实测）

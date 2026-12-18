@@ -1,8 +1,11 @@
 //! Invoked only on open, explicit refresh or a user action. No shell or elevation.
 use std::{
-    fs, path::Path,
+    env, fs,
+    path::Path,
     process::{Command, Stdio},
+    time::Duration,
 };
+use zbus::blocking::{Connection, Proxy, connection::Builder};
 
 #[derive(Clone, Debug, Default)]
 pub struct State {
@@ -55,7 +58,30 @@ impl State {
     }
 }
 
+fn tool_available(tool: &str) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    if tool.contains('/') {
+        return Path::new(tool)
+            .metadata()
+            .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false);
+    }
+    env::var_os("PATH")
+        .map(|paths| {
+            env::split_paths(&paths).any(|dir| {
+                dir.join(tool)
+                    .metadata()
+                    .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+                    .unwrap_or(false)
+            })
+        })
+        .unwrap_or(false)
+}
+
 pub(super) fn run(tool: &str, args: &[&str]) -> Option<String> {
+    if !tool_available(tool) {
+        return None;
+    }
     let limit = if args.contains(&"connect") || args.contains(&"disconnect") || args.contains(&"up")
     {
         "11"
@@ -129,6 +155,39 @@ fn battery_from_sysfs(root: &Path) -> Option<(u8, bool)> {
 pub fn battery() -> Option<(u8, bool)> {
     battery_from_sysfs(Path::new("/sys/class/power_supply"))
 }
+
+fn system_bus() -> Option<Connection> {
+    Builder::system()
+        .ok()?
+        .method_timeout(Duration::from_secs(2))
+        .build()
+        .ok()
+}
+
+fn dbus_bool(destination: &str, path: &str, interface: &str, property: &str) -> Option<bool> {
+    let conn = system_bus()?;
+    let proxy = Proxy::new(&conn, destination, path, interface).ok()?;
+    proxy.get_property::<bool>(property).ok()
+}
+
+fn dbus_string(destination: &str, path: &str, interface: &str, property: &str) -> Option<String> {
+    let conn = system_bus()?;
+    let proxy = Proxy::new(&conn, destination, path, interface).ok()?;
+    proxy.get_property::<String>(property).ok()
+}
+
+fn bluetooth(s: &str) -> Option<bool> {
+    s.lines().find_map(|line| match line.trim() {
+        "Powered: yes" => Some(true),
+        "Powered: no" => Some(false),
+        _ => None,
+    })
+}
+
+fn profile(s: &str) -> Option<String> {
+    matches!(s, "power-saver" | "balanced" | "performance").then(|| s.to_owned())
+}
+
 fn read() -> State {
     State {
         audio: run("wpctl", &["get-volume", SINK])
@@ -144,15 +203,21 @@ fn read() -> State {
             "disabled" => Some(false),
             _ => None,
         }),
-        bluetooth: run("bluetoothctl", &["show"]).and_then(|s| {
-            s.lines().find_map(|line| match line.trim() {
-                "Powered: yes" => Some(true),
-                "Powered: no" => Some(false),
-                _ => None,
-            })
-        }),
-        profile: run("powerprofilesctl", &["get"])
-            .filter(|s| matches!(s.as_str(), "power-saver" | "balanced" | "performance")),
+        bluetooth: dbus_bool(
+            "org.bluez",
+            "/org/bluez/hci0",
+            "org.bluez.Adapter1",
+            "Powered",
+        )
+        .or_else(|| run("bluetoothctl", &["show"]).as_deref().and_then(bluetooth)),
+        profile: dbus_string(
+            "net.hadess.PowerProfiles",
+            "/net/hadess/PowerProfiles",
+            "net.hadess.PowerProfiles",
+            "ActiveProfile",
+        )
+        .and_then(|s| profile(&s))
+        .or_else(|| run("powerprofilesctl", &["get"]).as_deref().and_then(profile)),
     }
 }
 fn switch(b: bool) -> &'static str {
@@ -194,6 +259,11 @@ mod tests {
         assert_eq!(audio("Volume: NaN"), None);
         assert_eq!(light("intel_backlight,backlight,501,50%,1002"), Some(50));
         assert_eq!(light("unavailable"), None);
+        assert_eq!(bluetooth("Powered: yes\n"), Some(true));
+        assert_eq!(bluetooth("Powered: no\n"), Some(false));
+        assert_eq!(bluetooth("Powered: unknown\n"), None);
+        assert_eq!(profile("balanced").as_deref(), Some("balanced"));
+        assert_eq!(profile("custom"), None);
     }
     #[test]
     fn sysfs_brightness_reads_without_tools() {
