@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# Build Mote's own Arch packages (standard PKGBUILDs) into a local pacman repository.
+# Must run on Arch Linux (or an Arch container) with base-devel + repo-add.
+# Signing: set MOTE_SIGN_KEY=<gpg-key-id> to sign packages and the repo database.
+# Without MOTE_SIGN_KEY the output is an UNSIGNED development repository; never release it.
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+REPO_DIR=${REPO_DIR:-"$ROOT/dist/repo/x86_64"}
+SIGN_KEY=${MOTE_SIGN_KEY:-}
+
+command -v makepkg >/dev/null || { echo "build-packages: makepkg not found; run in Arch Linux" >&2; exit 1; }
+command -v repo-add >/dev/null || { echo "build-packages: repo-add not found; install pacman/contrib tools" >&2; exit 1; }
+command -v bsdtar >/dev/null || true
+
+if [ "$(id -u)" -eq 0 ]; then
+    builder=${SUDO_USER:-}
+    if [ -z "$builder" ] || [ "$builder" = root ] || ! id "$builder" >/dev/null 2>&1; then
+        builder=motebuild
+        id "$builder" >/dev/null 2>&1 || useradd -m -s /bin/bash "$builder"
+    fi
+    command -v runuser >/dev/null || { echo "build-packages: runuser (util-linux) is required when run as root" >&2; exit 1; }
+    mkdir -p "$REPO_DIR" "$ROOT/dist"
+    chown -R "$builder" "$REPO_DIR" "$ROOT/dist"
+    builder_home=$(getent passwd "$builder" | cut -d: -f6 || true)
+    [ -n "$builder_home" ] && [ -d "$builder_home" ] || builder_home=/tmp
+    if [ -n "$SIGN_KEY" ] && [ "$builder" = motebuild ]; then
+        echo "build-packages: warning: MOTE_SIGN_KEY is set but signing runs as unprivileged $builder with an empty keyring" >&2
+    fi
+    exec runuser -u "$builder" -- env \
+        HOME="$builder_home" USER="$builder" LOGNAME="$builder" \
+        REPO_DIR="$REPO_DIR" MOTE_SIGN_KEY="$SIGN_KEY" \
+        "$ROOT/scripts/build-packages.sh" "$@"
+fi
+
+mkdir -p "$REPO_DIR" "$ROOT/dist"
+rm -f "$REPO_DIR"/mote.db* "$REPO_DIR"/mote.files* 2>/dev/null || true
+# Keep build work under dist/ (disk-backed); /tmp may be a small tmpfs on build VMs/containers.
+BUILD_WORK=${MOTE_BUILD_WORK:-"$ROOT/dist/build-work"}
+mkdir -p "$BUILD_WORK"
+
+for pkgdir in "$ROOT"/packages/*/; do
+    [ -f "$pkgdir/PKGBUILD" ] || continue
+    pkgname=$(basename "$pkgdir")
+    echo "==> building $pkgname"
+    case "$pkgname" in
+        mote-branding)
+            # Existing branding package uses its own wrapper because sources live in branding/.
+            rm -f "$ROOT"/dist/mote-branding-*.pkg.tar.zst
+            "$ROOT/scripts/build-branding" -f
+            for f in "$ROOT"/dist/mote-branding-*.pkg.tar.zst; do
+                [ -e "$f" ] || { echo "build-packages: mote-branding produced no package" >&2; exit 1; }
+                cp -f "$f" "$REPO_DIR/"
+            done
+            ;;
+        mote-installer)
+            work="$BUILD_WORK/mote-installer"
+            rm -rf -- "$work"
+            mkdir -p "$work"
+            cp "$ROOT/packages/mote-installer/PKGBUILD" "$work/PKGBUILD"
+            cp "$ROOT/packages/mote-installer/MOTE-LICENSE.txt" "$work/"
+            tree="$work/repo/Mote-destop"
+            mkdir -p "$tree/components/mote-style" "$tree/components/mote-installer" "$work/repo/mote-catalog"
+            cp -a "$ROOT/components/mote-style/Cargo.toml" "$ROOT/components/mote-style/src" \
+                "$tree/components/mote-style/"
+            cp -a "$ROOT/components/mote-installer/Cargo.toml" \
+                "$ROOT/components/mote-installer/Cargo.lock" \
+                "$ROOT/components/mote-installer/src" \
+                "$ROOT/components/mote-installer/assets" \
+                "$tree/components/mote-installer/"
+            cp -a "$ROOT/../mote-catalog/Cargo.toml" "$ROOT/../mote-catalog/catalog.toml" \
+                "$ROOT/../mote-catalog/src" "$work/repo/mote-catalog/"
+            sign_args=()
+            if [ -n "$SIGN_KEY" ]; then
+                sign_args=(--sign --key "$SIGN_KEY")
+            fi
+            (
+                cd "$work"
+                PKGDEST="$REPO_DIR" makepkg --cleanbuild --nodeps -f "${sign_args[@]}"
+            )
+            rm -rf -- "$work"
+            ;;
+        *)
+            work="$BUILD_WORK/$pkgname"
+            rm -rf -- "$work"
+            mkdir -p "$work"
+            cp -a "$pkgdir/." "$work/"
+            sign_args=()
+            if [ -n "$SIGN_KEY" ]; then
+                sign_args=(--sign --key "$SIGN_KEY")
+            fi
+            (
+                cd "$work"
+                PKGDEST="$REPO_DIR" makepkg --cleanbuild --nodeps -f "${sign_args[@]}"
+            )
+            rm -rf -- "$work"
+            ;;
+    esac
+done
+
+catalog_root="$ROOT/../mote-catalog"
+[ -f "$catalog_root/packages/mote-software/PKGBUILD" ] || {
+    echo "build-packages: missing sibling mote-catalog (needed for mote-software)" >&2
+    exit 1
+}
+echo "==> building mote-software (from mote-catalog)"
+work="$BUILD_WORK/mote-software"
+rm -rf -- "$work"
+mkdir -p "$work"
+cp "$catalog_root/packages/mote-software/PKGBUILD" "$work/PKGBUILD"
+cp "$catalog_root/packages/mote-software/MOTE-LICENSE.txt" "$work/"
+cp -a "$catalog_root/Cargo.toml" "$catalog_root/catalog.toml" "$catalog_root/src" "$work/"
+mkdir -p "$work/software"
+cp -a "$catalog_root/software/Cargo.toml" "$catalog_root/software/Cargo.lock" \
+    "$catalog_root/software/src" "$catalog_root/software/assets" \
+    "$catalog_root/software/mote-software.desktop" "$work/software/"
+sign_args=()
+if [ -n "$SIGN_KEY" ]; then
+    sign_args=(--sign --key "$SIGN_KEY")
+fi
+(
+    cd "$work"
+    PKGDEST="$REPO_DIR" makepkg --cleanbuild --nodeps -f "${sign_args[@]}"
+)
+rm -rf -- "$work"
+
+ls -1 "$REPO_DIR"/*.pkg.tar.zst >/dev/null 2>&1 || { echo "build-packages: no packages built" >&2; exit 1; }
+
+# Collect all built packages from packages/* outputs (mote-branding copied above).
+if [ "$SIGN_KEY" != "" ]; then
+    repo-add --sign --key "$SIGN_KEY" "$REPO_DIR/mote.db.tar.zst" "$REPO_DIR"/*.pkg.tar.zst
+else
+    echo "WARNING: MOTE_SIGN_KEY not set; building an UNSIGNED development repository." >&2
+    repo-add "$REPO_DIR/mote.db.tar.zst" "$REPO_DIR"/*.pkg.tar.zst
+fi
+
+echo "==> repository ready: $REPO_DIR"
+ls -1 "$REPO_DIR" | sed 's/^/  /'

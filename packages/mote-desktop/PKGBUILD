@@ -1,0 +1,55 @@
+pkgname=mote-desktop
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Mote Linux desktop baseline (meta package)"
+arch=('any')
+url="https://github.com/mote-linux/Mote-destop"
+license=('LicenseRef-Mote-1.0')
+depends=(
+    'mote-session'
+    'mote-branding'
+    'mote-software'
+    'fastfetch'
+    'labwc'
+    'ironbar'
+    'fuzzel'
+    'mako'
+    'foot'
+    'greetd'
+    'greetd-tuigreet'
+    'polkit'
+    'polkit-gnome'
+    'xdg-desktop-portal'
+    'xdg-desktop-portal-wlr'
+    'xdg-desktop-portal-gtk'
+    'xdg-utils'
+    'xdg-user-dirs'
+    'xdg-terminal-exec'
+    'xorg-xwayland'
+    'wl-clipboard'
+    'grim'
+    'slurp'
+    'pipewire'
+    'pipewire-pulse'
+    'pipewire-alsa'
+    'wireplumber'
+    'mesa'
+    'vulkan-icd-loader'
+    'gtk3'
+    'gtk4'
+    'gtk4-layer-shell'
+    'hicolor-icon-theme'
+    'adwaita-icon-theme'
+    'shared-mime-info'
+    'desktop-file-utils'
+    'fontconfig'
+    'noto-fonts'
+    'noto-fonts-cjk'
+)
+source=()
+sha256sums=()
+
+package() {
+    install -Dm644 "$startdir/MOTE-LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/MOTE-LICENSE.txt"
+    mkdir -p "$pkgdir"
+}

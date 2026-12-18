@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+if [[ ${1:-} == --checksums ]]; then
+    # Only update after reviewing changes to the source artwork.
+    source packages/mote-branding/PKGBUILD
+    printf 'sha256sums=(\n'
+    for f in "${source[@]}"; do
+        shasum -a 256 "$(find branding -type f -name "$f")" | awk '{print "    \047" $1 "\047"}'
+    done
+    echo ')'
+    exit
+fi
+if ! command -v makepkg >/dev/null; then
+    echo 'Requires an Arch Linux builder with makepkg. For local checks run tests/branding.' >&2
+    exit 1
+fi
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cp packages/mote-branding/PKGBUILD branding/icons/mote-logo{,-symbolic,-white}.svg branding/fastfetch/{logo.txt,small.txt,ascii.txt,config.jsonc} \
+    branding/crystal/{mote-files,mote-settings,mote-store,mote-terminal,search-symbolic,battery-symbolic,volume-symbolic,wifi-symbolic}.svg \
+    branding/{MOTE-LICENSE,MIT-legacy}.txt branding/{mote-fetch,os-release} "$work/"
+mkdir -p dist
+export PKGDEST="$root/dist"
+cd "$work"
+makepkg --cleanbuild "$@"

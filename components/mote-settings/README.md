@@ -1,0 +1,27 @@
+# Mote Settings · 设置中心
+
+Rust + CPUI 0.4.0，按需运行，不要求常驻服务。与启动器共用相邻的 ../mote-style 源码包，构建时须保留相对目录；不需要额外运行时进程。
+
+![中文界面](tests/snapshots/macos/settings.png)
+
+- 预览：`cargo run --locked -- --preview`。非 Linux 系统强制使用预览数据，应用和撤销仅影响内存。
+- 实机：Linux 构建需要 GIO 和 pkg-config，中文显示需 CJK 字体。构建后将 mote-settings 放入 PATH；可选安装 integration/mote-settings.desktop 到标准 applications 目录。不要在已有用户环境中做批量验证。
+- 修改下拉框只暂存选择；「撤销更改」放弃未提交的选择。「应用」逐项更新当前用户关联并回读检查，失败项单独报告，不回滚其他已成功项。HTTP 与 HTTPS 可分别设置，文件夹使用 inode/directory，不接管 FileManager1 或桌面 Portal。
+- 顶栏启动器选择保存在 `$XDG_CONFIG_HOME/mote/launcher`（默认 `~/.config/mote/launcher`）。只列出可执行的 Mote Launcher、Fuzzel 和自动选择。显式 MOTE_LAUNCHER 覆盖偏好；面板在下次点击时重新读取。不会改 Labwc 快捷键或卸载应用。
+- 在隔离的 Arch Wayland 会话验证：记录原关联、切换并实际打开文件和链接、注销重登、手动恢复原值。检查启动器缺失、配置目录只读、环境变量覆盖和 GIO 回读不一致。
+
+## 页面与权限
+
+左栏搜索匹配页面和关键词，输入「内存」「截图」「深色」或「CPU」后按 Enter 导航，Esc 清空搜索。输入法候选确认与跳转分开。各页独立提交，关闭不自动保存。
+
+| 页面 | 数据源及范围 |
+| --- | --- |
+| 默认应用 | GIO 与顶栏启动器偏好，见上 |
+| [外观](tests/snapshots/macos/dark.png) | 立即预览、保存或撤销明暗、强调色、减少动画。保存至 XDG 配置目录 mote/appearance，影响本程序、下次打开的启动器与控制中心、新启动的实验顶栏。详见 [共享外观合同](../mote-style/README.md)。不是全局 GTK 或 Labwc 主题 |
+| [显示器](tests/snapshots/macos/display.png) | CPUI 会话报告的屏幕尺寸及缩放，预览可模拟缩放；Linux 可按需打开可选的 `/usr/bin/wdisplays`，本程序不直接应用输出配置 |
+| [快捷键](tests/snapshots/macos/keys.png) | 依次检查 XDG_CONFIG_HOME 和 XDG_CONFIG_DIRS 中的 labwc/rc.xml，只列第一个文件显式声明的绑定；不展开默认、包含文件或自定义命令参数。预览可调整组合键并检测重复，离开页面丢弃未应用的选择；实机仍只读 |
+| [电源管理](tests/snapshots/macos/power.png) | 只提供 powerprofilesctl 报告的模式，异步执行并回读；真实修改可能影响整机。服务不可用时不自动安装，不切换内核 |
+| [系统性能](tests/snapshots/macos/performance.png) | Linux 内存使用估算为 MemTotal − MemAvailable；另列进程可用并行度、系统负载与 CPU 0 调频策略。进入页面或手动刷新才读取 |
+| [关于系统](tests/snapshots/macos/about.png) | os-release、内核版本、架构、会话类型；不显示主机名或机器标识 |
+
+所有快照均取自预览，不能用作性能数据。测试：cargo test --locked；macOS 上可追加 -- --include-ignored 对比界面快照。真实 Linux 仍需在隔离会话复核 GIO、用户配置写入和权限拒绝、多屏缩放与电源服务。

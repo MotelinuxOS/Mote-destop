@@ -1,0 +1,7 @@
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.motelinux.installer.execute" &&
+        subject.local &&
+        subject.user == "mote") {
+        return polkit.Result.YES;
+    }
+});

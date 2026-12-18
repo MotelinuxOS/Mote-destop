@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=安装 Mote Linux
+Name[en]=Install Mote Linux
+Comment=Install Mote Linux to a blank disk
+Exec=/usr/bin/mote-installer
+Icon=mote-logo
+Terminal=false
+Categories=System;

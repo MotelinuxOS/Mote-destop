@@ -1,0 +1,21 @@
+[package]
+name = "mote-shell"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+mote-style = { path = "../mote-style" }
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+cpui = { git = "https://github.com/DEEIX-AI/cpui", rev = "ac063fe8fe0485dc99844cfed22c4166476e51e1" }
+
+[dev-dependencies]
+cpui-test = { git = "https://github.com/DEEIX-AI/cpui", rev = "ac063fe8fe0485dc99844cfed22c4166476e51e1" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+smithay-client-toolkit = { version = "0.19.2", default-features = false }
+wayland-client = "0.31"
+calloop = "0.13"
+calloop-wayland-source = "0.3"
+wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }
+zbus = "5.19"

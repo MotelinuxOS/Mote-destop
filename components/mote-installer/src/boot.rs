@@ -1,0 +1,159 @@
+pub const SYSTEM_SERVICES: [&str; 4] = [
+    "greetd.service",
+    "systemd-networkd.service",
+    "systemd-resolved.service",
+    "systemd-timesyncd.service",
+];
+
+pub fn loader_conf() -> String {
+    "timeout 3\ndefault mote-linux.conf\neditor no\n".into()
+}
+
+pub fn entry_linux(root_uuid: &str, fallback: bool) -> Result<String, String> {
+    if !valid_uuid(root_uuid) {
+        return Err("根分区 UUID 不合法".into());
+    }
+    let initrd = if fallback {
+        "/initramfs-linux-fallback.img"
+    } else {
+        "/initramfs-linux.img"
+    };
+    let title = if fallback {
+        "Mote Linux (fallback)"
+    } else {
+        "Mote Linux"
+    };
+    Ok(format!(
+        "title   {title}\nlinux   /vmlinuz-linux\ninitrd  {initrd}\noptions root=UUID={root_uuid} rw quiet\n"
+    ))
+}
+
+fn valid_uuid(value: &str) -> bool {
+    value.len() >= 8
+        && value.len() <= 64
+        && value.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+        && value.bytes().any(|b| b.is_ascii_hexdigit())
+}
+
+pub fn greetd_config() -> String {
+    "[terminal]\nvt = 1\n\n[default_session]\ncommand = \"tuigreet --time --cmd /usr/bin/mote-session\"\nuser = \"greeter\"\n".into()
+}
+
+pub fn locale_gen() -> String {
+    "en_US.UTF-8 UTF-8\nzh_CN.UTF-8 UTF-8\n".into()
+}
+
+pub fn locale_conf(locale: &str) -> String {
+    format!("LANG={locale}\n")
+}
+
+pub fn vconsole_conf(keymap: &str) -> String {
+    format!("KEYMAP={keymap}\n")
+}
+
+pub fn hosts(hostname: &str) -> String {
+    format!("127.0.0.1 localhost\n::1 localhost\n127.0.1.1 {hostname}.localdomain {hostname}\n")
+}
+
+pub fn sudoers_wheel() -> String {
+    "%wheel ALL=(ALL:ALL) ALL\n".into()
+}
+
+pub fn pacman_conf_official() -> String {
+    "[options]\nHoldPkg     = pacman glibc\nArchitecture = auto\nParallelDownloads = 5\nSigLevel    = Required DatabaseOptional\nLocalFileSigLevel = Optional\n\n[core]\nInclude = /etc/pacman.d/mirrorlist\n\n[extra]\nInclude = /etc/pacman.d/mirrorlist\n".into()
+}
+
+pub fn mkinitcpio_with_microcode(conf: &str) -> Result<String, String> {
+    let mut found = false;
+    let mut out = String::new();
+    for line in conf.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("HOOKS=") {
+            found = true;
+            let inside = trimmed
+                .split_once('(')
+                .and_then(|(_, rest)| rest.split_once(')').map(|(inner, _)| inner))
+                .ok_or_else(|| "mkinitcpio.conf 的 HOOKS 行格式无法识别".to_string())?;
+            let mut hooks: Vec<&str> = inside.split_whitespace().collect();
+            if !hooks.contains(&"microcode") {
+                if let Some(pos) = hooks.iter().position(|h| *h == "udev") {
+                    hooks.insert(pos + 1, "microcode");
+                } else if let Some(pos) = hooks.iter().position(|h| *h == "autodetect") {
+                    hooks.insert(pos, "microcode");
+                } else {
+                    hooks.insert(0, "microcode");
+                }
+            }
+            out.push_str(&format!("HOOKS=({})\n", hooks.join(" ")));
+        } else {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    if !found {
+        return Err("mkinitcpio.conf 缺少 HOOKS 配置".into());
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn boot_entries_reference_root_uuid_and_initramfs() {
+        let main = entry_linux("1234abcd-0000-0000-0000-0123456789ab", false).unwrap();
+        assert!(main.contains("linux   /vmlinuz-linux"));
+        assert!(main.contains("initrd  /initramfs-linux.img"));
+        assert!(main.contains("options root=UUID=1234abcd-0000-0000-0000-0123456789ab rw quiet"));
+        let fallback = entry_linux("1234abcd-0000-0000-0000-0123456789ab", true).unwrap();
+        assert!(fallback.contains("/initramfs-linux-fallback.img"));
+        assert!(fallback.contains("(fallback)"));
+        assert!(entry_linux("; rm -rf", false).is_err());
+        assert!(entry_linux("", false).is_err());
+    }
+
+    #[test]
+    fn loader_disables_editor_and_has_timeout() {
+        let c = loader_conf();
+        assert!(c.contains("default mote-linux.conf"));
+        assert!(c.contains("editor no"));
+        assert!(c.contains("timeout 3"));
+    }
+
+    #[test]
+    fn microcode_hook_is_inserted_before_autodetect() {
+        let conf = "MODULES=(ext4)\nHOOKS=(base udev autodetect modconf block filesystems fsck)\n";
+        let out = mkinitcpio_with_microcode(conf).unwrap();
+        assert!(
+            out.contains("HOOKS=(base udev microcode autodetect modconf block filesystems fsck)")
+        );
+        let already = "HOOKS=(base udev microcode autodetect block)\n";
+        assert_eq!(mkinitcpio_with_microcode(already).unwrap(), already);
+        assert!(mkinitcpio_with_microcode("MODULES=()\n").is_err());
+    }
+
+    #[test]
+    fn graphical_login_uses_greetd_tuigreet_with_mote_session() {
+        let c = greetd_config();
+        assert!(c.contains("[default_session]"));
+        assert!(c.contains("command = \"tuigreet --time --cmd /usr/bin/mote-session\""));
+        assert!(c.contains("user = \"greeter\""));
+    }
+
+    #[test]
+    fn system_files_are_deterministic() {
+        assert_eq!(
+            hosts("mote"),
+            "127.0.0.1 localhost\n::1 localhost\n127.0.1.1 mote.localdomain mote\n"
+        );
+        assert_eq!(locale_conf("zh_CN.UTF-8"), "LANG=zh_CN.UTF-8\n");
+        assert_eq!(vconsole_conf("us"), "KEYMAP=us\n");
+        assert_eq!(sudoers_wheel(), "%wheel ALL=(ALL:ALL) ALL\n");
+        let pacman = pacman_conf_official();
+        assert!(pacman.contains("[core]"));
+        assert!(pacman.contains("[extra]"));
+        assert!(!pacman.contains("[mote]"));
+        assert!(!pacman.contains("file://"));
+    }
+}

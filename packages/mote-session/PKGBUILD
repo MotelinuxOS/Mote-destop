@@ -1,0 +1,86 @@
+pkgname=mote-session
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Mote Linux Labwc session wrapper, desktop defaults and baseline network config"
+arch=('any')
+url="https://github.com/mote-linux/Mote-destop"
+license=('LicenseRef-Mote-1.0')
+depends=(
+    'labwc'
+    'ironbar'
+    'fuzzel'
+    'mako'
+    'foot'
+    'greetd'
+    'greetd-tuigreet'
+    'polkit'
+    'polkit-gnome'
+    'xdg-desktop-portal'
+    'xdg-desktop-portal-wlr'
+    'xdg-desktop-portal-gtk'
+    'xdg-utils'
+    'xdg-user-dirs'
+    'xdg-terminal-exec'
+    'xorg-xwayland'
+    'wl-clipboard'
+    'grim'
+    'slurp'
+    'pipewire'
+    'pipewire-pulse'
+    'pipewire-alsa'
+    'wireplumber'
+    'mesa'
+    'vulkan-icd-loader'
+    'gtk3'
+    'gtk4'
+    'gtk4-layer-shell'
+    'hicolor-icon-theme'
+    'adwaita-icon-theme'
+    'shared-mime-info'
+    'desktop-file-utils'
+    'fontconfig'
+    'noto-fonts'
+    'noto-fonts-cjk'
+)
+backup=(
+    'etc/xdg/labwc/rc.xml'
+    'etc/xdg/labwc/menu.xml'
+    'etc/systemd/network/20-ethernet.network'
+    'etc/systemd/network/20-wlan.network'
+)
+source=(
+    'mote-session'
+    'mote-session-startup'
+    'mote.desktop'
+    'rc.xml'
+    'menu.xml'
+    '20-ethernet.network'
+    '20-wlan.network'
+    'mote-screenshot'
+)
+sha256sums=(
+    '1e88540937568ac9b7fc4628cfab8db3cc8fe44b94cf07a3d7e90aa4a5baa1e7'
+    '7e552d84dbfe820a9d4e950ff1108744528bfde4cd620251ee898255c70e0856'
+    '87f4668e46a8b2af5226ef7be2bbba8fc1c2c9ab0efa9ccfc612e292dd2985a9'
+    'e9a3b30191fd23147b85b81f5011465d51259b3fb04aa1dbf858d8265f50e7fb'
+    '1e33fa4c5f8e86d3a79abd6141d759a4340df62ff7105893fc9bb2740adafae5'
+    '6b119e7cf9a62925e08962bf6359597a9190e745c4dbe69a88f5a268e8731f36'
+    '244ab403ccc3729e002287d26ab201a81b7695b57e8b697fa9e1375e91ca536c'
+    '313c1b3e42a7c84003fe3681d4267628728f047266cf08178da66c47de0e4e8b'
+)
+
+package() {
+    install -Dm644 "$startdir/MOTE-LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/MOTE-LICENSE.txt"
+    install -Dm755 mote-session "$pkgdir/usr/bin/mote-session"
+    install -Dm755 mote-session-startup "$pkgdir/usr/bin/mote-session-startup"
+    install -Dm755 mote-screenshot "$pkgdir/usr/bin/mote-screenshot"
+    install -Dm644 mote.desktop "$pkgdir/usr/share/wayland-sessions/mote.desktop"
+
+    install -Dm644 rc.xml "$pkgdir/etc/xdg/labwc/rc.xml"
+    install -Dm644 menu.xml "$pkgdir/etc/xdg/labwc/menu.xml"
+    install -Dm644 rc.xml "$pkgdir/etc/skel/.config/labwc/rc.xml"
+    install -Dm644 menu.xml "$pkgdir/etc/skel/.config/labwc/menu.xml"
+
+    install -Dm644 20-ethernet.network "$pkgdir/etc/systemd/network/20-ethernet.network"
+    install -Dm644 20-wlan.network "$pkgdir/etc/systemd/network/20-wlan.network"
+}

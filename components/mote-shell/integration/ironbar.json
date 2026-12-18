@@ -1,0 +1,16 @@
+{
+  "end": [
+    {
+      "type": "custom",
+      "class": "mote-control",
+      "bar": [
+        {
+          "type": "button",
+          "name": "mote-control-button",
+          "label": "Control Center  ▾",
+          "on_click": "!mote-shell --popup"
+        }
+      ]
+    }
+  ]
+}

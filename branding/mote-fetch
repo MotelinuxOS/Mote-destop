@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+case "$0" in
+  */*) self=$0 ;;
+  *) self=$(command -v "$0") ;;
+esac
+base=$(CDPATH='' cd -P "$(dirname "$self")" && pwd)
+if [ -f "$base/fastfetch/config.jsonc" ]; then
+    assets=$base/fastfetch
+else
+    assets=$base/../share/mote/fastfetch
+fi
+case ${1:-} in
+    small|ascii|logo) variant=$1; shift ;;
+    -h|--help) echo "Usage: mote-fetch [logo|small|ascii] [fastfetch options...]"; exit 0 ;;
+    *) variant=logo ;;
+esac
+if ! command -v fastfetch >/dev/null 2>&1; then
+    echo "mote-fetch: fastfetch not found (Arch: pacman -S fastfetch; macOS: brew install fastfetch)" >&2
+    exit 127
+fi
+if [ ! -r "$assets/config.jsonc" ] || [ ! -r "$assets/$variant.txt" ]; then
+    echo "mote-fetch: incomplete assets in $assets" >&2
+    exit 1
+fi
+exec fastfetch --config "$assets/config.jsonc" --logo "$assets/$variant.txt" "$@"

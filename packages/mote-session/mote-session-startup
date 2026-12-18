@@ -1,0 +1,19 @@
+#!/bin/sh
+# Runs as a labwc startup child: WAYLAND_DISPLAY and XDG_CURRENT_DESKTOP are available here.
+vars="WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP DISPLAY"
+if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+    vars="$vars DBUS_SESSION_BUS_ADDRESS"
+fi
+# shellcheck disable=SC2086
+systemctl --user import-environment $vars 2>/dev/null || true
+# shellcheck disable=SC2086
+dbus-update-activation-environment --systemd $vars 2>/dev/null || true
+
+systemctl --user start graphical-session.target 2>/dev/null || true
+systemctl --user --no-block start labwc-session.target 2>/dev/null || true
+systemctl --user --no-block start ironbar.service 2>/dev/null || true
+systemctl --user --no-block start pipewire.service pipewire-pulse.service wireplumber.service 2>/dev/null || true
+
+if [ -x /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 ]; then
+    /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 >/dev/null 2>&1 &
+fi

@@ -1,0 +1,12 @@
+# remove from airootfs!
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = pacman-mirrorlist
+
+[Action]
+Description = Setting Mote live Arch mirrorlist...
+When = PostTransaction
+Depends = coreutils
+Exec = /usr/bin/install -Dm644 /usr/local/share/mote-live/mirrorlist /etc/pacman.d/mirrorlist

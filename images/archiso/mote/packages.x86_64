@@ -1,0 +1,37 @@
+# Mote Linux live/installer environment (D1 baseline).
+# Installed system packages are fetched from Arch official mirrors by the Mote installer.
+base
+linux
+linux-firmware
+pacman-mirrorlist
+intel-ucode
+amd-ucode
+mkinitcpio
+mkinitcpio-archiso
+arch-install-scripts
+archinstall
+sudo
+nano
+less
+e2fsprogs
+dosfstools
+btrfs-progs
+parted
+gptfdisk
+efibootmgr
+cryptsetup
+lvm2
+mdadm
+squashfs-tools
+iwd
+wpa_supplicant
+iw
+wireless-regdb
+pciutils
+usbutils
+fastfetch
+# Mote packages are provided by the local [mote] repository staged by scripts/build-iso.sh.
+mote-branding
+mote-session
+mote-desktop
+mote-installer

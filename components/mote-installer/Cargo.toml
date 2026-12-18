@@ -1,0 +1,18 @@
+[package]
+name = "mote-installer"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+mote-style = { path = "../mote-style" }
+mote-catalog = { path = "../../../mote-catalog" }
+cpui = { git = "https://github.com/DEEIX-AI/cpui", rev = "ac063fe8fe0485dc99844cfed22c4166476e51e1" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2.12.1", default-features = false, features = ["tls"] }
+libc = "0.2"
+ring = "0.17.14"
+
+[dev-dependencies]
+cpui-test = { git = "https://github.com/DEEIX-AI/cpui", rev = "ac063fe8fe0485dc99844cfed22c4166476e51e1" }

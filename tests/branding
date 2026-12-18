@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+source packages/mote-branding/PKGBUILD
+pkgdir="$work/image"
+mkdir "$work/src"
+cp branding/icons/mote-logo{,-symbolic,-white}.svg branding/fastfetch/{logo.txt,small.txt,ascii.txt,config.jsonc} \
+    branding/crystal/{mote-files,mote-settings,mote-store,mote-terminal,search-symbolic,battery-symbolic,volume-symbolic,wifi-symbolic}.svg \
+    branding/{MOTE-LICENSE,MIT-legacy}.txt branding/{mote-fetch,os-release} "$work/src/"
+cd "$work/src"
+for i in "${!source[@]}"; do
+    printf '%s  %s\n' "${sha256sums[i]}" "${source[i]}" | shasum -a 256 -c -
+done
+build
+package
+[[ ! -e "$pkgdir/usr/lib/os-release" && ! -e "$pkgdir/etc/os-release" ]]
+cmp config.jsonc "$pkgdir/etc/fastfetch/config.jsonc"
+grep -qx 'LOGO=mote-logo' "$pkgdir/usr/share/mote/os-release"
+for n in 16 24 32 48 64 128 256 512; do
+    [[ $(file "$pkgdir/usr/share/icons/hicolor/${n}x${n}/apps/mote-logo.png") == *"$n x $n"* ]]
+done
+icons="$pkgdir/usr/share/icons/hicolor/scalable"
+for f in apps/mote-{files,settings,store,terminal} actions/mote-search-symbolic status/mote-{wifi,battery,volume}-symbolic; do
+    for n in 16 20 24 32 48; do
+        rsvg-convert -w "$n" -h "$n" -o check.png "$icons/$f.svg"
+        [[ $(file check.png) == *"$n x $n"* ]]
+    done
+done
+for f in MOTE-LICENSE.txt MIT-legacy.txt; do
+    cmp "$f" "$pkgdir/usr/share/licenses/mote-branding/$f"
+done
+cd "$work"
+for cmd in "$root/branding/mote-fetch" "$pkgdir/usr/bin/mote-fetch"; do
+    for variant in logo small ascii; do
+        "$cmd" "$variant" --pipe false -s os > output
+        while IFS= read -r line; do
+            grep -Fq -- "$line" output
+        done < "$root/branding/fastfetch/$variant.txt"
+        grep -Fq '38;2;112;214;188' output
+    done
+done
+echo 'OK: source hashes, staged package, Crystal icons, licenses, PNG dimensions, Fastfetch variants and color'

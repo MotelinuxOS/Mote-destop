@@ -1,0 +1,35 @@
+pkgname=mote-installer
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Mote Linux graphical installer and privileged install executor (live-only)"
+arch=('x86_64')
+url="https://github.com/mote-linux/Mote-destop"
+license=('LicenseRef-Mote-1.0')
+depends=(
+    'glibc'
+    'gcc-libs'
+    'mote-desktop'
+    'polkit'
+    'util-linux'
+    'gptfdisk'
+    'dosfstools'
+    'e2fsprogs'
+    'arch-install-scripts'
+    'systemd'
+)
+makedepends=('rust' 'git')
+source=()
+sha256sums=()
+
+build() {
+    cd "$startdir/repo/Mote-destop/components/mote-installer"
+    cargo build --release --locked --bins
+}
+
+package() {
+    install -Dm644 "$startdir/MOTE-LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/MOTE-LICENSE.txt"
+    install -Dm755 "$startdir/repo/Mote-destop/components/mote-installer/target/release/mote-installer" \
+        "$pkgdir/usr/bin/mote-installer"
+    install -Dm755 "$startdir/repo/Mote-destop/components/mote-installer/target/release/mote-installer-exec" \
+        "$pkgdir/usr/bin/mote-installer-exec"
+}

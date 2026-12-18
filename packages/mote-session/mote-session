@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
+export XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-mote}"
+export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-labwc}"
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "/run/user/$(id -u)/bus" ]; then
+    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus"
+    export DBUS_SESSION_BUS_ADDRESS
+fi
+exec labwc --startup /usr/bin/mote-session-startup

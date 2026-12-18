@@ -1,0 +1,5 @@
+Mote Linux live environment
+
+正常启动会自动进入图形安装程序；安装前可先试用桌面。
+救援入口（systemd-boot 菜单的第二项）提供 root 控制台。
+本环境是临时的，不会复制到已安装系统。

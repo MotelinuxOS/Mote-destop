@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Only inside a disposable Arch VM/container, after installing the package.
+set -euo pipefail
+pacman -Qk mote-branding
+pacman -Qo /usr/lib/os-release
+for f in apps/mote-{files,settings,store,terminal} actions/mote-search-symbolic status/mote-{wifi,battery,volume}-symbolic; do
+    [[ -s /usr/share/icons/hicolor/scalable/$f.svg ]]
+done
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+export HOME="$work" XDG_CONFIG_HOME="$work/.config"
+mkdir -p "$XDG_CONFIG_HOME/fastfetch"
+fastfetch --pipe false -s os > default.out
+grep -Fq "$(head -1 /usr/share/mote/fastfetch/logo.txt)" default.out
+printf '%s\n' '{"logo":{"type":"none"}}' > "$XDG_CONFIG_HOME/fastfetch/config.jsonc"
+fastfetch --pipe false -s os > custom.out
+if grep -Fq "$(head -1 /usr/share/mote/fastfetch/logo.txt)" custom.out; then
+    echo 'User preferences did not override defaults' >&2
+    exit 1
+fi
+mote-fetch small --pipe false -s os > small.out
+grep -Fq "$(head -1 /usr/share/mote/fastfetch/small.txt)" small.out
+echo 'OK: Arch package files, system defaults and user overrides'

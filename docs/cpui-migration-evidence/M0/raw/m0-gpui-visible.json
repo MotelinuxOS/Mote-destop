@@ -1,0 +1,30 @@
+{
+ "wayland_display": "wayland-0",
+ "ipc": {
+  "path": {
+   "rc": 0,
+   "out": "/tmp/m0-samples/normal",
+   "err": ""
+  },
+  "total": {
+   "rc": 0,
+   "out": "7",
+   "err": ""
+  },
+  "cursor": {
+   "rc": 0,
+   "out": "0",
+   "err": ""
+  },
+  "selectionCount": {
+   "rc": 0,
+   "out": "0",
+   "err": ""
+  },
+  "ready": {
+   "rc": 0,
+   "out": "true",
+   "err": ""
+  }
+ }
+}

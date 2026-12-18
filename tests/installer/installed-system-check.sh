@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Run inside the installed Mote system (root shell) to verify boot/login isolation.
+set -euo pipefail
+fail() { echo "installed-check: FAIL: $*" >&2; exit 1; }
+[ "$(id -u)" -eq 0 ] || fail "run as root"
+# Exercise plain fastfetch without the tester's personal overrides.
+(
+    home=$(mktemp -d)
+    trap 'rm -rf "$home"' EXIT
+    cd "$home"
+    pacman -Q mote-branding fastfetch >/dev/null
+    test -x /usr/bin/mote-fetch
+    HOME="$home" XDG_CONFIG_HOME="$home/.config" fastfetch --pipe false -s os > output
+    grep -Fq "$(head -1 /usr/share/mote/fastfetch/logo.txt)" output || fail "default Mote logo missing"
+)
+
+
+grep -q '^SigLevel *= *Required' /etc/pacman.conf || fail "target pacman.conf uses weak SigLevel"
+if grep -Eq '^\s*\[mote\]|file://' /etc/pacman.conf; then
+    fail "live-only repository leaked into target pacman.conf"
+fi
+grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://' /etc/pacman.d/mirrorlist || fail "target mirrorlist has no active HTTPS mirror"
+
+[ -f /boot/loader/loader.conf ] || fail "missing systemd-boot loader.conf"
+grep -q '^default mote-linux.conf' /boot/loader/loader.conf || fail "loader.conf default entry wrong"
+grep -q '^editor no' /boot/loader/loader.conf || fail "boot editor must be disabled"
+[ -f /boot/loader/entries/mote-linux.conf ] || fail "missing main boot entry"
+[ -f /boot/loader/entries/mote-linux-fallback.conf ] || fail "missing fallback recovery entry"
+grep -q '^linux   /vmlinuz-linux' /boot/loader/entries/mote-linux.conf || fail "boot entry kernel path"
+grep -q '^initrd  /initramfs-linux.img' /boot/loader/entries/mote-linux.conf || fail "boot entry initrd path"
+grep -q 'options root=UUID=' /boot/loader/entries/mote-linux.conf || fail "boot entry root UUID missing"
+[ -f /boot/EFI/systemd/systemd-bootx64.efi ] || fail "systemd-boot binary missing from ESP"
+[ -f /boot/EFI/BOOT/BOOTX64.EFI ] || fail "EFI fallback loader missing"
+root_uuid=$(findmnt -no UUID /)
+grep -q "root=UUID=$root_uuid" /boot/loader/entries/mote-linux.conf || fail "boot root UUID mismatch"
+
+grep -q 'tuigreet' /etc/greetd/config.toml || fail "greetd is not configured for tuigreet"
+grep -q '--cmd /usr/bin/mote-session' /etc/greetd/config.toml || fail "greetd does not launch Mote session"
+[ -L /etc/systemd/system/display-manager.service ] || fail "display-manager.service missing"
+[ "$(readlink /etc/systemd/system/display-manager.service)" = "/usr/lib/systemd/system/greetd.service" ] || fail "display-manager is not greetd"
+for svc in greetd.service systemd-networkd.service systemd-resolved.service systemd-timesyncd.service; do
+    systemctl is-enabled "$svc" >/dev/null 2>&1 || fail "$svc is not enabled"
+done
+
+for live_only in \
+    /usr/bin/mote-installer \
+    /usr/bin/mote-installer-exec \
+    /usr/local/bin/mote-live-session \
+    /usr/local/bin/mote-live-startup \
+    /etc/polkit-1/rules.d/50-mote-installer.rules \
+    /usr/share/polkit-1/actions/org.motelinux.installer.policy \
+    /etc/systemd/system/getty@tty1.service.d/autologin.conf \
+    /etc/systemd/system/serial-getty@ttyS0.service.d/autologin.conf \
+    /usr/local/share/mote-live; do
+    [ ! -e "$live_only" ] || fail "live-only path leaked into target: $live_only"
+done
+if grep -q 'mote-live-session' /etc/greetd/config.toml; then fail "live session still configured"; fi
+if grep -q '^mote:' /etc/shadow; then
+    mode=$(grep '^mote:' /etc/shadow | cut -d: -f2)
+    [ -n "$mode" ] && [ "$mode" != "!" ] && [ "$mode" != "*" ] || fail "target user password is not set"
+fi
+grep -q '^%wheel ALL=(ALL:ALL) ALL' /etc/sudoers.d/10-wheel || fail "sudoers wheel rule missing"
+grep -Eq '^HOOKS=.*microcode' /etc/mkinitcpio.conf || fail "microcode hook missing from mkinitcpio.conf"
+microcode_pkgs=$(pacman -Qq intel-ucode amd-ucode 2>/dev/null || true)
+[ -n "$microcode_pkgs" ] || fail "no CPU microcode package installed"
+early=$(lsinitcpio --early /boot/initramfs-linux.img 2>/dev/null || true)
+case "$early" in
+    *microcode*) echo "microcode embedded in initramfs-linux.img" ;;
+    *) echo "WARN: no early microcode image for this (possibly virtual) CPU; hook and package are configured" ;;
+esac
+early=$(lsinitcpio --early /boot/initramfs-linux-fallback.img 2>/dev/null || true)
+case "$early" in
+    *microcode*) echo "microcode embedded in fallback initramfs" ;;
+    *) echo "WARN: no early microcode image for fallback (possibly virtual CPU)" ;;
+esac
+echo "OK: installed-system boot, login and isolation checks"

@@ -1,0 +1,64 @@
+name: packages
+
+on:
+  push:
+    paths:
+      - 'packages/**'
+      - 'branding/**'
+      - 'components/mote-installer/**'
+      - 'components/mote-style/**'
+      - 'scripts/build-packages.sh'
+      - 'scripts/build-branding'
+      - '.github/workflows/packages.yml'
+  pull_request:
+    paths:
+      - 'packages/**'
+      - 'branding/**'
+      - 'components/mote-installer/**'
+      - 'components/mote-style/**'
+      - 'scripts/build-packages.sh'
+      - 'scripts/build-branding'
+      - '.github/workflows/packages.yml'
+  workflow_dispatch:
+
+jobs:
+  build-packages:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/mote-catalog
+          path: mote-catalog-src
+          persist-credentials: false
+      - name: Link catalog sibling for installer package
+        run: ln -sfn "$PWD/mote-catalog-src" "$PWD/../mote-catalog"
+
+      - name: Install build tools
+        run: |
+          pacman -Syu --noconfirm --needed \
+            archlinux-keyring git librsvg hicolor-icon-theme fastfetch namcap rust
+
+      - name: Installer static checks
+        run: |
+          bash tests/installer/static.sh
+
+      - name: Build Mote packages (unsigned development repository)
+        env:
+          MOTE_UNSIGNED_DEV: '1'
+        run: |
+          scripts/build-packages.sh
+
+      - name: namcap (advisory)
+        run: |
+          for p in dist/repo/x86_64/*.pkg.tar.zst; do
+            namcap "$p" || true
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mote-repo-unsigned
+          path: dist/repo/x86_64/

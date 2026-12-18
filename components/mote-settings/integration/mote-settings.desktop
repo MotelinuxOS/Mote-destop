@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Mote Settings
+Name[zh_CN]=Mote 设置
+Name[zh_TW]=Mote 設定
+GenericName=Desktop Settings
+GenericName[zh_CN]=桌面设置
+Keywords=defaults;applications;launcher;
+Keywords[zh_CN]=默认应用;设置;启动器;文件管理器;外观;电源;快捷键;系统性能;显示器;
+TryExec=mote-settings
+Exec=mote-settings
+Icon=preferences-system
+Terminal=false
+Categories=Settings;DesktopSettings;

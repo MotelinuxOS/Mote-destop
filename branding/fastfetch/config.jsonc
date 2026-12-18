@@ -1,0 +1,9 @@
+{
+  "logo": {
+    "type": "file",
+    "source": "/usr/share/mote/fastfetch/logo.txt",
+    "color": {
+      "1": "#70D6BC"
+    }
+  }
+}

@@ -1,0 +1,58 @@
+name: iso
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-iso:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/mote-catalog
+          path: mote-catalog-src
+          persist-credentials: false
+      - name: Link catalog sibling for installer package
+        run: ln -sfn "$PWD/mote-catalog-src" "$PWD/../mote-catalog"
+
+      - name: Install archiso and image tools
+        run: |
+          pacman -Syu --noconfirm --needed \
+            archlinux-keyring archiso squashfs-tools libisoburn mtools dosfstools \
+            e2fsprogs gnupg libarchive python3 xorriso librsvg hicolor-icon-theme fastfetch \
+            rust git
+
+      - name: Installer checks
+        run: |
+          bash tests/installer/static.sh
+          (cd components/mote-installer && cargo test --locked)
+
+      - name: Build Mote packages (unsigned development repository)
+        env:
+          MOTE_UNSIGNED_DEV: '1'
+        run: |
+          scripts/build-packages.sh
+
+      - name: Build ISO
+        env:
+          MOTE_UNSIGNED_DEV: '1'
+        run: |
+          scripts/build-iso.sh
+
+      - name: Validate ISO
+        run: |
+          scripts/verify-iso.sh dist/mote-*.iso
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mote-iso-unsigned
+          path: |
+            dist/mote-*.iso
+            dist/mote-*.iso.sha256

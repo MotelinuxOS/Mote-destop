@@ -1,0 +1,12 @@
+# remove from airootfs!
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = base
+
+[Action]
+Description = Creating Mote live session user...
+When = PostTransaction
+Depends = shadow
+Exec = /usr/bin/useradd -u 1000 -p '' -s /bin/sh -m mote

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Mote Desktop
+Comment=Mote Labwc desktop session
+Exec=/usr/bin/mote-session
+Type=Application
+DesktopNames=labwc;wlroots

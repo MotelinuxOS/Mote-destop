@@ -1,0 +1,46 @@
+name: cpui
+
+on:
+  pull_request:
+    paths:
+      - 'components/flea/crates/flea-cpui/**'
+      - 'components/flea/keys.toml'
+      - 'components/mote-style/**'
+      - '.github/workflows/cpui.yml'
+  push:
+    paths:
+      - 'components/flea/crates/flea-cpui/**'
+      - 'components/flea/keys.toml'
+      - 'components/mote-style/**'
+      - '.github/workflows/cpui.yml'
+  workflow_dispatch:
+
+jobs:
+  flea-cpui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+
+      - name: Build dependencies (Wayland / X11 headers for CPUI)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libwayland-dev libxkbcommon-dev libfontconfig1-dev \
+            libx11-dev libx11-xcb-dev libxcb1-dev libxcb-render0-dev \
+            libxcb-shape0-dev libxcb-xfixes0-dev
+
+      - name: keymap generator is up to date (keys.toml)
+        run: |
+          python3 components/flea/crates/flea-cpui/tools/gen_keymap.py --check
+
+      - name: Test flea-cpui (keymap drift test included)
+        run: |
+          cargo test --locked --manifest-path components/flea/crates/flea-cpui/Cargo.toml
+
+      - name: Build flea-cpui
+        run: |
+          cargo build --locked --release --manifest-path components/flea/crates/flea-cpui/Cargo.toml

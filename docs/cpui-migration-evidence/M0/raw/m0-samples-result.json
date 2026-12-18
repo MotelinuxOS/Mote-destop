@@ -1,0 +1,580 @@
+[
+ {
+  "case": "empty",
+  "requests": [
+   "{\"c\": \"list\", \"path\": \"/tmp/m0-samples/empty\", \"first\": 50, \"hidden\": false}"
+  ],
+  "responses": [
+   {
+    "t": "listed",
+    "n": 0,
+    "read": 0.17,
+    "sort": 0.0,
+    "v": 43,
+    "w": true,
+    "path": "/tmp/m0-samples/empty"
+   },
+   {
+    "t": "rows",
+    "start": 0,
+    "rows": [],
+    "kinds": [],
+    "ms": 0.0,
+    "listing": 1
+   }
+  ],
+  "raw": [
+   "{\"t\":\"listed\",\"n\":0,\"read\":0.170,\"sort\":0.000,\"v\":43,\"w\":true,\"path\":\"/tmp/m0-samples/empty\"}",
+   "{\"t\":\"rows\",\"start\":0,\"rows\":[],\"kinds\":[],\"ms\":0.000,\"listing\":1}"
+  ]
+ },
+ {
+  "case": "normal",
+  "requests": [
+   "{\"c\": \"list\", \"path\": \"/tmp/m0-samples/normal\", \"first\": 50, \"hidden\": false}"
+  ],
+  "responses": [
+   {
+    "t": "listed",
+    "n": 6,
+    "read": 0.094,
+    "sort": 1.274,
+    "v": 43,
+    "w": true,
+    "path": "/tmp/m0-samples/normal"
+   },
+   {
+    "t": "rows",
+    "start": 0,
+    "rows": [
+     {
+      "n": "sub",
+      "d": true,
+      "s": 40,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 16893,
+      "i": "folder",
+      "t": false,
+      "k": 0,
+      "source": "43:5878:16384",
+      "v": 43
+     },
+     {
+      "n": "a b.txt",
+      "d": false,
+      "s": 3,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 1,
+      "source": "43:5882:32768"
+     },
+     {
+      "n": "a.txt",
+      "d": false,
+      "s": 6,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 1,
+      "source": "43:5879:32768"
+     },
+     {
+      "n": "b.md",
+      "d": false,
+      "s": 4,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "x-office-document",
+      "t": false,
+      "k": 2,
+      "source": "43:5880:32768"
+     },
+     {
+      "n": "link-to-a",
+      "d": false,
+      "s": 5,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 41471,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 3,
+      "source": "43:5883:40960",
+      "l": "a.txt"
+     },
+     {
+      "n": "中文 名称.txt",
+      "d": false,
+      "s": 2,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 1,
+      "source": "43:5881:32768"
+     }
+    ],
+    "kinds": [
+     "Folder",
+     "Plain text document",
+     "Markdown document",
+     "Data"
+    ],
+    "ms": 1.614,
+    "listing": 2
+   }
+  ],
+  "raw": [
+   "{\"t\":\"listed\",\"n\":6,\"read\":0.094,\"sort\":1.274,\"v\":43,\"w\":true,\"path\":\"/tmp/m0-samples/normal\"}",
+   "{\"t\":\"rows\",\"start\":0,\"rows\":[{\"n\":\"sub\",\"d\":true,\"s\":40,\"m\":1797571092,\"b\":1797571092,\"p\":16893,\"i\":\"folder\",\"t\":false,\"k\":0,\"source\":\"43:5878:16384\",\"v\":43},{\"n\":\"a b.txt\",\"d\":false,\"s\":3,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":1,\"source\":\"43:5882:32768\"},{\"n\":\"a.txt\",\"d\":false,\"s\":6,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":1,\"source\":\"43:5879:32768\"},{\"n\":\"b.md\",\"d\":false,\"s\":4,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"x-office-document\",\"t\":false,\"k\":2,\"source\":\"43:5880:32768\"},{\"n\":\"link-to-a\",\"d\":false,\"s\":5,\"m\":1797571092,\"b\":1797571092,\"p\":41471,\"i\":\"text-x-generic\",\"t\":false,\"k\":3,\"source\":\"43:5883:40960\",\"l\":\"a.txt\"},{\"n\":\"中文 名称.txt\",\"d\":false,\"s\":2,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":1,\"source\":\"43:5881:32768\"}],\"kinds\":[\"Folder\",\"Plain text document\",\"Markdown document\",\"Data\"],\"ms\":1.614,\"listing\":2}"
+  ]
+ },
+ {
+  "case": "permission-denied",
+  "requests": [
+   "{\"c\": \"list\", \"path\": \"/tmp/m0-samples/denied\", \"first\": 50, \"hidden\": false}"
+  ],
+  "responses": [
+   {
+    "t": "error",
+    "where": "scan",
+    "path": "/tmp/m0-samples/denied",
+    "msg": "permission denied",
+    "mode": 16384
+   }
+  ],
+  "raw": [
+   "{\"t\":\"error\",\"where\":\"scan\",\"path\":\"/tmp/m0-samples/denied\",\"msg\":\"permission denied\",\"mode\":16384}"
+  ]
+ },
+ {
+  "case": "select-beyond-first-screen",
+  "requests": [
+   "{\"c\": \"list\", \"path\": \"/tmp/m0-samples/big\", \"first\": 20, \"select\": \"/tmp/m0-samples/big/f400.txt\", \"hidden\": false}"
+  ],
+  "responses": [
+   {
+    "t": "listed",
+    "n": 500,
+    "read": 0.314,
+    "sort": 0.079,
+    "v": 43,
+    "w": true,
+    "path": "/tmp/m0-samples/big"
+   },
+   {
+    "t": "rows",
+    "start": 390,
+    "rows": [
+     {
+      "n": "f390.txt",
+      "d": false,
+      "s": 0,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6277:32768"
+     },
+     {
+      "n": "f391.txt",
+      "d": false,
+      "s": 0,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6278:32768"
+     },
+     {
+      "n": "f392.txt",
+      "d": false,
+      "s": 0,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6279:32768"
+     },
+     {
+      "n": "f393.txt",
+      "d": false,
+      "s": 0,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6280:32768"
+     },
+     {
+      "n": "f394.txt",
+      "d": false,
+      "s": 0,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6281:32768"
+     },
+     {
+      "n": "f395.txt",
+      "d": false,
+      "s": 0,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6282:32768"
+     },
+     {
+      "n": "f396.txt",
+      "d": false,
+      "s": 0,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6283:32768"
+     },
+     {
+      "n": "f397.txt",
+      "d": false,
+      "s": 0,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6284:32768"
+     },
+     {
+      "n": "f398.txt",
+      "d": false,
+      "s": 0,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6285:32768"
+     },
+     {
+      "n": "f399.txt",
+      "d": false,
+      "s": 0,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6286:32768"
+     },
+     {
+      "n": "f400.txt",
+      "d": false,
+      "s": 0,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6287:32768"
+     },
+     {
+      "n": "f401.txt",
+      "d": false,
+      "s": 0,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6288:32768"
+     },
+     {
+      "n": "f402.txt",
+      "d": false,
+      "s": 0,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6289:32768"
+     },
+     {
+      "n": "f403.txt",
+      "d": false,
+      "s": 0,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6290:32768"
+     },
+     {
+      "n": "f404.txt",
+      "d": false,
+      "s": 0,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6291:32768"
+     },
+     {
+      "n": "f405.txt",
+      "d": false,
+      "s": 0,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6292:32768"
+     },
+     {
+      "n": "f406.txt",
+      "d": false,
+      "s": 0,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6293:32768"
+     },
+     {
+      "n": "f407.txt",
+      "d": false,
+      "s": 0,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6294:32768"
+     },
+     {
+      "n": "f408.txt",
+      "d": false,
+      "s": 0,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6295:32768"
+     },
+     {
+      "n": "f409.txt",
+      "d": false,
+      "s": 0,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6296:32768"
+     }
+    ],
+    "kinds": [
+     "Plain text document"
+    ],
+    "ms": 0.12,
+    "listing": 3
+   }
+  ],
+  "raw": [
+   "{\"t\":\"listed\",\"n\":500,\"read\":0.314,\"sort\":0.079,\"v\":43,\"w\":true,\"path\":\"/tmp/m0-samples/big\"}",
+   "{\"t\":\"rows\",\"start\":390,\"rows\":[{\"n\":\"f390.txt\",\"d\":false,\"s\":0,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6277:32768\"},{\"n\":\"f391.txt\",\"d\":false,\"s\":0,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6278:32768\"},{\"n\":\"f392.txt\",\"d\":false,\"s\":0,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6279:32768\"},{\"n\":\"f393.txt\",\"d\":false,\"s\":0,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6280:32768\"},{\"n\":\"f394.txt\",\"d\":false,\"s\":0,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6281:32768\"},{\"n\":\"f395.txt\",\"d\":false,\"s\":0,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6282:32768\"},{\"n\":\"f396.txt\",\"d\":false,\"s\":0,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6283:32768\"},{\"n\":\"f397.txt\",\"d\":false,\"s\":0,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6284:32768\"},{\"n\":\"f398.txt\",\"d\":false,\"s\":0,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6285:32768\"},{\"n\":\"f399.txt\",\"d\":false,\"s\":0,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6286:32768\"},{\"n\":\"f400.txt\",\"d\":false,\"s\":0,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6287:32768\"},{\"n\":\"f401.txt\",\"d\":false,\"s\":0,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6288:32768\"},{\"n\":\"f402.txt\",\"d\":false,\"s\":0,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6289:32768\"},{\"n\":\"f403.txt\",\"d\":false,\"s\":0,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6290:32768\"},{\"n\":\"f404.txt\",\"d\":false,\"s\":0,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6291:32768\"},{\"n\":\"f405.txt\",\"d\":false,\"s\":0,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6292:32768\"},{\"n\":\"f406.txt\",\"d\":false,\"s\":0,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6293:32768\"},{\"n\":\"f407.txt\",\"d\":false,\"s\":0,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6294:32768\"},{\"n\":\"f408.txt\",\"d\":false,\"s\":0,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6295:32768\"},{\"n\":\"f409.txt\",\"d\":false,\"s\":0,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6296:32768\"}],\"kinds\":[\"Plain text document\"],\"ms\":0.120,\"listing\":3}"
+  ],
+  "note": "listed + rows; rows.start should centre the window around f400.txt"
+ },
+ {
+  "case": "rapid-a-b-c",
+  "requests": [
+   "{\"c\": \"list\", \"path\": \"/tmp/m0-samples/A\", \"first\": 50, \"hidden\": false}",
+   "{\"c\": \"list\", \"path\": \"/tmp/m0-samples/B\", \"first\": 50, \"hidden\": false}",
+   "{\"c\": \"list\", \"path\": \"/tmp/m0-samples/C\", \"first\": 50, \"hidden\": false}"
+  ],
+  "responses": [
+   {
+    "t": "listed",
+    "n": 1,
+    "read": 0.153,
+    "sort": 0.0,
+    "v": 43,
+    "w": true,
+    "path": "/tmp/m0-samples/A"
+   },
+   {
+    "t": "rows",
+    "start": 0,
+    "rows": [
+     {
+      "n": "a1.txt",
+      "d": false,
+      "s": 1,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6388:32768"
+     }
+    ],
+    "kinds": [
+     "Plain text document"
+    ],
+    "ms": 0.024,
+    "listing": 4
+   },
+   {
+    "t": "listed",
+    "n": 1,
+    "read": 0.095,
+    "sort": 0.0,
+    "v": 43,
+    "w": true,
+    "path": "/tmp/m0-samples/B"
+   },
+   {
+    "t": "rows",
+    "start": 0,
+    "rows": [
+     {
+      "n": "b1.txt",
+      "d": false,
+      "s": 1,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6390:32768"
+     }
+    ],
+    "kinds": [
+     "Plain text document"
+    ],
+    "ms": 0.022,
+    "listing": 5
+   },
+   {
+    "t": "listed",
+    "n": 1,
+    "read": 0.07,
+    "sort": 0.0,
+    "v": 43,
+    "w": true,
+    "path": "/tmp/m0-samples/C"
+   },
+   {
+    "t": "rows",
+    "start": 0,
+    "rows": [
+     {
+      "n": "c1.txt",
+      "d": false,
+      "s": 1,
+      "m": 1797571092,
+      "b": 1797571092,
+      "p": 33204,
+      "i": "text-x-generic",
+      "t": false,
+      "k": 0,
+      "source": "43:6392:32768"
+     }
+    ],
+    "kinds": [
+     "Plain text document"
+    ],
+    "ms": 0.021,
+    "listing": 6
+   }
+  ],
+  "raw": [
+   "{\"t\":\"listed\",\"n\":1,\"read\":0.153,\"sort\":0.000,\"v\":43,\"w\":true,\"path\":\"/tmp/m0-samples/A\"}",
+   "{\"t\":\"rows\",\"start\":0,\"rows\":[{\"n\":\"a1.txt\",\"d\":false,\"s\":1,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6388:32768\"}],\"kinds\":[\"Plain text document\"],\"ms\":0.024,\"listing\":4}",
+   "{\"t\":\"listed\",\"n\":1,\"read\":0.095,\"sort\":0.000,\"v\":43,\"w\":true,\"path\":\"/tmp/m0-samples/B\"}",
+   "{\"t\":\"rows\",\"start\":0,\"rows\":[{\"n\":\"b1.txt\",\"d\":false,\"s\":1,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6390:32768\"}],\"kinds\":[\"Plain text document\"],\"ms\":0.022,\"listing\":5}",
+   "{\"t\":\"listed\",\"n\":1,\"read\":0.070,\"sort\":0.000,\"v\":43,\"w\":true,\"path\":\"/tmp/m0-samples/C\"}",
+   "{\"t\":\"rows\",\"start\":0,\"rows\":[{\"n\":\"c1.txt\",\"d\":false,\"s\":1,\"m\":1797571092,\"b\":1797571092,\"p\":33204,\"i\":\"text-x-generic\",\"t\":false,\"k\":0,\"source\":\"43:6392:32768\"}],\"kinds\":[\"Plain text document\"],\"ms\":0.021,\"listing\":6}"
+  ],
+  "note": "three lists sent back-to-back; final listed path and listing numbers recorded"
+ },
+ {
+  "case": "async-changed",
+  "requests": [
+   "(list + external file create)"
+  ],
+  "responses": [
+   {
+    "t": "changed",
+    "path": "/tmp/m0-samples/normal"
+   }
+  ],
+  "raw": [
+   "{\"t\":\"changed\",\"path\":\"/tmp/m0-samples/normal\"}"
+  ]
+ },
+ {
+  "case": "stale-listing",
+  "requests": [
+   "{\"t\":\"listed\",\"n\":1,\"read\":0.074,\"sort\":0.000,\"v\":43,\"w\":true,\"path\":\"/tmp/m0-samples/A\"}",
+   "{\"c\": \"paths\", \"rows\": [0], \"listing\": 8}"
+  ],
+  "responses": [
+   {
+    "t": "error",
+    "where": "stale",
+    "path": "paths",
+    "msg": "the folder changed before this could run, so nothing was done"
+   }
+  ],
+  "raw": [
+   "{\"t\":\"error\",\"where\":\"stale\",\"path\":\"paths\",\"msg\":\"the folder changed before this could run, so nothing was done\"}"
+  ],
+  "note": "a_listing=8"
+ }
+]

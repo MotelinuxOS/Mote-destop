@@ -1,0 +1,9 @@
+[package]
+name = "mote-style"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+cpui = { git = "https://github.com/DEEIX-AI/cpui", rev = "ac063fe8fe0485dc99844cfed22c4166476e51e1" }
+

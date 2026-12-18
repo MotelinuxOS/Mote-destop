@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <theme>
+    <name>Clearlooks-3.4</name>
+    <cornerRadius>0</cornerRadius>
+    <font name="sans" size="10" />
+  </theme>
+  <keyboard>
+    <default />
+    <keybind key="W-Return">
+      <action name="Execute" command="foot" />
+    </keybind>
+    <keybind key="W-space">
+      <action name="Execute" command="fuzzel" />
+    </keybind>
+    <keybind key="W-q">
+      <action name="Close" />
+    </keybind>
+    <keybind key="Print">
+      <action name="Execute" command="mote-screenshot region" />
+    </keybind>
+    <keybind key="W-Print">
+      <action name="Execute" command="mote-screenshot full" />
+    </keybind>
+  </keyboard>
+  <mouse>
+    <default />
+  </mouse>
+</labwc_config>

@@ -1,0 +1,7 @@
+NAME="Mote Linux"
+PRETTY_NAME="Mote Linux"
+ID=mote
+ID_LIKE=arch
+BUILD_ID=rolling
+ANSI_COLOR="38;2;112;214;188"
+LOGO=mote-logo

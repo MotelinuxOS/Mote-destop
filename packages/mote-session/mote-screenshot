@@ -1,0 +1,34 @@
+#!/bin/sh
+# mote-screenshot — Mote 截图入口：grim + slurp + wl-clipboard（无守护，按需一次跑完）。
+# 用法: mote-screenshot [region [geometry] | full]
+set -eu
+
+mode="${1:-region}"
+outdir="${XDG_PICTURES_DIR:-${HOME:-/tmp}/Pictures}/Screenshots"
+mkdir -p "$outdir"
+file="$outdir/screenshot-$(date +%Y%m%d-%H%M%S).png"
+
+case "$mode" in
+  region)
+    if [ "$#" -ge 2 ]; then
+      geom="$2"
+    else
+      geom=$(slurp) || exit 1
+      [ -n "$geom" ] || exit 1
+    fi
+    grim -g "$geom" "$file"
+    ;;
+  full)
+    grim "$file"
+    ;;
+  *)
+    printf 'usage: %s [region [geometry] | full]\n' "$0" >&2
+    exit 2
+    ;;
+esac
+
+if command -v wl-copy >/dev/null 2>&1; then
+  # 图片必须声明 image/png，否则粘到图像应用里会是纯文本。
+  wl-copy --type image/png < "$file" 2>/dev/null || true
+fi
+printf '%s\n' "$file"

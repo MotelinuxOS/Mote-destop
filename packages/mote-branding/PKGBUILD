@@ -1,0 +1,71 @@
+pkgname=mote-branding
+pkgver=0.1.0
+pkgrel=2
+license=('LicenseRef-Mote-1.0' 'MIT')
+pkgdesc="Mote Linux desktop icons, installer artwork and Fastfetch defaults"
+arch=('any')
+depends=('hicolor-icon-theme')
+makedepends=('librsvg')
+optdepends=('fastfetch: terminal system information and mote-fetch')
+backup=('etc/fastfetch/config.jsonc')
+source=(mote-logo.svg mote-logo-symbolic.svg mote-logo-white.svg
+        logo.txt small.txt ascii.txt config.jsonc mote-fetch os-release
+        mote-files.svg mote-settings.svg mote-store.svg mote-terminal.svg
+        search-symbolic.svg battery-symbolic.svg volume-symbolic.svg wifi-symbolic.svg
+        MOTE-LICENSE.txt MIT-legacy.txt)
+sha256sums=(
+    '6f3f1c5280284a6f6a9a4618229220ba766cd10eec45c9e2a8c91d828eb670f4'
+    '8c05e134dfa71efe2373233090635b6b72681b39d16936bffb2b2674c325b337'
+    '31e83305af004067920bc9d064e59377a9b10987c698b8ab6115ff61b482c22f'
+    '25079d974263927f6e72a4e9c854b6780b1249e0e5325c2adf8d5acc8301bc57'
+    'd93071ee144b16cc57aa352767e38b42c7553da84f8434eb56b57e0ae3f585e5'
+    'b546046acfe8bdeb8b9caab3dfab0fedf03c134c54641f4c55fa10d34ae0401c'
+    'a0d392cf82aba64d8fe2faae03f5e126c2237e60e3ff0f8201b8efe70ca839c9'
+    'f8991a08effc117cea5c53c759a10d34e456a14e72b7ce23464d6b622d05e8a3'
+    '4cb7dcf1ac1b6721bab6b01346ae39492ff0aa840196545482f36fcc378b5e39'
+    'fcb880e2d8cd920ed888931754a63d5265247a6f266fd54def56901bd73df56f'
+    'd2c7e218012156b1983b636e680ddb32b876de40fddb08b072403624951580d9'
+    '8c9880abdc52b0bc9b410598ae62d33ecf280747a64aff5746c83398c5e1c7a3'
+    '76bd0f0b08dca6c5d64b2a6615ef3fd114a2ec1c4aa19aa8512d21ece1c3935a'
+    '4c9ff521bcb0618d68d4cd67e0f8e6d7f5ec47c4c9c417c711a2dc0246570016'
+    'e619952899fb6fc453dadf732d4b0d898fb1ca079ef49da0106c40d1deb03567'
+    'c6a46da968d159aa9b505ed8436c0ae24ed6ea181c2fda2f8db3e251cd5d4dc7'
+    'fe30282588f7100bd7a85fc37ff0dd8d8171e8e519866aaa5a0c2e2c8ba293bd'
+    '441811d216084a5e1994899e45f660da61141ed4fc234960468a3f25457ee0ca'
+    '1f462683ee3995ad70540f4a64f7e8fa5c4989e482eaa715568924da8dbb9186'
+)
+
+build() {
+    local n
+    for n in 16 24 32 48 64 128 256 512; do
+        rsvg-convert -w "$n" -h "$n" -o "mote-$n.png" mote-logo.svg
+    done
+}
+
+package() {
+    local n f icons="$pkgdir/usr/share/icons/hicolor" data="$pkgdir/usr/share/mote"
+    mkdir -p "$icons/scalable/apps" "$data/fastfetch" "$pkgdir/etc/fastfetch" "$pkgdir/usr/bin"
+    for f in mote-logo{,-symbolic,-white}.svg; do
+        install -m644 "$f" "$icons/scalable/apps/$f"
+    done
+    for n in 16 24 32 48 64 128 256 512; do
+        mkdir -p "$icons/${n}x${n}/apps"
+        install -m644 "mote-$n.png" "$icons/${n}x${n}/apps/mote-logo.png"
+    done
+    for f in logo.txt small.txt ascii.txt config.jsonc; do
+        install -m644 "$f" "$data/fastfetch/$f"
+    done
+    mkdir -p "$icons/scalable/actions" "$icons/scalable/status" "$pkgdir/usr/share/licenses/$pkgname"
+    for f in mote-{files,settings,store,terminal}.svg; do
+        install -m644 "$f" "$icons/scalable/apps/$f"
+    done
+    install -m644 search-symbolic.svg "$icons/scalable/actions/mote-search-symbolic.svg"
+    for f in {battery,volume,wifi}-symbolic.svg; do
+        install -m644 "$f" "$icons/scalable/status/mote-$f"
+    done
+    install -m644 MOTE-LICENSE.txt MIT-legacy.txt "$pkgdir/usr/share/licenses/$pkgname/"
+    install -m644 config.jsonc "$pkgdir/etc/fastfetch/config.jsonc"
+    install -m755 mote-fetch "$pkgdir/usr/bin/mote-fetch"
+    # Image builder input only. Never replace Arch filesystem-owned files.
+    install -m644 os-release "$data/os-release"
+}

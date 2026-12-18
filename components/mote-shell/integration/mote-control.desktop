@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Mote Control Center
+Name[zh_CN]=Mote 控制中心
+Icon=preferences-system
+TryExec=mote-shell
+Exec=mote-shell --popup
+Terminal=false
+Categories=Settings;DesktopSettings;
