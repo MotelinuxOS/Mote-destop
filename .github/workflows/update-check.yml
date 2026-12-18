@@ -24,6 +24,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ${{ github.repository_owner }}/mote-catalog
+          ref: 14f3d1f67136f2b8324e63993516d105ba2d0961  # pinned mote-catalog commit; update deliberately with cross-repo pins
           path: mote-catalog-src
           persist-credentials: false
       - name: Link catalog sibling
@@ -53,6 +54,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ${{ github.repository_owner }}/mote-catalog
+          ref: 14f3d1f67136f2b8324e63993516d105ba2d0961  # pinned mote-catalog commit; update deliberately with cross-repo pins
           path: mote-catalog-src
           persist-credentials: false
       - name: Link catalog sibling

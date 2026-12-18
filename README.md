@@ -21,6 +21,7 @@ Mote 的目标是交付可安装、可更新、可恢复的完整 Linux 发行�
 - [Mote 品牌包与 Fastfetch](branding/README.md) · 预览、打包与发行版接入
 - [Mote 设置中心](components/mote-settings/README.md) · [启动器](components/mote-launcher/README.md) · [顶栏与控制中心](components/mote-shell/README.md) · [安装程序与特权执行器](components/mote-installer/README.md) · [Mote Catalog 与软件中心](../mote-catalog/README.md)
 - [桌面组件复用审计](docs/desktop-reuse-audit.md) · 官方仓库现成项目 vs 自研边界（含 HP t628 最低标准参考机）
+- [授权边界](docs/licensing.md) · Mote 原创源码可见许可 vs 第三方 MIT/Apache/GPL 组件
 
 ## 硬性目标
 
@@ -69,4 +70,4 @@ components/flea/    flea 的 Mote fork（独立 git 仓库，上游 remote 为 u
 
 ## 授权范围
 
-本仓库新开发并由项目方持有相应权利的 Mote 原创部分采用 [Mote 自研内容许可 1.0](MOTE-LICENSE.txt)。企业内部部署免费；商业预装、销售、付费分发须另行授权。第三方组件、独立子项目、旧版和单独声明的内容以其自身许可为准。
+本仓库新开发并由项目方持有相应权利的 Mote 原创部分采用 [Mote 自研内容许可 1.0](MOTE-LICENSE.txt)：**源码可见（source available），不是 OSI 认证的开源许可**；企业内部部署免费，商业预装、销售、付费分发须另行授权。第三方组件、独立子项目、旧版和单独声明的内容以其自身许可为准（例如 Flea 为 MIT、CPUI 为 Apache-2.0、Arch 包按其上游许可）。不得把 Mote 许可的附加限制施加到 GPL 或其他第三方代码上；发布前逐文件核对并保留第三方声明、NOTICE 与源码义务。完整边界与发布检查见 [授权边界](docs/licensing.md)。
