@@ -71,7 +71,8 @@
 - 新增 `src/layer/watcher.rs`：`mote-shell --panel` 启动托盘线程时先尝试用 `DoNotQueue` 请求标准 `org.kde.StatusNotifierWatcher` 名字（已有 watcher 时立即退让）；成功后提供 `RegisteredStatusNotifierItems`、`IsStatusNotifierHostRegistered`、`ProtocolVersion`、`RegisterStatusNotifierItem`、`RegisterStatusNotifierHost` 及注册信号，地址规范化拒绝控制字符/空白。
 - 在旧预览 Live VM 实测：停止 Ironbar 后 `mote-shell --panel` 成为 `StatusNotifierWatcher` 拥有者，host 注册为 true，Live 中已有 tray item `:1.35/StatusNotifierItem` 成功注册；20 秒采样 mote-shell PSS 约 **12.17 MiB**（比无 watcher 初测多约 0.6 MiB），自身 0 voluntary/nonvoluntary 唤醒、1 CPU tick；日志无错误。细节见 [native-watcher.md](evidence/session-metrics-preview-live/native-watcher.md)。
 - 已补（2026-12-18）：独立 `MessageIterator` 监听 `org.kde.StatusNotifierItem` 信号触发刷新（图标缓存与 diff 保证无变化不重绘）；watcher 侧监听 `NameOwnerChanged` 清理消失的 item 并发出 `StatusNotifierItemUnregistered`；Live VM 回归 watcher 仍由 mote-shell 持有、host=true、tray item `:1.38/StatusNotifierItem` 注册，20 秒采样 PSS 12835 KiB（约 12.5 MiB）、自身 2/1 次切换、1 tick。
-- 待补：用真实 tray item 验证 `NewIcon/NewTitle` 更新与退出后 watcher 清理、DBusMenu/右键、多 item 压力验证。
+- 已做 Live VM 生命周期实测（2026-12-18）：测试 item `org.mote.FakeTray` 注册、发出 `NewTitle/NewIcon` 后退出，watcher 列表从 2 项自动清理回原有 1 项（`NameOwnerChanged` 生效），mote-shell 日志无错误；见 [tray-lifecycle.md](evidence/session-metrics-preview-live/tray-lifecycle.md)。
+- 待补：截图验证标题/图标视觉更新、DBusMenu/右键、多 item 压力验证。
 
 ## 3. 验证计划与判定门槛（未测前不宣称取代 Ironbar）
 
