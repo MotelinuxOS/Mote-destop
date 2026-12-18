@@ -1,0 +1,1 @@
+Optional tray unavailable: org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable
