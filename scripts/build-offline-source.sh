@@ -81,6 +81,9 @@ rm -f "$TARGET_ROOT/etc/machine-id" \
       "$TARGET_ROOT/etc/adjtime"
 rm -rf "$TARGET_ROOT/root/.gnupg"
 find "$TARGET_ROOT/var/cache/pacman/pkg" -mindepth 1 -delete 2>/dev/null || true
+if [ -d "$TARGET_ROOT/var/lib/pacman/sync" ]; then
+    find "$TARGET_ROOT/var/lib/pacman/sync" -mindepth 1 -delete 2>/dev/null || true
+fi
 for forbidden in \
     usr/bin/mote-installer usr/bin/mote-installer-exec \
     usr/local/bin/mote-live-session usr/local/bin/mote-live-startup \
