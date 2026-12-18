@@ -53,7 +53,7 @@
 
 ## 5. 剩余优化空间（按优先级）
 
-1. **D-Bus 属性读取批量化/并行化**：每个 item 的 `Status/Title/IconPixmap` 可分三次调用改为 `org.freedesktop.DBus.Properties.GetAll` 一次；多 item 可并行或分批超时，降低恶意/慢 item 对 tray 刷新的阻塞。
+1. **D-Bus 属性读取批量化/并行化**：`load_item` 已优先用一次 `Properties.GetAll` 取回 `Status/Title/IconPixmap`，任何属性缺失/类型不符时回退逐属性读取；下一步可做多 item 并行或分批超时，降低恶意/慢 item 对 tray 刷新的阻塞。
 2. **watcher 重连与监督**：当前 watcher 线程异常退出后不会自动重连（面板仍显示最后一个快照）；应加指数退避重连（event-driven，非周期轮询），并在 watcher 替换时清理 owners。
 3. **更细的速率控制**：为单个 address 设置更新配额/退避，防止单个恶意 app 高频残影影响其他 item；合并窗口后只在状态实际变化时读/画（已有 diff）。
 4. **内存细节**：`SlotPool` 当前按 `W*H*4`（约 675 KiB）初始化，可改为按面板/弹层实际大小按需分配；`mote-shell` 基线已约 11.6–13.2 MiB PSS，远低于 Ironbar（约 143–208 MiB），但应持续保持不引入新常驻分配。

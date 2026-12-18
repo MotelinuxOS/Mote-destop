@@ -11,6 +11,7 @@ use zbus::{
     MatchRule,
     blocking::{Connection, MessageIterator, Proxy, connection::Builder},
     message::Type,
+    zvariant::OwnedValue,
 };
 
 const ICON_TARGET_PX: i32 = 24;
@@ -139,23 +140,68 @@ fn clean_title(address: &str, title: Option<String>) -> String {
     }
 }
 
+fn property<T: TryFrom<OwnedValue>>(
+    props: &HashMap<String, OwnedValue>,
+    name: &str,
+) -> Option<T> {
+    let value = props.get(name)?.try_clone().ok()?;
+    T::try_from(value).ok()
+}
+
+fn get_all_item(
+    conn: &Connection,
+    address: &str,
+) -> Option<(Option<String>, Option<String>, Option<Vec<Pixmap>>)> {
+    let (bus, path) = address_parts(address)?;
+    let props = Proxy::new(
+        conn,
+        bus,
+        path,
+        "org.freedesktop.DBus.Properties",
+    )
+    .ok()?;
+    let reply = props
+        .call_method("GetAll", &("org.kde.StatusNotifierItem",))
+        .ok()?;
+    let map: HashMap<String, OwnedValue> = reply.body().deserialize().ok()?;
+    let status = if map.contains_key("Status") {
+        Some(property::<String>(&map, "Status")?)
+    } else {
+        None
+    };
+    let title = if map.contains_key("Title") {
+        Some(property::<String>(&map, "Title")?)
+    } else {
+        None
+    };
+    let icon = if map.contains_key("IconPixmap") {
+        Some(property::<Vec<Pixmap>>(&map, "IconPixmap")?)
+    } else {
+        None
+    };
+    Some((status, title, icon))
+}
+
 fn load_item(
     conn: &Connection,
     address: &str,
     cache: &mut IconCache,
 ) -> zbus::Result<Option<Item>> {
-    let item = proxy(conn, address)?;
-    if item
-        .get_property::<String>("Status")
-        .is_ok_and(|v| v == "Passive")
-    {
+    let (status, title, images) = if let Some(all) = get_all_item(conn, address) {
+        all
+    } else {
+        let item = proxy(conn, address)?;
+        (
+            item.get_property::<String>("Status").ok(),
+            item.get_property::<String>("Title").ok(),
+            item.get_property::<Vec<Pixmap>>("IconPixmap").ok(),
+        )
+    };
+    if status.is_some_and(|v| v == "Passive") {
         return Ok(None);
     }
-    let title = clean_title(address, item.get_property::<String>("Title").ok());
-    let icon = item
-        .get_property::<Vec<Pixmap>>("IconPixmap")
-        .ok()
-        .and_then(|images| cache.get(address, images));
+    let title = clean_title(address, title);
+    let icon = images.and_then(|images| cache.get(address, images));
     Ok(Some(Item {
         address: address.to_owned(),
         title,
