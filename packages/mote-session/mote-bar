@@ -29,6 +29,15 @@ system_cfg="$system_config_dir/config.json"
 system_css="$system_config_dir/style.css"
 fallback_cfg="$system_config_dir/fallback.json"
 fallback_css="$system_config_dir/fallback.css"
+bar_provider=ironbar
+state_provider=ironbar
+if [ -n "$config_home" ] && [ -r "$config_home/mote/bar" ]; then
+    requested=$(sed -n 's/^[[:space:]]*provider[[:space:]]*=[[:space:]]*//p' \
+        "$config_home/mote/bar" 2>/dev/null | tail -n 1 | tr -d '\r' | sed 's/[[:space:]]*$//')
+    case "$requested" in
+        ironbar|mote-shell) bar_provider=$requested ;;
+    esac
+fi
 
 retry_delay=${MOTE_BAR_RETRY_DELAY:-1}
 startup_grace=${MOTE_BAR_STARTUP_GRACE:-1}
@@ -58,7 +67,7 @@ write_state() {
     tmp="$state_file.tmp.$$"
     {
         printf 'mode=%s\n' "$state_mode"
-        printf 'provider=ironbar\n'
+        printf 'provider=%s\n' "$state_provider"
         printf 'pid=%s\n' "$state_pid"
         printf 'unit=mote-bar.service\n'
         printf 'updated=%s\n' "$(date +%s)"
@@ -147,8 +156,37 @@ wait_bar() {
     fi
 }
 
+if [ "$bar_provider" = mote-shell ] && command -v mote-shell >/dev/null 2>&1; then
+    state_provider=mote-shell
+    failures=0
+    last_failure=0
+    while :; do
+        write_state starting 0 normal
+        mote-shell --panel >/dev/null 2>&1 &
+        child_pid=$!
+        sleep "$startup_grace"
+        if kill -0 "$child_pid" 2>/dev/null; then
+            write_state normal "$child_pid" normal
+        fi
+        wait_bar
+        [ "$stop_requested" = 1 ] && exit 0
+        now=$(date +%s)
+        if [ "$last_failure" -gt 0 ] && [ $((now - last_failure)) -gt 30 ]; then
+            failures=0
+        fi
+        failures=$((failures + 1))
+        last_failure=$now
+        if [ "$failures" -ge "$max_failures" ]; then
+            normal_reason=native-crashed
+            break
+        fi
+        sleep "$retry_delay"
+    done
+    state_provider=ironbar
+fi
+
 choose_normal
-normal_reason=normal
+normal_reason=${normal_reason:-normal}
 if [ -z "$normal_cfg" ] || ! validate_bar "$normal_cfg" "$normal_css"; then
     normal_reason=invalid-config
     normal_cfg=

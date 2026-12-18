@@ -1,0 +1,23 @@
+pkgname=mote-shell
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Mote native CPUI top bar and control center (optional Ironbar alternative)"
+arch=('x86_64')
+url="https://github.com/MotelinuxOS/mote-desktop"
+license=('LicenseRef-Mote-1.0')
+options=('!lto')
+depends=('glibc' 'gcc-libs' 'fontconfig' 'libxkbcommon' 'hicolor-icon-theme' 'dbus')
+makedepends=('rust' 'git')
+source=()
+sha256sums=()
+
+build() {
+    cd "$startdir/components/mote-shell"
+    cargo build --release --locked
+}
+
+package() {
+    install -Dm644 "$startdir/MOTE-LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/MOTE-LICENSE.txt"
+    install -Dm755 "$startdir/components/mote-shell/target/release/mote-shell" \
+        "$pkgdir/usr/bin/mote-shell"
+}

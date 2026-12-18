@@ -470,6 +470,22 @@ run_bar_case invalid 0
 [ "$(cat "$bar/invalid.state")" = fallback ] || fail "mote-bar did not fall back for invalid config"
 grep -q "$bar/sys/fallback.json" "$bar/invalid.log" || fail "mote-bar invalid config did not use fallback config"
 
+printf '{"position":"top"}\n' > "$bar/home/.config/ironbar/config.json"
+mkdir -p "$bar/home/.config/mote"
+printf 'provider=mote-shell\n' > "$bar/home/.config/mote/bar"
+cat > "$bar/bin/mote-shell" <<'STUB'
+#!/bin/sh
+printf 'NATIVE %s\n' "$*" >> "$MOTE_TEST_LOG"
+trap 'exit 0' TERM INT
+while :; do sleep 0.05; done
+STUB
+chmod +x "$bar/bin/mote-shell"
+run_bar_case native 0
+[ "$(cat "$bar/native.state")" = normal ] || fail "mote-bar did not enter normal mode for mote-shell provider"
+grep -q '^NATIVE --panel$' "$bar/native.log" || fail "mote-bar did not start mote-shell --panel"
+grep -q '^provider=mote-shell$' "$bar/run/mote-session/bar.state" || fail "mote-bar did not record mote-shell provider"
+rm -f "$bar/home/.config/mote/bar"
+
 # --- mote-session-control: snapshot, apply, rollback, recover and status ---
 ctl="$work/ctl"
 mkdir -p "$ctl/bin" "$ctl/home/.config/mote" "$ctl/home/.config/ironbar" "$ctl/state" "$ctl/run"

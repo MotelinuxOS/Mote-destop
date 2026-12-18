@@ -89,7 +89,7 @@ for pkgdir in "$ROOT"/packages/*/; do
             )
             rm -rf -- "$work"
             ;;
-        mote-launcher|mote-settings|mote-screensaver)
+        mote-launcher|mote-settings|mote-screensaver|mote-shell)
             work="$BUILD_WORK/$pkgname"
             rm -rf -- "$work"
             mkdir -p "$work/components/mote-style" "$work/components/$pkgname"
