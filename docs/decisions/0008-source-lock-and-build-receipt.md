@@ -1,6 +1,6 @@
 # ADR 0008 · Mote 源锁、构建回执与可选源胶囊
 
-- 状态：提案，`mote.lock` 与 `scripts/mote-lock` 已实现（2026-12-18）；构建回执与源胶囊未实现
+- 状态：已实现（2026-12-18）：`mote.lock`、`scripts/mote-lock`、签名构建回执、已安装系统回执展示、确定性源胶囊与发布包装器；真实 Release 双镜像与 UEFI VM 验收待补
 - 范围：跨仓库构建输入锁定、开发/发布两种解析模式、构建来源记录与历史源码获取
 - 不改变：[ADR 0001](0001-arch-baseline.md)（不镜像 Arch、不自建服务器、不做 Arch 全仓快照）、[ADR 0006](0006-release-signing.md) 的离线清单签名、[ADR 0007](0007-local-build-sources.md) 的本地来源边界
 
@@ -35,11 +35,11 @@
 - 升级 Catalog：先在 `mote-catalog` 提交并推送；在桌面仓库运行 `scripts/mote-lock update mote-catalog --dir ../mote-catalog`，提交 `mote.lock`。发布工作流不再各自手写 Catalog SHA。
 - 开发便利性与发布可复现性兼顾；任何发布产物都应记录实际两个仓库的 commit（见 2.3）。
 
-### 2.3 构建回执（未实现，后续）
+### 2.3 构建回执（已实现）
 
 扩展现有已签名的离线 `manifest.json`（ADR 0006）或新增签名文件 `build-receipt.json`，记录：`mote.lock` 哈希及其内容、本仓库 commit、实际解析到的 sibling commit/树摘要、Arch mirror 同步时间与输入包版本、构建工具版本（archiso/mkinitcpio/rust 等）、输出 SHA-256、签名公钥指纹。ISO 与已安装系统保留回执，供 `mote info`/设置中心展示和第三方核验；Mote 不镜像 Arch 全仓，因此声明“可追溯构建”，不承诺跨 Arch 更新时间点逐字节相同。
 
-### 2.4 可选源胶囊（未实现，后续）
+### 2.4 可选源胶囊（已实现）
 
 发布时可只对 Mote 自有仓库的锁定 commit 生成确定性源码归档/git bundle（不含 Arch 包，体积小），作为 Release 附件并同步镜像；它只快照 Mote 层，用于上游仓库不可达时恢复构建源码。Arch 官方包仍由官方镜像与 pacman 提供，不纳入源胶囊。
 

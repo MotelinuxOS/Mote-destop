@@ -60,7 +60,7 @@ GitCode 只作为字节一致的只读副本；提交仍走 GitHub。
 
 1. Tag 发布只允许从受保护环境触发；签名私钥只在 GitHub Actions Secrets / 离线介质。
 2. 构建、签名并按 `scripts/verify-iso.sh` 验证产物；签名校验失败或 `MOTE_UNSIGNED_DEV=1` 的产物不得进入公开渠道。
-3. 创建 GitHub Release，附：ISO、`SHA256SUMS`、签名（`.sig`）、离线源 `manifest.json` 与校验、版本说明、许可与已知问题。
+3. 创建 GitHub Release，附：ISO、`SHA256SUMS`、签名（`.sig`）、离线源 `manifest.json` 与校验、构建回执 `build-receipt.json`/`.sig`、源胶囊 `mote-sources-<version>.tar.gz` 与 `.sha256`（可用 `scripts/publish-source-capsule --tag <tag> --upload --receipt dist/offline-source/build-receipt.json` 上传双端并回拉校验）、版本说明、许可与已知问题。
 
 ### 3.2 同步到 GitCode
 
@@ -95,6 +95,7 @@ gitcode release upload <tag> <files...> -R MotelinuxOS/mote-releases
 ```bash
 scripts/mirror-verify.sh                      # 对比 GitHub/GitCode 分支与标签引用
 scripts/mirror-verify.sh --tag <tag> --file <iso> --file SHA256SUMS  # 对比 Release 附件 SHA-256
+scripts/mirror-verify.sh --tag <tag> --file mote-sources-<version>.tar.gz --file mote-sources-<version>.tar.gz.sha256 --file build-receipt.json --file build-receipt.json.sig  # 校验源胶囊与回执
 ```
 
 输出每行 `仓库/文件名 | 结果(OK/DRIFT/MISSING/FAIL) | 详情`；任一不一致退出码非 0，CI/发布记录据此判镜像未同步。
