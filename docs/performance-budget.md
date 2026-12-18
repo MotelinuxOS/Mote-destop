@@ -144,6 +144,7 @@ journalctl -b -o short-monotonic
 
 ## 4. 基准工具与文件落位（规划）
 
+- `scripts/measure-session`（2026-12-18 新增，只读采样脚本）：以桌面用户身份在会话稳定后运行 `scripts/measure-session --duration 60 --interval 5 --out <dir>`，读取 `/proc` 输出 `memory.tsv`（`MemAvailable`、目标组件 PSS 总和与当前用户全部进程 PSS）、`processes.tsv`（各组件 pid/ppid/comm/PSS/RSS/上下文切换/CPU ticks/starttime）与 `summary.txt`（峰值/静置 PSS、重复 comm、窗口内唤醒/CPU 增量）；用于 issue #3。锁屏/重登/切换用户前后各跑一次或对比 `processes.tsv` 的 PID/starttime 检查重复常驻与生命周期；`tests/desktop/session-metrics` 用伪造 `/proc` 校验解析与汇总，不依赖 root 或目标机。
 - `bench/`：固定负载定义、fixtures 生成/校验脚本、采样脚本（单调时钟、PSS、CPU cgroup、Wayland/合成器窗口事件探测）、结果 JSON/CSV 格式；原始大日志放制品存储并在结果目录留路径。
 - 复用 Flea 的 `docs/benchmarks.md` / `tools/flea-field-*` 的方法学而非数值；Flea 相关测试由 Flea 团队维护。
 - `tests/desktop/`：功能烟雾测试（登录→面板→启动器→终端→Flea→portal→音频→注销再登录）；`tests/upgrade/`：Arch 滚动更新回归与故障注入。

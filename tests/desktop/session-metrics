@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+root=$PWD
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/mote-metrics-test.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+fail() { echo "session-metrics-test: FAIL: $*" >&2; exit 1; }
+
+proc="$tmp/proc"
+mkdir -p "$proc/100" "$proc/200" "$proc/300" "$proc/400" "$proc/500"
+cat > "$proc/meminfo" <<'EOF'
+MemTotal:        8000000 kB
+MemAvailable:    4000000 kB
+EOF
+uid=$(id -u)
+make_proc() {
+    local pid=$1 comm=$2 pss=$3 rss=$4 vol=$5 nonvol=$6 ppid=$7
+    printf '%s\n' "$comm" > "$proc/$pid/comm"
+    cat > "$proc/$pid/status" <<EOF
+Name:	$comm
+Uid:	$uid	$uid	$uid	$uid
+VmRSS:	    $rss kB
+voluntary_ctxt_switches:	$vol
+nonvoluntary_ctxt_switches:	$nonvol
+EOF
+    cat > "$proc/$pid/smaps_rollup" <<EOF
+Pss:	    $pss kB
+Pss_Anon:	    $pss kB
+EOF
+    printf '%s (%s) S 1 %s %s 0 0 0 0 0 0 100 20 0 0 20 0 1 0 12345 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n' \
+        "$pid" "$comm" "$ppid" "$ppid" > "$proc/$pid/stat"
+}
+make_proc 100 labwc 20000 30000 10 2 1
+make_proc 200 ironbar 12000 18000 25 1 1
+make_proc 300 fcitx5 6000 9000 30 0 1
+make_proc 400 polkitd 5000 8000 50 0 1
+make_proc 500 mote-session 4000 6000 40 3 1
+
+"$root/scripts/measure-session" --proc-root "$proc" --duration 0 --interval 1 --out "$tmp/out" >/dev/null
+[ -f "$tmp/out/memory.tsv" ] || fail "missing memory.tsv"
+[ -f "$tmp/out/processes.tsv" ] || fail "missing processes.tsv"
+[ -f "$tmp/out/summary.txt" ] || fail "missing summary.txt"
+awk -F'\t' '$4 == 42000 { found=1 } END { exit !found }' "$tmp/out/memory.tsv" || fail "combined PSS mismatch"
+grep -q $'labwc\tcompositor\t' "$tmp/out/processes.tsv" || fail "labwc not categorized"
+grep -q $'ironbar\tpanel\t' "$tmp/out/processes.tsv" || fail "ironbar not categorized"
+grep -q $'fcitx5\tinput_method\t' "$tmp/out/processes.tsv" || fail "fcitx5 not categorized"
+if grep -q 'polkitd' "$tmp/out/processes.tsv"; then fail "polkitd system daemon included"; fi
+grep -q $'mote-session\tdesktop_shell\t' "$tmp/out/processes.tsv" || fail "mote-session not categorized"
+grep -q 'peak_target_pss_mib=41.02' "$tmp/out/summary.txt" || fail "peak PSS summary wrong"
+grep -q 'settled_user_process_count=5' "$tmp/out/summary.txt" || fail "user process count wrong"
+if grep -q 'Duplicate comms' "$tmp/out/summary.txt"; then :; fi
+echo "OK: session-metrics tests"

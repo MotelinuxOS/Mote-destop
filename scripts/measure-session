@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+# Read-only session metrics sampler for issue #3 (Ironbar, Fcitx5, portals,
+# audio, polkit agents and Mote desktop shell).
+#
+# Run as the logged-in Mote desktop user after the session has settled:
+#   scripts/measure-session --duration 60 --interval 5 --out ./session-metrics
+# Outputs memory.tsv, processes.tsv and summary.txt. No root, no writes outside
+# --out, no process control. PSS totals follow docs/performance-budget.md §2.3.
+set -euo pipefail
+
+PROC_ROOT=${MOTE_PROC_ROOT:-/proc}
+DURATION=60
+INTERVAL=5
+OUT=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --duration) DURATION=${2:?}; shift 2 ;;
+        --interval) INTERVAL=${2:?}; shift 2 ;;
+        --out) OUT=${2:?}; shift 2 ;;
+        --proc-root) PROC_ROOT=${2:?}; shift 2 ;;
+        -h|--help)
+            echo "Usage: $0 [--duration SEC] [--interval SEC] [--out DIR] [--proc-root DIR]"
+            echo "Run as the desktop user; --proc-root exists for local fixture tests."
+            exit 0 ;;
+        *) echo "measure-session: unknown option $1" >&2; exit 2 ;;
+    esac
+done
+case "$DURATION" in ''|*[!0-9]*) echo "measure-session: invalid duration" >&2; exit 2 ;; esac
+case "$INTERVAL" in ''|*[!0-9]*) echo "measure-session: invalid interval" >&2; exit 2 ;; esac
+[ "$INTERVAL" -gt 0 ] || { echo "measure-session: interval must be > 0" >&2; exit 2; }
+[ -r "$PROC_ROOT/meminfo" ] || { echo "measure-session: missing $PROC_ROOT/meminfo" >&2; exit 1; }
+[ -n "$OUT" ] || OUT="./mote-session-metrics"
+mkdir -p "$OUT"
+memory="$OUT/memory.tsv"
+processes="$OUT/processes.tsv"
+summary="$OUT/summary.txt"
+printf 'elapsed_s\tmemtotal_kib\tmemavailable_kib\ttarget_pss_kib\ttarget_count\tuser_pss_kib\tuser_count\n' > "$memory"
+printf 'elapsed_s\tpid\tppid\tcomm\tcomponent\tpss_kib\trss_kib\tvol_ctxt\tnonvol_ctxt\tcpu_ticks\tstarttime\n' > "$processes"
+
+component_for() {
+    case "$1" in
+        labwc) echo compositor ;;
+        ironbar) echo panel ;;
+        fcitx5|fcitx5-dbus|fcitx5-remote) echo input_method ;;
+        xdg-desktop-portal*) echo portal ;;
+        pipewire|pipewire-pulse|wireplumber|pulseaudio) echo audio ;;
+        polkitd) return 1 ;;
+        *polkit*) echo permission_agent ;;
+        mote-*|mote_*) echo desktop_shell ;;
+        *) return 1 ;;
+    esac
+}
+
+read_field() {
+    local file=$1 key=$2
+    [ -r "$file" ] || { echo 0; return; }
+    awk -v k="$key" '$1 == k { print $2; found=1; exit } END { if (!found) print 0 }' "$file"
+}
+
+current_uid=$(id -u)
+snapshot() {
+    local elapsed=$1
+    local tmp="$OUT/.snapshot.$$"
+    : > "$tmp"
+    local dir pid comm component status stat pss rss vol nonvol stat_vals ppid utime stime starttime uid_val user_pss=0 user_count=0
+    for dir in "$PROC_ROOT"/[0-9]*; do
+        [ -d "$dir" ] || continue
+        pid=${dir##*/}
+        [ -r "$dir/status" ] || continue
+        status="$dir/status"
+        uid_val=$(awk '$1 == "Uid:" { print $2; exit }' "$status")
+        if [ "${uid_val:-}" = "$current_uid" ]; then
+            pss=$(awk '$1 == "Pss:" { print $2; exit }' "$dir/smaps_rollup" 2>/dev/null || true)
+            user_pss=$((user_pss + ${pss:-0}))
+            user_count=$((user_count + 1))
+        fi
+        comm=$(tr -d '\n' < "$dir/comm" 2>/dev/null || true)
+        component=$(component_for "$comm") || continue
+        pss=$(awk '$1 == "Pss:" { print $2; exit }' "$dir/smaps_rollup" 2>/dev/null || true)
+        rss=$(awk '$1 == "VmRSS:" { print $2; exit }' "$status" 2>/dev/null || true)
+        vol=$(awk '$1 == "voluntary_ctxt_switches:" { print $2; exit }' "$status" 2>/dev/null || true)
+        nonvol=$(awk '$1 == "nonvoluntary_ctxt_switches:" { print $2; exit }' "$status" 2>/dev/null || true)
+        stat="$dir/stat"
+        stat_vals=""
+        if [ -r "$stat" ]; then
+            stat_vals=$(awk '{
+                line=$0; sub(/^.*\) /, "", line);
+                split(line, a, " ");
+                print a[2], a[12], a[13], a[20];
+            }' "$stat")
+        fi
+        read -r ppid utime stime starttime <<< "${stat_vals:-0 0 0 0}"
+        cpu_ticks=$(( ${utime:-0} + ${stime:-0} ))
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+            "$elapsed" "$pid" "${ppid:-0}" "$comm" "$component" "${pss:-0}" "${rss:-0}" \
+            "${vol:-0}" "${nonvol:-0}" "$cpu_ticks" "${starttime:-0}" >> "$tmp"
+    done
+    sort -t $'\t' -k5,5 -k4,4 -k2,2n "$tmp" >> "$processes"
+    local target_pss target_count
+    target_pss=$(awk -F'\t' '{ s += $6 } END { printf "%d", s }' "$tmp")
+    target_count=$(wc -l < "$tmp" | tr -d ' ')
+    local memtotal memavail
+    memtotal=$(awk '$1 == "MemTotal:" { print $2; exit }' "$PROC_ROOT/meminfo")
+    memavail=$(awk '$1 == "MemAvailable:" { print $2; exit }' "$PROC_ROOT/meminfo")
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+        "$elapsed" "${memtotal:-0}" "${memavail:-0}" "$target_pss" "$target_count" \
+        "$user_pss" "$user_count" >> "$memory"
+    rm -f "$tmp"
+}
+
+start=$(date +%s)
+samples=$(( DURATION / INTERVAL ))
+for i in $(seq 0 "$samples"); do
+    elapsed=$(( i * INTERVAL ))
+    snapshot "$elapsed"
+    if [ "$i" -lt "$samples" ]; then
+        sleep "$INTERVAL"
+    fi
+done
+end=$(date +%s)
+
+{
+    echo "Mote session metrics (issue #3)"
+    echo "proc_root=$PROC_ROOT duration_s=$DURATION interval_s=$INTERVAL samples=$((samples + 1)) elapsed_s=$((end - start))"
+    echo "uid=$current_uid host=$(uname -n 2>/dev/null || echo unknown) kernel=$(uname -r 2>/dev/null || echo unknown)"
+    echo
+    awk -F'\t' '
+        NR == 1 { next }
+        {
+            if (!seen || $4 > peak) peak = $4;
+            last = $4; last_avail = $3; last_user = $6; last_user_count = $7;
+            if (!$2) next;
+            if (!mem_seen || $3 < min_avail) min_avail = $3;
+            mem_seen = 1; seen = 1;
+        }
+        END {
+            printf "peak_target_pss_mib=%.2f\n", peak / 1024;
+            printf "settled_target_pss_mib=%.2f\n", last / 1024;
+            printf "min_memavailable_mib=%.2f\n", min_avail / 1024;
+            printf "settled_user_pss_mib=%.2f\n", last_user / 1024;
+            printf "settled_user_process_count=%d\n", last_user_count;
+        }
+    ' "$memory"
+    echo
+    echo "Last-sample component counts (comm/component/pss_kib):"
+    awk -F'\t' '
+        NR == 1 { next }
+        { rows[NR] = $0; if ($1 + 0 > max_elapsed) max_elapsed = $1 + 0 }
+        END {
+            for (i in rows) {
+                split(rows[i], f, "\t");
+                if (f[1] + 0 == max_elapsed) {
+                    key = f[5] SUBSEP f[4];
+                    label[key] = f[5] "\t" f[4];
+                    count[key]++; pss[key] += f[6];
+                }
+            }
+            for (k in count) {
+                printf "%s\tcount=%d\tpss_kib=%d\n", label[k], count[k], pss[k];
+            }
+        }
+    ' "$processes" | sort
+    echo
+    echo "Duplicate comms in last sample (same comm more than once):"
+    awk -F'\t' '
+        NR == 1 { next }
+        { rows[NR] = $0; if ($1 + 0 >= max) max = $1 + 0 }
+        END {
+            for (i in rows) {
+                split(rows[i], f, "\t");
+                if (f[1] + 0 == max) bycomm[f[4]]++;
+            }
+            for (c in bycomm) if (bycomm[c] > 1) printf "%s\tcount=%d\n", c, bycomm[c];
+        }
+    ' "$processes" | sort
+    echo
+    echo "Nonzero context-switch / CPU deltas across sampling window:"
+    awk -F'\t' '
+        NR == 1 { next }
+        {
+            pid = $2;
+            if (!(pid in first_vol)) {
+                first_vol[pid] = $8; first_nonvol[pid] = $9; first_cpu[pid] = $10;
+                comm[pid] = $4; comp[pid] = $5;
+            }
+            last_vol[pid] = $8; last_nonvol[pid] = $9; last_cpu[pid] = $10;
+            seen[pid] = 1;
+        }
+        END {
+            any = 0;
+            for (pid in seen) {
+                dv = last_vol[pid] - first_vol[pid];
+                dn = last_nonvol[pid] - first_nonvol[pid];
+                dc = last_cpu[pid] - first_cpu[pid];
+                if (dv != 0 || dn != 0 || dc != 0) {
+                    printf "pid=%s comm=%s component=%s vol_delta=%d nonvol_delta=%d cpu_ticks_delta=%d\n", pid, comm[pid], comp[pid], dv, dn, dc;
+                    any = 1;
+                }
+            }
+            if (!any) print "none";
+        }
+    ' "$processes"
+} > "$summary"
+
+cat "$summary"
+echo "measure-session: wrote $memory, $processes, $summary"
