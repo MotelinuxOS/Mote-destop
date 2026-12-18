@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+tool="$root/scripts/mote-lock"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/mote-lock-test.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+fail() { echo "mote-lock-test: FAIL: $*" >&2; exit 1; }
+
+mkdir -p "$tmp/app" "$tmp/catalog"
+git -C "$tmp/catalog" init -q
+git -C "$tmp/catalog" config user.email test@example.invalid
+git -C "$tmp/catalog" config user.name test
+printf 'hello\n' > "$tmp/catalog/README"
+git -C "$tmp/catalog" add README
+git -C "$tmp/catalog" commit -qm init
+ref=$(git -C "$tmp/catalog" rev-parse HEAD)
+lock="$tmp/app/mote.lock"
+
+"$tool" --lock "$lock" update mote-catalog --dir "$tmp/catalog" \
+    --repository MotelinuxOS/mote-catalog --path ../catalog >/dev/null
+[ -f "$lock" ] || fail "lock not written"
+grep -q "ref = \"$ref\"" "$lock" || fail "lock ref missing"
+"$tool" --lock "$lock" verify --frozen >/dev/null || fail "clean frozen verify failed"
+"$tool" --lock "$lock" verify --json | grep -q '"status": "ok"' || fail "json status not ok"
+
+printf 'changed\n' >> "$tmp/catalog/README"
+git -C "$tmp/catalog" commit -qam drift
+"$tool" --lock "$lock" verify >/dev/null || fail "dev verify should allow drift"
+if "$tool" --lock "$lock" verify --frozen >/dev/null 2>&1; then
+    fail "frozen verify accepted drifted HEAD"
+fi
+if "$tool" --lock "$lock" verify --json | grep -q '"status": "drift"'; then :; else
+    fail "drift status missing"
+fi
+
+git -C "$tmp/catalog" reset -q --hard "$ref"
+printf 'dirty\n' >> "$tmp/catalog/README"
+if "$tool" --lock "$lock" verify --frozen >/dev/null 2>&1; then
+    fail "frozen verify accepted dirty worktree"
+fi
+git -C "$tmp/catalog" checkout -- README
+"$tool" --lock "$lock" verify --frozen >/dev/null || fail "clean checkout should pass frozen"
+
+python3 - "$lock" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+import re
+s = re.sub(r'tree_sha256 = "[0-9a-f]{64}"', 'tree_sha256 = "' + "0" * 64 + '"', s)
+p.write_text(s)
+PY
+if "$tool" --lock "$lock" verify --frozen >/dev/null 2>&1; then
+    fail "frozen verify accepted wrong tree digest"
+fi
+echo "OK: mote-lock tests"

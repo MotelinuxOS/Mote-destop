@@ -184,15 +184,15 @@ mkarchiso -v -w /tmp/mote-archiso-work -o /path/to/out images/archiso/mote
 - `.github/workflows/update-check.yml`：每日定时（及手动触发）在 Arch 容器刷新官方仓库后运行 `scripts/check-dependencies.sh`（校验 live/target 包清单、各 PKGBUILD 的 `depends`/`makedepends` 与 catalog 中 `core`/`extra` 包在当前 Arch 仓库可解析），并做一次无签名全量 `scripts/build-packages.sh` 构建冒烟；失败时自动创建或更新 `[update-check]` issue。完整 VM 安装/升级冒烟仍需支持 KVM 的环境（后续）。结果写 artifact/Issue；**不自动发布系统更新**（Arch 更新由用户 `pacman -Syu` 拉取，Mote 无独立系统更新渠道）。
 - CI 限制需实测：GitHub 托管 Linux runner 能否运行 KVM QEMU；若不能，CI 只做静态校验与包构建，QEMU 全流程在支持 KVM 的测试机/self-hosted runner 运行并录入证据。
 
-### 5.1.1 跨仓库版本锁定
+### 5.1.1 跨仓库版本锁定（Mote 源锁）
 
-Mote-destop 的 `packages.yml`、`iso.yml`、`update-check.yml` 会检出同组织的 `mote-catalog`；这些 `actions/checkout` 现在显式固定到具体 Git commit（写在 `ref:` 后，当前为 `14f3d1f67136f2b8324e63993516d105ba2d0961`），避免后续重新构建同一桌面提交时混入不同版本的 Catalog（`catalog.toml` 条目、`mote-software` 源码、仓库 CI 行为都可能变化）。
+本仓库通过根目录 `mote.lock` 与 `scripts/mote-lock` 管理跨仓库输入（当前为 `mote-catalog` 的精确 commit SHA 与树摘要），详见 [ADR 0008](decisions/0008-source-lock-and-build-receipt.md)。
 
-- **为什么固定**：可复现构建需要桌面仓库、Catalog 仓库与构建脚本的输入都是不可变提交；浮动分支会让旧提交重建结果不同，也无法解释产物差异。
-- **更新流程**：需要升级 Catalog 时，先在 `mote-catalog` 完成改动并推送；再把新的 `ref:` 写进上述工作流（同时更新本节与提交说明），由一次显式提交完成绑定。不要用 `main`/分支名替代 commit SHA；不要在两个仓库里互相追最新提交造成循环依赖。
-- **本地开发**：`scripts/build-packages.sh` 使用同级 `../mote-catalog` 工作树（无网络、便于调试）；本地构建结果不能冒充 CI/发布产物。CI 构建以固定的 `mote-catalog` commit 为准，发布记录应同时记录两个仓库的 commit。
-- **许可/内容联动**：Catalog 的 `catalog.toml`、`mote-software` 与 `mote-destop` 的打包/签名流程共同组成发布输入；更新固定提交时同时按 [授权边界](licensing.md) 复核许可与第三方声明。
-- **待办**：`mote-catalog` 自己的 `repo.yml` 也会检出 `mote-destop`，同样需要固定 commit 并在仓库改名/迁移时一起更新（当前由对应维护者在 `mote-catalog` 侧处理）。
+- **开发/PR/定时构建**：`packages.yml` 与 `update-check.yml` 检出 `mote-catalog` 的 `main` 分支，构建步骤记录实际 commit；`scripts/mote-lock verify` 在本地/CI 报告漂移但不阻断开发。
+- **发布/候选构建**：`iso.yml` 从 `mote.lock` 读取 `mote-catalog` 的 `ref`，检出精确 commit 并校验 HEAD 与锁一致；正式发布前在干净 checkout 运行 `scripts/mote-lock verify --frozen`（commit + 树摘要 + 干净工作树）。
+- **更新流程**：先在 `mote-catalog` 提交并推送，然后在桌面仓库执行 `scripts/mote-lock update mote-catalog --dir ../mote-catalog`，提交 `mote.lock`。不要在多个工作流里手写 Catalog SHA。
+- **本地开发**：`scripts/build-packages.sh` 使用同级 `../mote-catalog` 工作树；本地结果不能冒充 CI/发布产物。发布记录应同时记录两个仓库实际 commit（构建回执见 ADR 0008）。
+- **许可/内容联动**：更新锁时按 [授权边界](licensing.md) 复核许可与第三方声明；`mote-catalog` 的 `repo.yml` 检出桌面仓库的固定 commit 仍需在 catalog 侧维护。
 
 ### 5.2 本地/QEMU 测试脚本（`scripts/qemu-test.sh`）
 

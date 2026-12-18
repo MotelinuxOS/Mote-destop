@@ -14,14 +14,26 @@ jobs:
       options: --privileged
     steps:
       - uses: actions/checkout@v4
+      - name: Read mote-catalog ref from mote.lock
+        id: catalog_ref
+        run: |
+          ref=$(awk -F'"' '/^name = "mote-catalog"/{found=1} found && /^ref = /{print $2; exit}' mote.lock)
+          test -n "$ref" || { echo "mote.lock has no mote-catalog ref" >&2; exit 1; }
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           repository: ${{ github.repository_owner }}/mote-catalog
-          ref: 14f3d1f67136f2b8324e63993516d105ba2d0961  # pinned mote-catalog commit; update deliberately with cross-repo pins
+          ref: ${{ steps.catalog_ref.outputs.ref }}
           path: mote-catalog-src
           persist-credentials: false
       - name: Link catalog sibling for installer package
         run: ln -sfn "$PWD/mote-catalog-src" "$PWD/../mote-catalog"
+      - name: Verify catalog matches mote.lock
+        run: |
+          pinned=$(awk -F'"' '/^name = "mote-catalog"/{found=1} found && /^ref = /{print $2; exit}' mote.lock)
+          actual=$(git -C "$PWD/mote-catalog-src" rev-parse HEAD)
+          test "$pinned" = "$actual" || { echo "mote-catalog mismatch: lock=$pinned actual=$actual" >&2; exit 1; }
+          echo "mote-catalog commit: $actual"
 
       - name: Install archiso and image tools
         run: |

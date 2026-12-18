@@ -1,0 +1,327 @@
+#!/usr/bin/env python3
+"""Inspect, verify and update Mote's cross-repository source lock (mote.lock).
+
+Design (ADR 0008):
+- Development builds may follow a moving sibling branch; `verify` reports drift.
+- Release/frozen builds (`--frozen`) require the sibling checkout to be at the
+  locked commit, with a clean working tree and matching tree digest.
+
+Commands:
+  mote-lock verify [--frozen] [--json] [--lock FILE]
+  mote-lock update <name> --dir DIR [--repository OWNER/REPO] [--path REL] [--lock FILE]
+  mote-lock hash <dir> [ref]
+
+The tree digest is SHA-256 over sorted `mode type object path` lines from
+`git ls-tree -r --full-tree <ref>`, independent of checkout time.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # pragma: no cover
+    tomllib = None
+
+DEFAULT_LOCK = "mote.lock"
+
+
+def fail(message: str, code: int = 1) -> "NoReturn":  # type: ignore[name-defined]
+    print(f"mote-lock: {message}", file=sys.stderr)
+    raise SystemExit(code)
+
+
+def run_git(directory: Path, args: list[str]) -> str:
+    proc = subprocess.run(
+        ["git", "-C", str(directory), *args],
+        capture_output=True,
+        text=True,
+        env={"LC_ALL": "C", "PATH": __import__("os").environ.get("PATH", "")},
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.strip() or f"git {' '.join(args)} failed")
+    return proc.stdout
+
+
+def tree_digest(directory: Path, ref: str) -> str:
+    text = run_git(directory, ["ls-tree", "-r", "--full-tree", ref])
+    rows = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        meta, _, path = line.partition("\t")
+        mode, kind, obj = meta.split(" ", 2)
+        rows.append((path, f"{mode} {kind} {obj} {path}"))
+    rows.sort(key=lambda item: item[0])
+    payload = "".join(line + "\n" for _, line in rows).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def rev_parse(directory: Path, ref: str) -> str | None:
+    try:
+        return run_git(directory, ["rev-parse", "--verify", f"{ref}^{{commit}}"]).strip()
+    except RuntimeError:
+        return None
+
+
+def head_commit(directory: Path) -> str:
+    return run_git(directory, ["rev-parse", "HEAD"]).strip()
+
+
+def worktree_dirty(directory: Path) -> bool:
+    return bool(run_git(directory, ["status", "--porcelain"]).strip())
+
+
+def load_lock(path: Path) -> dict:
+    if tomllib is None:
+        fail("python3 >= 3.11 (tomllib) is required")
+    if not path.is_file():
+        fail(f"lock file not found: {path}")
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        fail(f"invalid lock file {path}: {exc}")
+    if data.get("version") != 1:
+        fail(f"unsupported lock version: {data.get('version')!r}")
+    inputs = data.get("inputs")
+    if not isinstance(inputs, list) or not inputs:
+        fail("lock file must contain at least one [[inputs]] entry")
+    seen = set()
+    for entry in inputs:
+        if not isinstance(entry, dict):
+            fail("lock input must be a table")
+        for key in ("name", "repository", "ref", "tree_sha256"):
+            if not isinstance(entry.get(key), str) or not entry[key].strip():
+                fail(f"lock input missing {key}: {entry!r}")
+        name = entry["name"]
+        if not re.fullmatch(r"[A-Za-z0-9._-]+", name):
+            fail(f"invalid input name: {name!r}")
+        if name in seen:
+            fail(f"duplicate input name: {name}")
+        seen.add(name)
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", entry["repository"]):
+            fail(f"invalid repository: {entry['repository']!r}")
+        if not re.fullmatch(r"[0-9a-f]{40}", entry["ref"]):
+            fail(f"ref must be a 40-char lowercase commit SHA: {entry['ref']!r}")
+        if not re.fullmatch(r"[0-9a-f]{64}", entry["tree_sha256"]):
+            fail(f"tree_sha256 must be 64-char lowercase SHA-256: {entry['tree_sha256']!r}")
+        path = entry.get("path", f"../{name}")
+        if not isinstance(path, str) or not path or path.startswith("/") or "\x00" in path:
+            fail(f"invalid input path for {name}: {path!r}")
+        entry["path"] = path
+    return data
+
+
+def write_lock(path: Path, inputs: list[dict]) -> None:
+    lines = ["version = 1", ""]
+    for entry in sorted(inputs, key=lambda item: item["name"]):
+        for key in ("name", "repository", "ref", "tree_sha256"):
+            value = entry[key]
+            if not re.fullmatch(r"[A-Za-z0-9._/+-]+", value):
+                fail(f"unsafe value for {key}: {value!r}")
+        path_value = entry.get("path", f"../{entry['name']}")
+        if not re.fullmatch(r"[A-Za-z0-9._/-]+", path_value):
+            fail(f"unsafe path: {path_value!r}")
+        lines.extend(
+            [
+                "[[inputs]]",
+                f'name = "{entry["name"]}"',
+                f'repository = "{entry["repository"]}"',
+                f'ref = "{entry["ref"]}"',
+                f'tree_sha256 = "{entry["tree_sha256"]}"',
+                f'path = "{path_value}"',
+                "",
+            ]
+        )
+    content = "\n".join(lines).rstrip() + "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp.{uuid.uuid4().hex}")
+    tmp.write_text(content, encoding="utf-8")
+    tmp.replace(path)
+
+
+def sibling_directory(lock_path: Path, entry: dict) -> Path:
+    base = lock_path.resolve().parent
+    return (base / entry.get("path", f"../{entry['name']}")).resolve()
+
+
+def command_verify(args: argparse.Namespace) -> int:
+    lock_path = Path(args.lock).resolve()
+    lock = load_lock(lock_path)
+    results = []
+    all_ok = True
+    for entry in lock["inputs"]:
+        directory = sibling_directory(lock_path, entry)
+        name = entry["name"]
+        item = {
+            "name": name,
+            "repository": entry["repository"],
+            "path": str(directory),
+            "pinned_ref": entry["ref"],
+            "pinned_tree_sha256": entry["tree_sha256"],
+            "actual_ref": None,
+            "actual_tree_sha256": None,
+            "dirty": None,
+            "status": "missing",
+        }
+        if not (directory / ".git").exists() and not directory.is_dir():
+            item["error"] = "sibling directory missing"
+            results.append(item)
+            all_ok = False
+            continue
+        try:
+            actual_ref = head_commit(directory)
+            actual_tree = tree_digest(directory, actual_ref)
+            dirty = worktree_dirty(directory)
+            pinned_exists = rev_parse(directory, entry["ref"]) is not None
+            pinned_tree = tree_digest(directory, entry["ref"]) if pinned_exists else ""
+            item.update(
+                {
+                    "actual_ref": actual_ref,
+                    "actual_tree_sha256": actual_tree,
+                    "dirty": dirty,
+                    "pinned_commit_available": pinned_exists,
+                    "pinned_tree_matches_record": pinned_exists
+                    and pinned_tree == entry["tree_sha256"],
+                    "head_matches_pinned": actual_ref == entry["ref"],
+                    "tree_matches_pinned": actual_tree == entry["tree_sha256"],
+                }
+            )
+            if not pinned_exists:
+                item["status"] = "missing_pinned_commit"
+            elif entry["tree_sha256"] != pinned_tree:
+                item["status"] = "lock_tree_mismatch"
+            elif actual_ref != entry["ref"]:
+                item["status"] = "drift"
+            elif actual_tree != entry["tree_sha256"]:
+                item["status"] = "head_tree_mismatch"
+            elif dirty:
+                item["status"] = "dirty"
+            else:
+                item["status"] = "ok"
+        except Exception as exc:
+            item["status"] = "error"
+            item["error"] = str(exc)
+        if item["status"] != "ok":
+            all_ok = False
+        results.append(item)
+
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "lock": str(lock_path),
+                    "frozen": args.frozen,
+                    "ok": all_ok,
+                    "inputs": results,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        for item in results:
+            line = f"{item['name']}: {item['status']}"
+            if item["status"] in {"drift", "dirty", "head_tree_mismatch"}:
+                line += (
+                    f" (pinned {item['pinned_ref'][:12]}, actual "
+                    f"{(item['actual_ref'] or '?')[:12]}, dirty={item['dirty']})"
+                )
+            if "error" in item:
+                line += f" ({item['error']})"
+            print(line)
+    if args.frozen and not all_ok:
+        return 1
+    return 0
+
+
+def command_update(args: argparse.Namespace) -> int:
+    lock_path = Path(args.lock).resolve()
+    if lock_path.is_file():
+        lock = load_lock(lock_path)
+        inputs = lock["inputs"]
+    else:
+        inputs = []
+    directory = Path(args.dir).resolve()
+    if not directory.is_dir():
+        fail(f"source directory not found: {directory}")
+    try:
+        ref = head_commit(directory)
+        tree = tree_digest(directory, ref)
+    except RuntimeError as exc:
+        fail(str(exc))
+    existing = next((item for item in inputs if item["name"] == args.name), None)
+    repository = args.repository or (existing or {}).get("repository")
+    if not repository:
+        fail("new input requires --repository OWNER/REPO")
+    rel_path = args.path or (existing or {}).get("path") or f"../{args.name}"
+    entry = {
+        "name": args.name,
+        "repository": repository,
+        "ref": ref,
+        "tree_sha256": tree,
+        "path": rel_path,
+    }
+    inputs = [item for item in inputs if item["name"] != args.name]
+    inputs.append(entry)
+    write_lock(lock_path, inputs)
+    print(f"mote-lock: updated {args.name} -> {ref} (tree {tree}) in {lock_path}")
+    return 0
+
+
+def command_hash(args: argparse.Namespace) -> int:
+    directory = Path(args.dir)
+    try:
+        ref = args.ref or head_commit(directory)
+        commit = rev_parse(directory, ref)
+        if commit is None:
+            fail(f"invalid git ref: {ref}")
+        tree = tree_digest(directory, ref)
+    except RuntimeError as exc:
+        fail(str(exc))
+    print(f"commit: {commit}")
+    print(f"tree_sha256: {tree}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="mote-lock", description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--lock",
+        default=str(Path(__file__).resolve().parent.parent / DEFAULT_LOCK),
+        help="path to mote.lock (default: repository root mote.lock)",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+    verify = sub.add_parser("verify", help="check sibling checkouts against mote.lock")
+    verify.add_argument("--frozen", action="store_true", help="strict release verification")
+    verify.add_argument("--json", action="store_true")
+    verify.set_defaults(func=command_verify)
+    update = sub.add_parser("update", help="update or add an input from a git checkout")
+    update.add_argument("name")
+    update.add_argument("--dir", required=True)
+    update.add_argument("--repository")
+    update.add_argument("--path")
+    update.set_defaults(func=command_update)
+    hash_cmd = sub.add_parser("hash", help="print commit and tree digest for a git checkout")
+    hash_cmd.add_argument("dir")
+    hash_cmd.add_argument("ref", nargs="?")
+    hash_cmd.set_defaults(func=command_hash)
+    return parser
+
+
+def main(argv: list[str]) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv[1:])
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))
