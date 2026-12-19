@@ -59,5 +59,6 @@
 已覆盖的隔离目录/脚本用例：`tests/desktop/session-scripts` 中的 greetd 旧模板/中间模板/自定义/已有备份轮转/升级缺失，boot 配置的首装目标直达、用户 fallback 自定义保留、重复运行幂等、已有备份轮转、备份失败不改原文件、并发快照不一致中止、符号链接拒绝、关键文件缺失报错、损坏 PRESETS 拒绝、`mkinitcpio -P` 失败可见与日志、权限保留。
 
 - 静态/隔离脚本：`bash tests/desktop/session-scripts`、`bash tests/installer/upgrade-parity.sh`、`bash tests/installer/static.sh`。
+- hook 顺序生成体积的局部实测见 [`docs/evidence/initramfs-hook-order/README.md`](../evidence/initramfs-hook-order/README.md)（单次开发测量，不构成低配/整机性能验收）。
 - 一次性 UEFI VM 正常运行/fallback/恢复入口验证：**NOT_RUN**（需要新 ISO/最新包与一次性专用空白虚拟盘；不得用文本比较代替）。
 - 仓库送达（U3）：已发布的 `[mote]` 数据库快照为 `mote-session 0.1.0-7`；本次迁移候选尚未完成新的 `Software repository` 发布，旧安装尚不能通过 `pacman -Syu` 收到，故 U3/U5 不能宣称已验收。
