@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# Isolated Fish native prompt prototype tests (P1 third shell; skipped if fish absent).
+set -euo pipefail
+unset STARSHIP_SHELL STARSHIP_SESSION_KEY MOTE_TERMINAL_FORCE MOTE_TERMINAL_PROMPT_STYLE MOTE_TERMINAL_COLOR MOTE_TERMINAL_ALLOW_REMOTE NO_COLOR COLORTERM SSH_CONNECTION SSH_CLIENT SSH_TTY || true
+cd "$(dirname "$0")/../.."
+root=$PWD
+script="$root/terminal/fish/mote-fish-prompt.fish"
+colors="$root/terminal/common/colors.fish"
+fail() { echo "fish-terminal: FAIL: $*" >&2; exit 1; }
+if ! command -v fish >/dev/null 2>&1; then
+    echo "SKIP: fish not installed; Fish terminal prototype checks not run"
+    exit 0
+fi
+fish -n "$script" || fail "mote-fish-prompt.fish syntax error"
+fish -n "$colors" || fail "colors.fish syntax error"
+# Shared palette hex values must stay in sync with the shell palette.
+python3 - "$root/terminal/common/colors.sh" "$colors" <<'PYCOL'
+import re, sys
+sh = open(sys.argv[1]).read()
+fi = open(sys.argv[2]).read()
+for key in ("BG","FG","ACCENT","PATH","BRANCH","WARNING","ERROR"):
+    a = re.search(r"MOTE_TERMINAL_HEX_" + key + r'="([0-9a-fA-F]{6})"', sh)
+    b = re.search(r'set -g MOTE_TERMINAL_HEX_' + key + r' "([0-9a-fA-F]{6})"', fi)
+    assert a and b and a.group(1).lower() == b.group(1).lower(), (key, a and a.group(1), b and b.group(1))
+assert 'set -g MOTE_TERMINAL_PALETTE_ID "grid-dark-v1"' in fi
+print("ok")
+PYCOL
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+home="$work/home"
+mkdir -p "$home/.config/fish"
+printf 'fish-config-sentinel\n' > "$home/.config/fish/config.fish"
+printf '# fish variables sentinel\n' > "$home/.config/fish/fish_variables"
+cp "$home/.config/fish/config.fish" "$home/.config/fish/config.fish.before"
+cp "$home/.config/fish/fish_variables" "$home/.config/fish/fish_variables.before"
+
+out=$(env HOME="$home" MOTE_TEST_SCRIPT="$script" fish --no-config -c 'source $MOTE_TEST_SCRIPT' 2>&1)
+[ -z "$out" ] || fail "non-interactive source wrote output: $out"
+state=$(env HOME="$home" MOTE_TEST_SCRIPT="$script" fish --no-config -c '
+    set before (string join : $PATH)
+    source $MOTE_TEST_SCRIPT
+    set after (string join : $PATH)
+    test "$after" = "$before"; or exit 11
+    functions fish_prompt | string match -q -- "*__mote_fish_prompt_main*"; and exit 12
+    echo STILL_OK
+' 2>/dev/null)
+[ "$state" = STILL_OK ] || fail "non-interactive source changed Fish state"
+
+out=$(env HOME="$home" USER=mote TERM=xterm-256color NO_COLOR=1 MOTE_TEST_SCRIPT="$script" fish --no-config -i -c '
+    source $MOTE_TEST_SCRIPT
+    source $MOTE_TEST_SCRIPT
+    functions fish_prompt
+    cd $HOME
+    false
+    fish_prompt
+    echo
+' 2>/dev/null)
+case "$out" in *'__mote_fish_prompt_main'*) ;; *) fail "Fish prompt was not installed" ;; esac
+count=$(printf '%s\n' "$out" | grep -o '__mote_fish_prompt_main' | wc -l | tr -d ' ')
+[ "$count" = 1 ] || fail "repeated source duplicated Fish prompt wrapper ($count)"
+case "$out" in *'[exit 1] '*'  ~  > '*) ;; *) fail "Fish failure prompt not rendered: $out" ;; esac
+
+custom=$(env HOME="$home" USER=mote MOTE_TEST_SCRIPT="$script" fish --no-config -i -c '
+    function fish_prompt; echo CUSTOM_PROMPT; end
+    source $MOTE_TEST_SCRIPT
+    fish_prompt
+' 2>/dev/null)
+[ "$custom" = CUSTOM_PROMPT ] || fail "Fish source overwrote a custom fish_prompt: $custom"
+
+remote=$(env HOME="$home" SSH_CONNECTION='1 2 3 4' MOTE_TEST_SCRIPT="$script" fish --no-config -i -c '
+    source $MOTE_TEST_SCRIPT
+    functions fish_prompt
+' 2>/dev/null)
+[[ $remote != *__mote_fish_prompt_main* ]] || fail "remote Fish session styled without opt-in"
+remote_opt=$(env HOME="$home" SSH_CONNECTION='1 2 3 4' MOTE_TERMINAL_ALLOW_REMOTE=1 MOTE_TEST_SCRIPT="$script" fish --no-config -i -c '
+    source $MOTE_TEST_SCRIPT
+    functions fish_prompt
+' 2>/dev/null)
+[[ $remote_opt == *__mote_fish_prompt_main* ]] || fail "explicit remote opt-in did not install Fish prompt"
+starship=$(env HOME="$home" STARSHIP_SHELL=fish MOTE_TEST_SCRIPT="$script" fish --no-config -i -c '
+    source $MOTE_TEST_SCRIPT
+    functions fish_prompt
+' 2>/dev/null)
+[[ $starship != *__mote_fish_prompt_main* ]] || fail "Starship framework deferral failed in Fish"
+
+env HOME="$home" USER=mote NO_COLOR=1 MOTE_TEST_SCRIPT="$script" fish --no-config -i -c 'source $MOTE_TEST_SCRIPT; __mote_fish_prompt_main' >/dev/null 2>&1
+for f in "$home/.config/fish/config.fish" "$home/.config/fish/fish_variables"; do
+    cmp -s "$f" "$f.before" || fail "Fish source modified user config: $f"
+done
+
+evil_dir="$home/fish-dir \$(touch $work/pwn) \`id\`"$'\t'" tab"
+mkdir -p -- "$evil_dir"
+stub="$work/stub-bin"
+mkdir -p "$stub"
+printf '#!/bin/sh\ntouch "%s/git-called"\nexit 0\n' "$work" > "$stub/git"
+chmod +x "$stub/git"
+evil=$(env HOME="$home" USER=mote TERM=xterm-256color NO_COLOR=1 PATH="$stub:/usr/bin:/bin" MOTE_TEST_SCRIPT="$script" fish --no-config -i -c '
+    cd -- "$argv[1]"
+    source $MOTE_TEST_SCRIPT
+    fish_prompt
+' "$evil_dir" 2>/dev/null)
+[ ! -e "$work/pwn" ] || fail "Fish directory name executed a command"
+[ ! -e "$work/git-called" ] || fail "Fish prompt invoked git"
+case "$evil" in *'$('*|*'`'*|*$'\t'*) fail "Fish prompt leaked unsafe directory characters" ;; *) ;; esac
+case "$evil" in *'?'*) ;; *) fail "Fish prompt did not sanitize directory" ;; esac
+
+dumb=$(env HOME="$home" USER=mote TERM=dumb MOTE_TEST_SCRIPT="$script" fish --no-config -i -c '
+    source $MOTE_TEST_SCRIPT
+    fish_prompt
+' 2>/dev/null)
+if printf '%s' "$dumb" | LC_ALL=C grep -q $'\033'; then fail "Fish TERM=dumb emitted color escapes"; fi
+echo "OK: Fish native prompt prototype checks (opt-in, isolated, no home writes)"
