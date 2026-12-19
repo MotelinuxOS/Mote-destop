@@ -1,4 +1,4 @@
-[sudo] mote 的密码：microcode embedded in initramfs-linux.img
+microcode embedded in initramfs-linux.img
 microcode embedded in fallback initramfs
 OK: installed-system boot, login and isolation checks
 CHECK_RC=0
@@ -7,11 +7,12 @@ CHECK_RC=0
 ====PACKAGES
 mote-branding 0.1.0-4
 mote-cursors 0.1.0-1
-mote-desktop 0.1.0-7
+mote-desktop 0.1.0-9
 mote-keyring 1-2
+mote-motectl 0.1.0-1
 mote-plymouth 0.1.0-2
 mote-screensaver 0.1.0-1
-mote-session 0.1.0-11
+mote-session 0.1.0-12
 mote-settings 0.1.0-6
 mote-shell 0.1.0-3
 mote-software 0.1.0-1
@@ -20,4 +21,4 @@ ls: 无法访问 '/usr/share/mote/offline-keyring.gpg': 没有那个文件或目
 ls: 无法访问 '/usr/share/mote/mirror-candidates': 没有那个文件或目录
 /usr/share/mote/config/mirror-candidates:
 总计 4
--rw-r--r-- 1 root root 414 12月19日 16:28 arch.mirrorlist
+-rw-r--r-- 1 root root 414 12月19日 17:56 arch.mirrorlist

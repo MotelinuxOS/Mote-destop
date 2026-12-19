@@ -11,7 +11,8 @@
 
 - Base: old installed Mote disk created from supported ISO `dcbb7f9` (`dist/rolling-update-v2/vm/disk.qcow2`), packages before update: `mote-desktop 0.1.0-2`, `mote-session 0.1.0-3`, `mote-keyring 1-1`, no `mote-shell`/`mote-motectl`.
 - Real `sudo pacman -Syu --noconfirm` succeeded (`UPGRADE_RC=0`), including `mote-keyring 1-2` keyring populate and `mote-session 0.1.0-11` migration (greetd template, mkinitcpio hooks/preset, boot entry splash, initramfs default+fallback).
-- Upgraded candidate on A was `8aa7c6a` (the previous candidate), not final `667d871`; see limitation below.
+- Rebuilt the old baseline from the official `dcbb7f9` ISO artifact (`mote-2026.12.18-x86_64.iso`, manifest binding `03e91169...`) and ran `sudo pacman -Syu --noconfirm` to the final candidate `667d871` (`UPGRADE_RC=0`).
+- Final A packages match B exactly: `mote-desktop 0.1.0-9`, `mote-session 0.1.0-12`, `mote-settings 0.1.0-6`, `mote-keyring 1-2`, `mote-motectl 0.1.0-1`.
 - `installed-system-check.sh` passed (`CHECK_RC=0`) after upgrade and after reboot. The new Mote Grid greeter and desktop login were captured (`A/login.png`, `A/desktop.png`).
 - Legacy live-only `/usr/share/mote/offline-keyring.gpg` and old `/usr/share/mote/mirror-candidates/` were removed; package-owned `/usr/share/mote/config/mirror-candidates/arch.mirrorlist` is present.
 
@@ -29,8 +30,8 @@
 - `managed.files`: identical (empty diff).
 - `core-units.list`: identical.
 - `repo-block.list`: identical.
-- `packages.list` / `mote.versions`: A is one candidate behind B: `mote-desktop 0.1.0-7` vs `0.1.0-9`, `mote-session 0.1.0-11` vs `0.1.0-12`, and A lacks `mote-motectl 0.1.0-1`.
-- The A baseline overlay's backing file was removed by concurrent workspace cleanup before A could be re-upgraded from the final signed repository, so an exact-same-candidate A run remains required before claiming full closure.
+- `packages.list` / `mote.versions`: identical.
+- Final comparison result: `OK: upgrade parity snapshot matches`.
 
 ## Failure found and fixed during this round
 
