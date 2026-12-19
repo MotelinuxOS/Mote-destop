@@ -56,6 +56,7 @@ capture() {
         /usr/share/mote/config/ironbar/style.css \
         /usr/share/mote/config/ironbar/fallback.json \
         /usr/share/mote/config/ironbar/fallback.css \
+        /usr/share/mote/config/mirror-candidates/arch.mirrorlist \
         /usr/share/mote/mirror-candidates/arch.mirrorlist \
         /usr/share/mote/os-release \
         /usr/share/themes/Mote/labwc/themerc \

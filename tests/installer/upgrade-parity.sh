@@ -49,10 +49,11 @@ grep -q '_mote_migrate_boot_entries' packages/mote-session/mote-session.install 
 grep -q 'tuigreet --time --cmd /usr/bin/mote-session' packages/mote-session/mote-session.install || fail "greetd migration does not cover oldest Mote template"
 grep -q "time-format '%Y-%m-%d %H:%M' --greeting 'Mote Linux'" packages/mote-session/mote-session.install || fail "greetd migration does not cover intermediate Mote template"
 
-grep -q 'mirror-candidates "$pkgdir/usr/share/mote/mirror-candidates/arch.mirrorlist"' packages/mote-session/PKGBUILD || fail "mote-session does not own mirror candidate list"
+grep -q 'mirror-candidates "$pkgdir/usr/share/mote/config/mirror-candidates/arch.mirrorlist"' packages/mote-session/PKGBUILD || fail "mote-session does not own mirror candidate list"
 grep -q 'candidate_path.exists()' components/mote-installer/src/exec.rs || fail "installer does not preserve package-owned mirror candidates"
 grep -q "'mirror-candidates'" packages/mote-session/PKGBUILD || fail "mirror-candidates missing from mote-session source"
-grep -q 'mirror-candidates/arch.mirrorlist' components/mote-settings/src/mirror.rs || fail "mirror CLI does not use package-owned candidate path"
+grep -q 'config/mirror-candidates/arch.mirrorlist' components/mote-settings/src/mirror.rs || fail "mirror CLI does not use package-owned candidate path"
+grep -q '_mote_cleanup_legacy_mirror_candidates' packages/mote-session/mote-session.install || fail "mote-session install lacks legacy mirror candidate cleanup"
 
 grep -q 'pacman-key --populate mote' packages/mote-keyring/mote-keyring.install || fail "mote-keyring install lacks keyring populate migration"
 grep -q 'mote-system-config repo repair' components/mote-settings/integration/90-mote-repo.hook || fail "repo repair hook missing"

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 pub const MIRRORLIST_PATH: &str = "/etc/pacman.d/mirrorlist";
-pub const CANDIDATES_PATH: &str = "/usr/share/mote/mirror-candidates/arch.mirrorlist";
+pub const CANDIDATES_PATH: &str = "/usr/share/mote/config/mirror-candidates/arch.mirrorlist";
 const MAX_SELECT_MIRRORS: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

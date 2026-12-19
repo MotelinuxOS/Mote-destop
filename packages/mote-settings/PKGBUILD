@@ -1,6 +1,6 @@
 pkgname=mote-settings
 pkgver=0.1.0
-pkgrel=4
+pkgrel=5
 pkgdesc="Mote settings center and configuration CLI"
 arch=('x86_64')
 url="https://github.com/MotelinuxOS/mote-desktop"

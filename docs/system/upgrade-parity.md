@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | `/usr/share/mote/**`、二进制、字体、主题、图标、壁纸等 | 各 Mote 包；版本号提升后由 `[mote]` 仓库 `pacman -Syu` 更新 | 随包更新；meta 包新增依赖会被拉取 |
 | `/etc/greetd/config.toml` | 模板由 `mote-session` 拥有；`mote-session.install` 的 `post_install`/`post_upgrade` 迁移已知旧 Mote 模板 | 已知旧模板自动迁移，自定义配置保留并写 `.mote-bak`；当前模板随包更新 |
-| `/usr/share/mote/mirror-candidates/arch.mirrorlist` | 由 `mote-session` 包拥有，`mote-system-config mirror select` 读取；安装器仅在该文件不存在时兜底写入 | 候选表随包更新；安装时排序结果仍在 `/etc/pacman.d/mirrorlist`，可显式重新选择 |
+| `/usr/share/mote/config/mirror-candidates/arch.mirrorlist` | 由 `mote-session` 包拥有，`mote-system-config mirror select` 读取；安装器仅在该文件不存在时兜底写入 | 候选表随包更新；旧安装遗留的未归属 `/usr/share/mote/mirror-candidates/arch.mirrorlist` 由 `mote-session.install` 在升级后确认为旧 Live 默认内容再清理，避免新包文件冲突；安装时排序结果仍在 `/etc/pacman.d/mirrorlist`，可显式重新选择 |
 | `yay` 与 `git`/`base-devel` | `packages/yay` 上游二进制包并由 `mote-desktop` meta 依赖 | 旧安装升级 meta 自动获得 yay 及 AUR 构建前置依赖 |
 | `flatpak` 与 `/etc/flatpak/remotes.d/flathub.flatpakrepo` | `mote-desktop` meta 包拥有 remote 配置并依赖 `flatpak`；`/etc` 文件覆盖 Arch 包自带的 `/usr/share/flatpak/remotes.d` | 随 meta 升级安装/更新；Flathub URL 指向 CERNET |
 | `/etc/pacman.conf` 的 `[mote]` 受管块 | `mote-settings` 的 `90-mote-repo.hook` 调用 `mote-system-config repo repair` | 安装后/仓库变更后自动校验修复；与 ADR 0009 一致 |

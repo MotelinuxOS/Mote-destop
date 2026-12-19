@@ -15,7 +15,7 @@
 1. **不引入常驻镜像守护进程或定时轮询**。镜像选择只在两个明确时机发生：
    - **安装期**：安装器对候选 Arch 镜像做一次有超时的 HEAD 探测，按可达性和延迟排序，写入目标 `/etc/pacman.d/mirrorlist`；无网络或全部不可达时保留原候选顺序，绝不因镜像探测阻塞离线安装。
    - **已安装系统**：由用户显式执行一次性命令 `mote-system-config mirror select [--dry-run] [--json] [--root DIR]`（或未来设置中心按钮）；不后台重试。后续如要“网络切换时自动重排”，只能做可选的事件驱动 hook，不默认开启。
-2. **候选数据驱动**：使用标准 pacman mirrorlist 语法（`Server = https://.../$repo/os/$arch`），新增清华等镜像只需更新候选数据文件，不改探测/写配置代码。安装器把 Live 的候选列表同时写入目标 `/usr/share/mote/mirror-candidates/arch.mirrorlist`；已安装系统重新选择时优先读取该候选文件，缺失时退回当前 `/etc/pacman.d/mirrorlist`。
+2. **候选数据驱动**：使用标准 pacman mirrorlist 语法（`Server = https://.../$repo/os/$arch`），新增清华等镜像只需更新候选数据文件，不改探测/写配置代码。安装器把 Live 的候选列表同时写入目标 `/usr/share/mote/config/mirror-candidates/arch.mirrorlist`（由 `mote-session` 包拥有，避开旧安装器曾创建的未归属旧路径，升级后清理旧默认文件）；已安装系统重新选择时优先读取该候选文件，缺失时退回当前 `/etc/pacman.d/mirrorlist`。
 3. **写入仍用标准 Arch 文件**：选择结果写回 `/etc/pacman.d/mirrorlist`（保留镜像模板，按可达延迟排序，不可达候选保留在后作为回退），不引入新 daemon 协议。所有探测只做 HTTPS/HTTP `HEAD`，不登录、不上传用户数据；写入失败或全部不可达时保持原文件。
    - **CERNET 联合镜像站**：候选表与 Live 镜像表已加入 `https://mirrors.cernet.edu.cn/archlinux/$repo/os/$arch`（实测 `core.db`/`extra.db` 经 302 跳转到成员镜像后 200）。它与其他候选一样参与延迟排序；若在该网络下更快则排第一，若不可达则退到后面的回退候选，不采用单行硬编码覆盖全部回退。
    - **学校直连候选**：候选表与 Live 镜像表已加入 USTC `https://mirrors.ustc.edu.cn/archlinux/$repo/os/$arch` 与 NJU `https://mirror.nju.edu.cn/archlinux/$repo/os/$arch`（2026-12-19 实测安装器 HEAD 探测返回 200，Arch mirror status 为 active 且 completion_pct=1.0）。TUNA 当前 HEAD/GET 返回 403 且 status completion_pct≈0.83，暂不加入，待恢复后重新验证。

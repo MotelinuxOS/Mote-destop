@@ -1,6 +1,6 @@
 pkgname=mote-session
 pkgver=0.1.0
-pkgrel=9
+pkgrel=10
 pkgdesc="Mote Linux Labwc session wrapper, desktop defaults and baseline network config"
 arch=('any')
 url="https://github.com/MotelinuxOS/mote-desktop"
@@ -147,7 +147,7 @@ sha256sums=(
     'e05dfb6392c8f6b3dbfcf475fe44cb4fc389f2e2f4bb7c7017df44e3fe5a2fd3'
     '299083db73fac5729d06b696ac96c515d8c7e5a3696c56b44ed6ce23c82a60ea'
     '87bfb7d6cc3208e7228f85817dccbda4843fac02892aa859e1ab0767dbe51494'
-    '0fee03fe42e29105447fc8a75b73059a43076e8104617fc93887dbc1720cf63d'
+    '65e856cc4f2ab94837aa842c998af73cc8cf80248a3049825c17019834e4c5c2'
     '87d0ee98e39db590ce9764434fc4227b8dc07ecf1b4cf26946152730b7b91a69'
 )
 
@@ -185,7 +185,7 @@ package() {
     install -Dm644 themerc "$pkgdir/usr/share/themes/Mote/labwc/themerc"
     install -Dm644 greetd.toml "$pkgdir/usr/share/mote/config/greetd.toml"
     install -Dm644 appearance "$pkgdir/usr/share/mote/config/appearance"
-    install -Dm644 mirror-candidates "$pkgdir/usr/share/mote/mirror-candidates/arch.mirrorlist"
+    install -Dm644 mirror-candidates "$pkgdir/usr/share/mote/config/mirror-candidates/arch.mirrorlist"
     install -Dm644 mote-grid.png "$pkgdir/usr/share/mote/wallpapers/mote-grid.png"
     for name in flare frost glacier linen mist prism; do
         install -Dm644 "wallpaper-$name.png" "$pkgdir/usr/share/mote/wallpapers/$name.png"

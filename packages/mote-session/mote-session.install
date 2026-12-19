@@ -475,10 +475,27 @@ _mote_regenerate_initramfs() {
     return 0
 }
 
+_mote_cleanup_legacy_mirror_candidates() {
+    _mote_legacy=/usr/share/mote/mirror-candidates/arch.mirrorlist
+    if [ -L "$_mote_legacy" ] || [ ! -f "$_mote_legacy" ]; then
+        return 0
+    fi
+    if ! grep -q '^## Mote live environment mirrors (official Arch mirrors)$' "$_mote_legacy" 2>/dev/null; then
+        return 0
+    fi
+    if ! awk 'NF && $0 !~ /^#/ && $0 !~ /^Server = https:\/\/[^[:space:]]+\/\$repo\/os\/\$arch$/ { exit 1 }' "$_mote_legacy"; then
+        return 0
+    fi
+    rm -f "$_mote_legacy" 2>/dev/null || true
+    rmdir /usr/share/mote/mirror-candidates 2>/dev/null || true
+    return 0
+}
+
 post_install() {
     _mote_post_rc=0
     _mote_init_greetd_config || _mote_post_rc=1
     _mote_migrate_boot_configs || _mote_post_rc=1
+    _mote_cleanup_legacy_mirror_candidates
     return "$_mote_post_rc"
 }
 
@@ -487,5 +504,6 @@ post_upgrade() {
     _mote_refresh_greetd_config || _mote_post_rc=1
     _mote_migrate_boot_configs || _mote_post_rc=1
     _mote_regenerate_initramfs || _mote_post_rc=1
+    _mote_cleanup_legacy_mirror_candidates
     return "$_mote_post_rc"
 }
