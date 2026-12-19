@@ -168,6 +168,37 @@ after_rc=$(hash_file "$home/.bashrc")
 [ "$before_rc" = "$after_rc" ] || fail "user .bashrc was modified"
 [ ! -e "$config/mote" ] || fail "user XDG config was created"
 
+# P1 optional package recipe: install files only under package root paths, no home/login changes,
+# and not pulled into default meta/target/ISO closure; stage package() without makepkg.
+pkgbuild=packages/mote-bash-config/PKGBUILD
+[ -f "$pkgbuild" ] || fail "optional mote-bash-config PKGBUILD missing"
+[ -f packages/mote-bash-config/MOTE-LICENSE.txt ] || fail "optional package license missing"
+bash -n scripts/build-packages.sh || fail "build-packages.sh syntax error"
+grep -q 'mote-bash-config)' scripts/build-packages.sh || fail "build-packages missing terminal package copy branch"
+grep -q 'cp "$ROOT/terminal/mote-terminal-preview"' scripts/build-packages.sh || fail "build-packages does not copy terminal sources"
+if grep -q 'mote-bash-config' packages/mote-desktop/PKGBUILD images/archiso/mote/target-packages.x86_64 packages/mote-session/PKGBUILD; then
+    fail "optional terminal package entered default meta/target closure"
+fi
+if grep -Eq 'etc/skel|/usr/local/bin|chsh|\.bashrc' "$pkgbuild"; then fail "package recipe touches home/shell login"; fi
+pkg_src="$work/pkg-src"
+pkg_root="$work/pkg-root"
+mkdir -p "$pkg_src/terminal/common" "$pkg_src/terminal/bash" "$pkg_root"
+cp "$pkgbuild" packages/mote-bash-config/MOTE-LICENSE.txt "$pkg_src/"
+cp terminal/common/colors.sh "$pkg_src/terminal/common/"
+cp terminal/bash/mote-bash-prompt.bash "$pkg_src/terminal/bash/"
+cp terminal/mote-terminal-preview "$pkg_src/terminal/"
+bash -c 'set -e; pkgdir=$1; startdir=$2; source "$startdir/PKGBUILD"; package' _ "$pkg_root" "$pkg_src"
+for f in     "$pkg_root/usr/bin/mote-terminal-preview"     "$pkg_root/usr/share/mote/terminal/common/colors.sh"     "$pkg_root/usr/share/mote/terminal/bash/mote-bash-prompt.bash"     "$pkg_root/usr/share/licenses/mote-bash-config/MOTE-LICENSE.txt"; do
+    [ -f "$f" ] || fail "staged package missing $f"
+done
+[ -x "$pkg_root/usr/bin/mote-terminal-preview" ] || fail "staged preview not executable"
+staged=$(env HOME="$home" NO_COLOR=1 "$pkg_root/usr/bin/mote-terminal-preview" --plain)
+case "$staged" in *'Mote Terminal'*'只读'*) ;; *) fail "installed-layout preview failed: $staged" ;; esac
+# Removing the staged package directory leaves user home/config untouched.
+rm -rf "$pkg_root"
+[ "$(hash_file "$home/.bashrc")" = "$before_rc" ] || fail "package staging/removal modified user .bashrc"
+[ ! -e "$config/mote" ] || fail "package staging/removal created XDG config"
+
 # T07 harness smoke: isolated paired PTY benchmark, no user paths in summary.
 python3 -m py_compile terminal/tests/bash-terminal-bench || fail "benchmark script syntax error"
 bench_out="$work/bench-smoke"

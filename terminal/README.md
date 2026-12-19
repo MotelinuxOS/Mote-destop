@@ -1,13 +1,14 @@
 # Mote Terminal（P1 同仓试点）
 
-状态：**P1 原型，未打包、未上线**。按 [ADR 0012](../docs/decisions/0012-repository-boundaries.md) 与 [终端设计](../docs/system/terminal.md) 先在现有 `mote-desktop` 仓库验证 Bash 原生主题与只读预览；不新建 `mote-terminal` 仓，不改变任何用户的登录 Shell，不写用户 home。
+状态：**P1 原型 + 可选包配方，未上线/未发布**。按 [ADR 0012](../docs/decisions/0012-repository-boundaries.md) 与 [终端设计](../docs/system/terminal.md) 先在现有 `mote-desktop` 仓库验证 Bash 原生主题与只读预览；`packages/mote-bash-config` 仅作为可选组件试验，**不在默认 meta/target/ISO 闭包、不自动预装**。不新建 `mote-terminal` 仓，不改变任何用户的登录 Shell，不写用户 home。
 
 ## 目录
 
 - `common/colors.sh`：Grid 深色基线调色板与 `MOTE_TERMINAL_COLOR` / `NO_COLOR` / `TERM=dumb` 颜色能力规则。
 - `bash/mote-bash-prompt.bash`：可显式 `source` 的 Bash 原生提示符原型；仅交互 Bash 生效；不覆盖既有 `PROMPT_COMMAND`，检测到 Starship / oh-my-bash / bash-it / ble 等框架默认退让；不运行外部命令，不扫描 Git/语言/网络。
 - `mote-terminal-preview`：**只读**预览与 rc 片段输出；不修改 `~/.bashrc`、不写用户文件。
-- `tests/bash-terminal`：隔离 HOME 的 Bash 原型回归（T01–T05 子集 + 只读/控制字符检查）。
+- `tests/bash-terminal`：隔离 HOME 的 Bash 原型回归（T01–T05 子集 + 只读/控制字符检查 + 可选包 staging/移除检查）。
+- 可选包配方：`packages/mote-bash-config/PKGBUILD`，安装 `/usr/share/mote/terminal/{common,bash}`、只读 `/usr/bin/mote-terminal-preview` 与许可文件；`scripts/build-packages.sh` 在构包时复制仓库 `terminal/` 源；依赖仅 `bash`。
 
 ## 使用（只读）
 
@@ -23,5 +24,5 @@ terminal/mote-terminal-preview --snippet
 - 运行：`terminal/tests/bash-terminal`。
 - 覆盖：非交互 source 静默且不改 PATH/PS1/PROMPT_COMMAND/管道输出；远程 SSH 默认退让、`MOTE_TERMINAL_ALLOW_REMOTE=1` 可显式启用；root 条件检查；用户 `.bashrc`、`ZDOTDIR/.zshrc`、Fish 配置与 `STARSHIP_CONFIG` 文件摘要不变；伪 git/缺失 Starship 下提示符不调用外部命令；交互 source 两次只保留一个 hook；`PROMPT_COMMAND` 字符串/数组既有 hook 保留；Starship 框架退让；失败状态 `[exit N]`；目录名含 `$()`、反引号、控制字符时无命令执行且提示符净化；`TERM=dumb` 无颜色转义；预览只读且不改写用户文件。
 - 性能基线：`terminal/tests/bash-terminal-bench` 隔离伪终端配对 30 次，原始样本与结果见 [terminal-bash-baseline-2026-12-19](../docs/evidence/terminal-bash-baseline-2026-12-19/README.md)；本地主机配对中位差约 1.49–1.75 ms（p95 约 3.1–9.9 ms；挑战线 ≤20 ms，仅行为/局部基线，不是整机或 J1900 成绩）。
-- 未测/后续：Zsh/Fish/Starship/补全、登录 Shell 变更（T06）、J1900/Arch/Wayland 实机性能（T07 参考机）、额外进程逐项监控、Foot 模板迁移（T08，需单独评审）；不宣称整机收益或已上线。
+- 可选包生命周期：本地 staging/安装文件/移除检查通过（T05 模拟）；真实 Arch 包构建、`pacman -S`/`-R` 升级/卸载/重装（T05）、Zsh/Fish/Starship/补全、登录 Shell 变更（T06）、J1900/Arch/Wayland 实机性能（T07 参考机）、额外进程逐项监控、Foot 模板迁移（T08，需单独评审）仍 **NOT_RUN**；不宣称整机收益或已上线。
 - 打包与接入：后续按终端设计作为可选配置包接入 `/usr/share/mote/terminal/`，先完成 Bash T01–T05 完整验收再进下一步；不得把原型路径写成正式 `/usr/share` 文件归属。

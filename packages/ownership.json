@@ -5,6 +5,37 @@
   "release_root": "mote-desktop (workspace Mote-destop is a symlink and is not an input)",
   "entries": [
     {
+      "name": "mote-bash-config",
+      "repository": "mote-desktop",
+      "pkgbuild": "packages/mote-bash-config/PKGBUILD",
+      "source_inputs": [
+        "packages/mote-bash-config",
+        "terminal/common/colors.sh",
+        "terminal/bash/mote-bash-prompt.bash",
+        "terminal/mote-terminal-preview"
+      ],
+      "release_owner": "mote-desktop terminal maintainers (P1 optional package trial; not in default meta/target closure)",
+      "product_scope": "optional-component",
+      "runtime_depends": [
+        "bash"
+      ],
+      "generated_files": [
+        "/usr/bin/mote-terminal-preview",
+        "/usr/share/mote/terminal/common/colors.sh",
+        "/usr/share/mote/terminal/bash/mote-bash-prompt.bash",
+        "/usr/share/licenses/mote-bash-config/MOTE-LICENSE.txt"
+      ],
+      "license": [
+        "MIT"
+      ],
+      "tests": [
+        "terminal/tests/bash-terminal",
+        "terminal/tests/bash-terminal-bench"
+      ],
+      "rollback_candidate": "previous signed mote-bash-config retained in [mote]; removing package leaves no home files or login-shell changes",
+      "upgrade_action": "optional package only; never auto-installed by meta or default target; user installs explicitly with pacman and must opt in to source the Bash prompt read-only"
+    },
+    {
       "name": "mote-branding",
       "repository": "mote-desktop",
       "pkgbuild": "packages/mote-branding/PKGBUILD",

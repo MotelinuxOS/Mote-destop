@@ -27,6 +27,7 @@
 | `mote-screensaver` | `packages/mote-screensaver/PKGBUILD` | mote-desktop | 默认 profile（可选启用） | 屏保客户端；禁用/卸载后运行时不复装 |
 | `mote-installer` | `packages/mote-installer/PKGBUILD` | mote-desktop | Live-only | 安装器/部署；不进入已安装目标系统，保留写盘权限隔离 |
 | `mote-launcher` | `packages/mote-launcher/PKGBUILD` | mote-desktop | 可选组件 | 启动器回退；不被默认 meta 强装，用户选择保留 |
+| `mote-bash-config` | `packages/mote-bash-config/PKGBUILD` | mote-desktop | 可选组件（P1 试验） | 终端 Bash 原生提示符只读预览；仅 `bash` 依赖，不进入默认 meta/target/ISO，不写 home 或登录 Shell；真实包发布/生命周期 NOT_RUN |
 | `yay` | `packages/yay/PKGBUILD` | mote-desktop | 默认 profile 第三方 | 上游 GPL 配方；版本与 sha256 固定，回退为旧签名包 |
 | `mote-software` | `../mote-catalog/packages/mote-software/PKGBUILD` | mote-catalog | 默认 profile | **唯一配方在 Catalog**；Desktop 构建脚本仅消费冻结 Catalog 输入（见边界 C2） |
 

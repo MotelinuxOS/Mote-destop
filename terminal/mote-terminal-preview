@@ -4,8 +4,22 @@
 set -euo pipefail
 
 self_dir=$(cd "$(dirname "$0")" && pwd)
+common_file=
+for candidate in \
+    "$self_dir/common/colors.sh" \
+    "$self_dir/../share/mote/terminal/common/colors.sh" \
+    /usr/share/mote/terminal/common/colors.sh; do
+    if [ -r "$candidate" ]; then
+        common_file=$candidate
+        break
+    fi
+done
+if [ -z "$common_file" ]; then
+    printf 'mote-terminal-preview: common/colors.sh not found (repo or /usr/share/mote/terminal)\n' >&2
+    exit 1
+fi
 # shellcheck source=common/colors.sh
-source "$self_dir/common/colors.sh"
+source "$common_file"
 
 plain=0
 snippet=0
@@ -84,7 +98,8 @@ if [ "$snippet" -eq 1 ]; then
     cat <<'EOF'
 
 # 只读预览：以下内容供人工审阅后自行加入 ~/.bashrc；预览工具不会写入任何文件。
-# 原型阶段文件位于仓库 terminal/bash/；打包后的目标位置为 /usr/share/mote/terminal/bash/。
+# 可选包 mote-bash-config 安装后入口位于 /usr/share/mote/terminal/bash/；
+# 原型阶段也可从仓库 terminal/bash/ 路径手动 source。
 if [[ $- == *i* ]] && [[ -r /usr/share/mote/terminal/bash/mote-bash-prompt.bash ]]; then
     source /usr/share/mote/terminal/bash/mote-bash-prompt.bash
 fi

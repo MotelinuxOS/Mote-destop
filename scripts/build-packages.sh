@@ -89,6 +89,24 @@ for pkgdir in "$ROOT"/packages/*/; do
             )
             rm -rf -- "$work"
             ;;
+        mote-bash-config)
+            work="$BUILD_WORK/$pkgname"
+            rm -rf -- "$work"
+            mkdir -p "$work/terminal/common" "$work/terminal/bash"
+            cp "$ROOT/packages/$pkgname/PKGBUILD" "$ROOT/packages/$pkgname/MOTE-LICENSE.txt" "$work/"
+            cp "$ROOT/terminal/common/colors.sh" "$work/terminal/common/"
+            cp "$ROOT/terminal/bash/mote-bash-prompt.bash" "$work/terminal/bash/"
+            cp "$ROOT/terminal/mote-terminal-preview" "$work/terminal/"
+            sign_args=()
+            if [ -n "$SIGN_KEY" ]; then
+                sign_args=(--sign --key "$SIGN_KEY")
+            fi
+            (
+                cd "$work"
+                PKGDEST="$REPO_DIR" makepkg --cleanbuild --nodeps -f "${sign_args[@]}"
+            )
+            rm -rf -- "$work"
+            ;;
         mote-launcher|mote-settings|mote-screensaver|mote-shell)
             work="$BUILD_WORK/$pkgname"
             rm -rf -- "$work"
