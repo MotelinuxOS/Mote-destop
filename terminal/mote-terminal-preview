@@ -27,12 +27,12 @@ force_color=0
 shell=bash
 usage() {
     cat <<'EOF'
-usage: mote-terminal-preview [--shell bash|zsh] [--plain|--no-color]
+usage: mote-terminal-preview [--shell bash|zsh|fish] [--plain|--no-color]
                              [--color] [--snippet] [--help]
 
 Read-only preview of the Mote Terminal prompt palette and states.
 It never edits ~/.bashrc/~/.zshrc, login shell settings, or any user file.
-  --shell SHELL  choose bash (default) or zsh snippet/entry
+  --shell SHELL  choose bash (default), zsh or fish snippet/entry
   --plain        disable ANSI colors
   --color        force ANSI colors (overrides NO_COLOR/TERM auto)
   --snippet      print the opt-in rc lines for review (do not auto-apply)
@@ -52,7 +52,7 @@ while [ $# -gt 0 ]; do
         *) printf 'mote-terminal-preview: unknown option %s\n' "$1" >&2; usage >&2; exit 2 ;;
     esac
 done
-case "$shell" in bash|zsh) ;; *) printf 'mote-terminal-preview: unsupported shell %s (bash|zsh)\n' "$shell" >&2; exit 2 ;; esac
+case "$shell" in bash|zsh|fish) ;; *) printf 'mote-terminal-preview: unsupported shell %s (bash|zsh|fish)\n' "$shell" >&2; exit 2 ;; esac
 
 color=0
 if [ "$plain" -eq 0 ]; then
@@ -104,7 +104,17 @@ printf '\n首批仅 Bash 原生提示符；不扫描 Git/语言/网络，不运�
 printf 'Git/开发模式、Zsh、Fish、Starship 与 Foot 文件迁移属于后续批次。\n'
 
 if [ "$snippet" -eq 1 ]; then
-    if [ "$shell" = zsh ]; then
+    if [ "$shell" = fish ]; then
+        cat <<'EOF'
+
+# 只读预览：以下内容供人工审阅后自行加入 ~/.config/fish/config.fish；预览工具不会写入任何文件。
+# 可选包 mote-fish-config 安装后入口位于 /usr/share/mote/terminal/fish/；
+# 原型阶段也可从仓库 terminal/fish/ 路径手动 source。
+if status is-interactive
+    source /usr/share/mote/terminal/fish/mote-fish-prompt.fish
+end
+EOF
+    elif [ "$shell" = zsh ]; then
         cat <<'EOF'
 
 # 只读预览：以下内容供人工审阅后自行加入 ~/.zshrc；预览工具不会写入任何文件。

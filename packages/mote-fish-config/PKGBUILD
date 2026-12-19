@@ -1,0 +1,18 @@
+pkgname=mote-fish-config
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Mote Terminal optional Fish prompt configuration (opt-in, read-only)"
+arch=('any')
+url="https://github.com/MotelinuxOS/mote-desktop"
+license=('MIT')
+depends=('mote-terminal' 'fish')
+source=()
+sha256sums=()
+
+package() {
+    install -d "$pkgdir/usr/share/mote/terminal/fish" "$pkgdir/usr/share/licenses/$pkgname"
+    install -m644 "$startdir/terminal/fish/mote-fish-prompt.fish" \
+        "$pkgdir/usr/share/mote/terminal/fish/mote-fish-prompt.fish"
+    install -m644 "$startdir/MOTE-LICENSE.txt" \
+        "$pkgdir/usr/share/licenses/$pkgname/MOTE-LICENSE.txt"
+}

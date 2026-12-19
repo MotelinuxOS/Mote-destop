@@ -1,3 +1,5 @@
+> **后续更新**：已加入 `mote-fish-config` 并把 `colors.fish` 归入 `mote-terminal`（0.1.0-2）；四包验证见 [terminal-fish-package-arch-2026-12-19](../terminal-fish-package-arch-2026-12-19/README.md)。
+
 # 终端三包 Arch 构包与生命周期（ADR 0012 P1 · 2026-12-19）
 
 性质：一次性 Arch 构建机上的 P1 分包试验验证（未签名本地开发包，未发布）；不改变默认 meta/target/ISO 或用户 home/login。

@@ -5,15 +5,44 @@
   "release_root": "mote-desktop (workspace Mote-destop is a symlink and is not an input)",
   "entries": [
     {
+      "name": "mote-fish-config",
+      "repository": "mote-desktop",
+      "pkgbuild": "packages/mote-fish-config/PKGBUILD",
+      "source_inputs": [
+        "packages/mote-fish-config",
+        "terminal/fish/mote-fish-prompt.fish"
+      ],
+      "release_owner": "mote-desktop terminal maintainers (P1 optional package trial; Fish prompt config only)",
+      "product_scope": "optional-component",
+      "runtime_depends": [
+        "mote-terminal",
+        "fish"
+      ],
+      "license": [
+        "MIT"
+      ],
+      "generated_files": [
+        "/usr/share/mote/terminal/fish/mote-fish-prompt.fish",
+        "/usr/share/licenses/mote-fish-config/MOTE-LICENSE.txt"
+      ],
+      "tests": [
+        "terminal/tests/fish-terminal",
+        "terminal/tests/bash-terminal"
+      ],
+      "rollback_candidate": "previous signed mote-fish-config retained in [mote]; removing package leaves no home/universal-variable changes",
+      "upgrade_action": "optional package; requires mote-terminal and fish; never auto-installed by meta/default target; user must opt in to source the Fish prompt"
+    },
+    {
       "name": "mote-terminal",
       "repository": "mote-desktop",
       "pkgbuild": "packages/mote-terminal/PKGBUILD",
       "source_inputs": [
         "packages/mote-terminal",
         "terminal/common/colors.sh",
+        "terminal/common/colors.fish",
         "terminal/mote-terminal-preview"
       ],
-      "release_owner": "mote-desktop terminal maintainers (P1 optional package trial; common palette + read-only preview only)",
+      "release_owner": "mote-desktop terminal maintainers (P1 optional package trial; common palettes + read-only preview only)",
       "product_scope": "optional-component",
       "runtime_depends": [
         "bash"
@@ -21,6 +50,7 @@
       "generated_files": [
         "/usr/bin/mote-terminal-preview",
         "/usr/share/mote/terminal/common/colors.sh",
+        "/usr/share/mote/terminal/common/colors.fish",
         "/usr/share/licenses/mote-terminal/MOTE-LICENSE.txt"
       ],
       "license": [

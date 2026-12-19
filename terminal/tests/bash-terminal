@@ -170,7 +170,7 @@ after_rc=$(hash_file "$home/.bashrc")
 
 # P1 optional package split: common/preview, Bash and Zsh recipes install disjoint files only,
 # stay outside default meta/target/ISO closure, and do not touch home/login state.
-for pkg in mote-terminal mote-bash-config mote-zsh-config; do
+for pkg in mote-terminal mote-bash-config mote-zsh-config mote-fish-config; do
     [ -f "packages/$pkg/PKGBUILD" ] || fail "optional $pkg PKGBUILD missing"
     [ -f "packages/$pkg/MOTE-LICENSE.txt" ] || fail "optional $pkg license missing"
     if grep -q "$pkg" packages/mote-desktop/PKGBUILD images/archiso/mote/target-packages.x86_64 packages/mote-session/PKGBUILD; then
@@ -181,18 +181,19 @@ for pkg in mote-terminal mote-bash-config mote-zsh-config; do
     fi
 done
 bash -n scripts/build-packages.sh || fail "build-packages.sh syntax error"
-grep -q 'mote-terminal|mote-bash-config|mote-zsh-config)' scripts/build-packages.sh || fail "build-packages missing terminal package copy branch"
+grep -q 'mote-terminal|mote-bash-config|mote-zsh-config|mote-fish-config)' scripts/build-packages.sh || fail "build-packages missing terminal package copy branch"
 grep -q 'cp -a "$ROOT/terminal/common" "$ROOT/terminal/bash" "$ROOT/terminal/zsh"' scripts/build-packages.sh || fail "build-packages does not copy terminal sources"
+grep -q '"$ROOT/terminal/fish"' scripts/build-packages.sh || fail "build-packages does not copy fish sources"
 stage_package() {
     local name=$1 src="$work/stage-src-$1" root="$work/stage-root-$1"
     mkdir -p "$src/terminal" "$root"
     cp "packages/$name/PKGBUILD" "packages/$name/MOTE-LICENSE.txt" "$src/"
-    cp -a terminal/common terminal/bash terminal/zsh terminal/mote-terminal-preview "$src/terminal/"
+    cp -a terminal/common terminal/bash terminal/zsh terminal/fish terminal/mote-terminal-preview "$src/terminal/"
     bash -c 'set -e; pkgdir=$1; startdir=$2; source "$startdir/PKGBUILD"; package' _ "$root" "$src"
 }
 stage_package mote-terminal
 term_root="$work/stage-root-mote-terminal"
-for f in "$term_root/usr/bin/mote-terminal-preview" "$term_root/usr/share/mote/terminal/common/colors.sh" "$term_root/usr/share/licenses/mote-terminal/MOTE-LICENSE.txt"; do
+for f in "$term_root/usr/bin/mote-terminal-preview" "$term_root/usr/share/mote/terminal/common/colors.sh" "$term_root/usr/share/mote/terminal/common/colors.fish" "$term_root/usr/share/licenses/mote-terminal/MOTE-LICENSE.txt"; do
     [ -f "$f" ] || fail "staged mote-terminal missing $f"
 done
 [ -x "$term_root/usr/bin/mote-terminal-preview" ] || fail "staged preview not executable"
@@ -201,7 +202,9 @@ staged=$(env HOME="$home" NO_COLOR=1 "$term_root/usr/bin/mote-terminal-preview" 
 case "$staged" in *'Mote Terminal'*'只读'*) ;; *) fail "installed-layout preview failed: $staged" ;; esac
 zsnippet=$(env HOME="$home" NO_COLOR=1 "$term_root/usr/bin/mote-terminal-preview" --shell zsh --plain --snippet)
 case "$zsnippet" in *zsh*mote-zsh-prompt.zsh*) ;; *) fail "Zsh preview snippet missing" ;; esac
-if "$term_root/usr/bin/mote-terminal-preview" --shell fish --plain >/dev/null 2>&1; then fail "preview accepted unsupported shell"; fi
+fsnippet=$(env HOME="$home" NO_COLOR=1 "$term_root/usr/bin/mote-terminal-preview" --shell fish --plain --snippet)
+case "$fsnippet" in *fish*mote-fish-prompt.fish*) ;; *) fail "Fish preview snippet missing" ;; esac
+if "$term_root/usr/bin/mote-terminal-preview" --shell nu --plain >/dev/null 2>&1; then fail "preview accepted unsupported shell"; fi
 stage_package mote-bash-config
 bash_root="$work/stage-root-mote-bash-config"
 [ -f "$bash_root/usr/share/mote/terminal/bash/mote-bash-prompt.bash" ] || fail "staged bash config missing prompt"
@@ -215,7 +218,14 @@ zsh_root="$work/stage-root-mote-zsh-config"
 [ -f "$zsh_root/usr/share/licenses/mote-zsh-config/MOTE-LICENSE.txt" ] || fail "staged zsh config missing license"
 [ ! -e "$zsh_root/usr/bin/mote-terminal-preview" ] || fail "zsh config duplicates common preview"
 [ ! -e "$zsh_root/usr/share/mote/terminal/bash/mote-bash-prompt.bash" ] || fail "zsh config duplicates bash prompt"
-rm -rf "$term_root" "$bash_root" "$zsh_root" "$work"/stage-src-*
+stage_package mote-fish-config
+fish_root="$work/stage-root-mote-fish-config"
+[ -f "$fish_root/usr/share/mote/terminal/fish/mote-fish-prompt.fish" ] || fail "staged fish config missing prompt"
+[ -f "$fish_root/usr/share/licenses/mote-fish-config/MOTE-LICENSE.txt" ] || fail "staged fish config missing license"
+[ ! -e "$fish_root/usr/bin/mote-terminal-preview" ] || fail "fish config duplicates common preview"
+[ ! -e "$fish_root/usr/share/mote/terminal/common/colors.fish" ] || fail "fish config duplicates common palette"
+[ ! -e "$fish_root/usr/share/mote/terminal/bash/mote-bash-prompt.bash" ] || fail "fish config duplicates bash prompt"
+rm -rf "$term_root" "$bash_root" "$zsh_root" "$fish_root" "$work"/stage-src-*
 [ "$(hash_file "$home/.bashrc")" = "$before_rc" ] || fail "package staging/removal modified user .bashrc"
 [ ! -e "$config/mote" ] || fail "package staging/removal created XDG config"
 

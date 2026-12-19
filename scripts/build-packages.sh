@@ -89,13 +89,13 @@ for pkgdir in "$ROOT"/packages/*/; do
             )
             rm -rf -- "$work"
             ;;
-        mote-terminal|mote-bash-config|mote-zsh-config)
+        mote-terminal|mote-bash-config|mote-zsh-config|mote-fish-config)
             work="$BUILD_WORK/$pkgname"
             rm -rf -- "$work"
             mkdir -p "$work/terminal"
             cp "$ROOT/packages/$pkgname/PKGBUILD" "$ROOT/packages/$pkgname/MOTE-LICENSE.txt" "$work/"
             cp -a "$ROOT/terminal/common" "$ROOT/terminal/bash" "$ROOT/terminal/zsh" \
-                "$ROOT/terminal/mote-terminal-preview" "$work/terminal/"
+                "$ROOT/terminal/fish" "$ROOT/terminal/mote-terminal-preview" "$work/terminal/"
             sign_args=()
             if [ -n "$SIGN_KEY" ]; then
                 sign_args=(--sign --key "$SIGN_KEY")
