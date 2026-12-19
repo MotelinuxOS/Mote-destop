@@ -24,15 +24,18 @@ source "$common_file"
 plain=0
 snippet=0
 force_color=0
+shell=bash
 usage() {
     cat <<'EOF'
-usage: mote-terminal-preview [--plain|--no-color] [--color] [--snippet] [--help]
+usage: mote-terminal-preview [--shell bash|zsh] [--plain|--no-color]
+                             [--color] [--snippet] [--help]
 
-Read-only preview of the first-batch Mote Bash prompt palette and states.
-It never edits ~/.bashrc, login shell settings, or any user file.
+Read-only preview of the Mote Terminal prompt palette and states.
+It never edits ~/.bashrc/~/.zshrc, login shell settings, or any user file.
+  --shell SHELL  choose bash (default) or zsh snippet/entry
   --plain        disable ANSI colors
   --color        force ANSI colors (overrides NO_COLOR/TERM auto)
-  --snippet      print the opt-in Bash rc lines for review (do not auto-apply)
+  --snippet      print the opt-in rc lines for review (do not auto-apply)
 EOF
 }
 while [ $# -gt 0 ]; do
@@ -40,10 +43,16 @@ while [ $# -gt 0 ]; do
         --plain|--no-color) plain=1; shift ;;
         --color|--force-color) force_color=1; shift ;;
         --snippet) snippet=1; shift ;;
+        --shell)
+            [ $# -ge 2 ] || { printf 'mote-terminal-preview: --shell needs bash or zsh\n' >&2; exit 2; }
+            shell=$2; shift 2 ;;
+        --shell=*)
+            shell=${1#--shell=}; shift ;;
         -h|--help) usage; exit 0 ;;
         *) printf 'mote-terminal-preview: unknown option %s\n' "$1" >&2; usage >&2; exit 2 ;;
     esac
 done
+case "$shell" in bash|zsh) ;; *) printf 'mote-terminal-preview: unsupported shell %s (bash|zsh)\n' "$shell" >&2; exit 2 ;; esac
 
 color=0
 if [ "$plain" -eq 0 ]; then
@@ -81,7 +90,7 @@ sgr() {
     fi
 }
 
-printf '%sMote Terminal · Bash 主题预览（只读，未修改任何文件）%s\n' "$(sgr accent)" "$(sgr reset)"
+printf '%sMote Terminal · %s 主题预览（只读，未修改任何文件）%s\n' "$(sgr accent)" "$shell" "$(sgr reset)"
 printf '%sPalette: %s · bg=%s fg=%s accent=%s path=%s error=%s%s\n' \
     "$(sgr fg)" "$MOTE_TERMINAL_PALETTE_ID" "$MOTE_TERMINAL_HEX_BG" "$MOTE_TERMINAL_HEX_FG" \
     "$MOTE_TERMINAL_HEX_ACCENT" "$MOTE_TERMINAL_HEX_PATH" "$MOTE_TERMINAL_HEX_ERROR" "$(sgr reset)"
@@ -95,7 +104,18 @@ printf '\n首批仅 Bash 原生提示符；不扫描 Git/语言/网络，不运�
 printf 'Git/开发模式、Zsh、Fish、Starship 与 Foot 文件迁移属于后续批次。\n'
 
 if [ "$snippet" -eq 1 ]; then
-    cat <<'EOF'
+    if [ "$shell" = zsh ]; then
+        cat <<'EOF'
+
+# 只读预览：以下内容供人工审阅后自行加入 ~/.zshrc；预览工具不会写入任何文件。
+# 可选包 mote-zsh-config 安装后入口位于 /usr/share/mote/terminal/zsh/；
+# 原型阶段也可从仓库 terminal/zsh/ 路径手动 source。
+if [[ -o interactive ]] && [[ -r /usr/share/mote/terminal/zsh/mote-zsh-prompt.zsh ]]; then
+    source /usr/share/mote/terminal/zsh/mote-zsh-prompt.zsh
+fi
+EOF
+    else
+        cat <<'EOF'
 
 # 只读预览：以下内容供人工审阅后自行加入 ~/.bashrc；预览工具不会写入任何文件。
 # 可选包 mote-bash-config 安装后入口位于 /usr/share/mote/terminal/bash/；
@@ -104,4 +124,5 @@ if [[ $- == *i* ]] && [[ -r /usr/share/mote/terminal/bash/mote-bash-prompt.bash 
     source /usr/share/mote/terminal/bash/mote-bash-prompt.bash
 fi
 EOF
+    fi
 fi

@@ -5,16 +5,15 @@
   "release_root": "mote-desktop (workspace Mote-destop is a symlink and is not an input)",
   "entries": [
     {
-      "name": "mote-bash-config",
+      "name": "mote-terminal",
       "repository": "mote-desktop",
-      "pkgbuild": "packages/mote-bash-config/PKGBUILD",
+      "pkgbuild": "packages/mote-terminal/PKGBUILD",
       "source_inputs": [
-        "packages/mote-bash-config",
+        "packages/mote-terminal",
         "terminal/common/colors.sh",
-        "terminal/bash/mote-bash-prompt.bash",
         "terminal/mote-terminal-preview"
       ],
-      "release_owner": "mote-desktop terminal maintainers (P1 optional package trial; not in default meta/target closure)",
+      "release_owner": "mote-desktop terminal maintainers (P1 optional package trial; common palette + read-only preview only)",
       "product_scope": "optional-component",
       "runtime_depends": [
         "bash"
@@ -22,6 +21,33 @@
       "generated_files": [
         "/usr/bin/mote-terminal-preview",
         "/usr/share/mote/terminal/common/colors.sh",
+        "/usr/share/licenses/mote-terminal/MOTE-LICENSE.txt"
+      ],
+      "license": [
+        "MIT"
+      ],
+      "tests": [
+        "terminal/tests/bash-terminal",
+        "terminal/tests/zsh-terminal"
+      ],
+      "rollback_candidate": "previous signed mote-terminal retained in [mote]; removing package leaves no home files or login-shell changes",
+      "upgrade_action": "optional package only; never auto-installed by meta/default target; user installs explicitly with pacman"
+    },
+    {
+      "name": "mote-bash-config",
+      "repository": "mote-desktop",
+      "pkgbuild": "packages/mote-bash-config/PKGBUILD",
+      "source_inputs": [
+        "packages/mote-bash-config",
+        "terminal/bash/mote-bash-prompt.bash"
+      ],
+      "release_owner": "mote-desktop terminal maintainers (P1 optional package trial; Bash prompt config only)",
+      "product_scope": "optional-component",
+      "runtime_depends": [
+        "mote-terminal",
+        "bash"
+      ],
+      "generated_files": [
         "/usr/share/mote/terminal/bash/mote-bash-prompt.bash",
         "/usr/share/licenses/mote-bash-config/MOTE-LICENSE.txt"
       ],
@@ -29,11 +55,38 @@
         "MIT"
       ],
       "tests": [
-        "terminal/tests/bash-terminal",
-        "terminal/tests/bash-terminal-bench"
+        "terminal/tests/bash-terminal"
       ],
       "rollback_candidate": "previous signed mote-bash-config retained in [mote]; removing package leaves no home files or login-shell changes",
-      "upgrade_action": "optional package only; never auto-installed by meta or default target; user installs explicitly with pacman and must opt in to source the Bash prompt read-only"
+      "upgrade_action": "optional package; requires mote-terminal; never auto-installed by meta/default target; user must opt in to source the Bash prompt"
+    },
+    {
+      "name": "mote-zsh-config",
+      "repository": "mote-desktop",
+      "pkgbuild": "packages/mote-zsh-config/PKGBUILD",
+      "source_inputs": [
+        "packages/mote-zsh-config",
+        "terminal/zsh/mote-zsh-prompt.zsh"
+      ],
+      "release_owner": "mote-desktop terminal maintainers (P1 optional package trial; Zsh prompt config only)",
+      "product_scope": "optional-component",
+      "runtime_depends": [
+        "mote-terminal",
+        "zsh"
+      ],
+      "generated_files": [
+        "/usr/share/mote/terminal/zsh/mote-zsh-prompt.zsh",
+        "/usr/share/licenses/mote-zsh-config/MOTE-LICENSE.txt"
+      ],
+      "license": [
+        "MIT"
+      ],
+      "tests": [
+        "terminal/tests/zsh-terminal",
+        "terminal/tests/bash-terminal"
+      ],
+      "rollback_candidate": "previous signed mote-zsh-config retained in [mote]; removing package leaves no home files or login-shell changes",
+      "upgrade_action": "optional package; requires mote-terminal and zsh; never auto-installed by meta/default target; user must opt in to source the Zsh prompt"
     },
     {
       "name": "mote-branding",

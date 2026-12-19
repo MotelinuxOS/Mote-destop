@@ -1,0 +1,16 @@
+pkgname=mote-zsh-config
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Mote Terminal optional Zsh prompt configuration (opt-in, read-only)"
+arch=('any')
+url="https://github.com/MotelinuxOS/mote-desktop"
+license=('MIT')
+depends=('mote-terminal' 'zsh')
+source=()
+sha256sums=()
+
+package() {
+    install -d "$pkgdir/usr/share/mote/terminal/zsh" "$pkgdir/usr/share/licenses/$pkgname"
+    install -m644 "$startdir/terminal/zsh/mote-zsh-prompt.zsh"         "$pkgdir/usr/share/mote/terminal/zsh/mote-zsh-prompt.zsh"
+    install -m644 "$startdir/MOTE-LICENSE.txt"         "$pkgdir/usr/share/licenses/$pkgname/MOTE-LICENSE.txt"
+}

@@ -1,3 +1,5 @@
+> **历史说明**：本记录针对分包前的 `mote-bash-config` 原型配方；后续 P1 已拆为 `mote-terminal`（公共调色板/预览）、`mote-bash-config`、`mote-zsh-config` 三包，新验证见 [terminal-split-arch-2026-12-19](../terminal-split-arch-2026-12-19/README.md)。本文保留为历史证据。
+
 # `mote-bash-config` Arch 构包与 pacman 生命周期（ADR 0012 P1 · T05 局部）
 
 性质：**一次性 Arch 构建机上的可选包生命周期实测**；不是发布候选验收，不涉及仓库发布或默认系统变更。

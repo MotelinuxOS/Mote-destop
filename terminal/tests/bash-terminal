@@ -168,34 +168,54 @@ after_rc=$(hash_file "$home/.bashrc")
 [ "$before_rc" = "$after_rc" ] || fail "user .bashrc was modified"
 [ ! -e "$config/mote" ] || fail "user XDG config was created"
 
-# P1 optional package recipe: install files only under package root paths, no home/login changes,
-# and not pulled into default meta/target/ISO closure; stage package() without makepkg.
-pkgbuild=packages/mote-bash-config/PKGBUILD
-[ -f "$pkgbuild" ] || fail "optional mote-bash-config PKGBUILD missing"
-[ -f packages/mote-bash-config/MOTE-LICENSE.txt ] || fail "optional package license missing"
-bash -n scripts/build-packages.sh || fail "build-packages.sh syntax error"
-grep -q 'mote-bash-config)' scripts/build-packages.sh || fail "build-packages missing terminal package copy branch"
-grep -q 'cp "$ROOT/terminal/mote-terminal-preview"' scripts/build-packages.sh || fail "build-packages does not copy terminal sources"
-if grep -q 'mote-bash-config' packages/mote-desktop/PKGBUILD images/archiso/mote/target-packages.x86_64 packages/mote-session/PKGBUILD; then
-    fail "optional terminal package entered default meta/target closure"
-fi
-if grep -Eq 'etc/skel|/usr/local/bin|chsh|\.bashrc' "$pkgbuild"; then fail "package recipe touches home/shell login"; fi
-pkg_src="$work/pkg-src"
-pkg_root="$work/pkg-root"
-mkdir -p "$pkg_src/terminal/common" "$pkg_src/terminal/bash" "$pkg_root"
-cp "$pkgbuild" packages/mote-bash-config/MOTE-LICENSE.txt "$pkg_src/"
-cp terminal/common/colors.sh "$pkg_src/terminal/common/"
-cp terminal/bash/mote-bash-prompt.bash "$pkg_src/terminal/bash/"
-cp terminal/mote-terminal-preview "$pkg_src/terminal/"
-bash -c 'set -e; pkgdir=$1; startdir=$2; source "$startdir/PKGBUILD"; package' _ "$pkg_root" "$pkg_src"
-for f in     "$pkg_root/usr/bin/mote-terminal-preview"     "$pkg_root/usr/share/mote/terminal/common/colors.sh"     "$pkg_root/usr/share/mote/terminal/bash/mote-bash-prompt.bash"     "$pkg_root/usr/share/licenses/mote-bash-config/MOTE-LICENSE.txt"; do
-    [ -f "$f" ] || fail "staged package missing $f"
+# P1 optional package split: common/preview, Bash and Zsh recipes install disjoint files only,
+# stay outside default meta/target/ISO closure, and do not touch home/login state.
+for pkg in mote-terminal mote-bash-config mote-zsh-config; do
+    [ -f "packages/$pkg/PKGBUILD" ] || fail "optional $pkg PKGBUILD missing"
+    [ -f "packages/$pkg/MOTE-LICENSE.txt" ] || fail "optional $pkg license missing"
+    if grep -q "$pkg" packages/mote-desktop/PKGBUILD images/archiso/mote/target-packages.x86_64 packages/mote-session/PKGBUILD; then
+        fail "optional terminal package $pkg entered default meta/target closure"
+    fi
+    if grep -Eq 'etc/skel|/usr/local/bin|chsh|\.bashrc|\.zshrc' "packages/$pkg/PKGBUILD"; then
+        fail "package recipe $pkg touches home/shell login"
+    fi
 done
-[ -x "$pkg_root/usr/bin/mote-terminal-preview" ] || fail "staged preview not executable"
-staged=$(env HOME="$home" NO_COLOR=1 "$pkg_root/usr/bin/mote-terminal-preview" --plain)
+bash -n scripts/build-packages.sh || fail "build-packages.sh syntax error"
+grep -q 'mote-terminal|mote-bash-config|mote-zsh-config)' scripts/build-packages.sh || fail "build-packages missing terminal package copy branch"
+grep -q 'cp -a "$ROOT/terminal/common" "$ROOT/terminal/bash" "$ROOT/terminal/zsh"' scripts/build-packages.sh || fail "build-packages does not copy terminal sources"
+stage_package() {
+    local name=$1 src="$work/stage-src-$1" root="$work/stage-root-$1"
+    mkdir -p "$src/terminal" "$root"
+    cp "packages/$name/PKGBUILD" "packages/$name/MOTE-LICENSE.txt" "$src/"
+    cp -a terminal/common terminal/bash terminal/zsh terminal/mote-terminal-preview "$src/terminal/"
+    bash -c 'set -e; pkgdir=$1; startdir=$2; source "$startdir/PKGBUILD"; package' _ "$root" "$src"
+}
+stage_package mote-terminal
+term_root="$work/stage-root-mote-terminal"
+for f in "$term_root/usr/bin/mote-terminal-preview" "$term_root/usr/share/mote/terminal/common/colors.sh" "$term_root/usr/share/licenses/mote-terminal/MOTE-LICENSE.txt"; do
+    [ -f "$f" ] || fail "staged mote-terminal missing $f"
+done
+[ -x "$term_root/usr/bin/mote-terminal-preview" ] || fail "staged preview not executable"
+[ ! -e "$term_root/usr/share/mote/terminal/bash/mote-bash-prompt.bash" ] || fail "mote-terminal owns bash prompt"
+staged=$(env HOME="$home" NO_COLOR=1 "$term_root/usr/bin/mote-terminal-preview" --plain)
 case "$staged" in *'Mote Terminal'*'只读'*) ;; *) fail "installed-layout preview failed: $staged" ;; esac
-# Removing the staged package directory leaves user home/config untouched.
-rm -rf "$pkg_root"
+zsnippet=$(env HOME="$home" NO_COLOR=1 "$term_root/usr/bin/mote-terminal-preview" --shell zsh --plain --snippet)
+case "$zsnippet" in *zsh*mote-zsh-prompt.zsh*) ;; *) fail "Zsh preview snippet missing" ;; esac
+if "$term_root/usr/bin/mote-terminal-preview" --shell fish --plain >/dev/null 2>&1; then fail "preview accepted unsupported shell"; fi
+stage_package mote-bash-config
+bash_root="$work/stage-root-mote-bash-config"
+[ -f "$bash_root/usr/share/mote/terminal/bash/mote-bash-prompt.bash" ] || fail "staged bash config missing prompt"
+[ -f "$bash_root/usr/share/licenses/mote-bash-config/MOTE-LICENSE.txt" ] || fail "staged bash config missing license"
+[ ! -e "$bash_root/usr/bin/mote-terminal-preview" ] || fail "bash config duplicates common preview"
+[ ! -e "$bash_root/usr/share/mote/terminal/common/colors.sh" ] || fail "bash config duplicates common palette"
+[ ! -e "$bash_root/usr/share/mote/terminal/zsh/mote-zsh-prompt.zsh" ] || fail "bash config duplicates zsh prompt"
+stage_package mote-zsh-config
+zsh_root="$work/stage-root-mote-zsh-config"
+[ -f "$zsh_root/usr/share/mote/terminal/zsh/mote-zsh-prompt.zsh" ] || fail "staged zsh config missing prompt"
+[ -f "$zsh_root/usr/share/licenses/mote-zsh-config/MOTE-LICENSE.txt" ] || fail "staged zsh config missing license"
+[ ! -e "$zsh_root/usr/bin/mote-terminal-preview" ] || fail "zsh config duplicates common preview"
+[ ! -e "$zsh_root/usr/share/mote/terminal/bash/mote-bash-prompt.bash" ] || fail "zsh config duplicates bash prompt"
+rm -rf "$term_root" "$bash_root" "$zsh_root" "$work"/stage-src-*
 [ "$(hash_file "$home/.bashrc")" = "$before_rc" ] || fail "package staging/removal modified user .bashrc"
 [ ! -e "$config/mote" ] || fail "package staging/removal created XDG config"
 
