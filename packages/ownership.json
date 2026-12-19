@@ -773,6 +773,15 @@
       "status": "p3-source-established",
       "evidence": "docs/evidence/terminal-source-repo-2026-12-19/README.md",
       "resolution": "Independent source repo MotelinuxOS/mote-terminal commit 0aad349 created for terminal source/tests only; recipes and release ownership remain in mote-desktop until P4 handoff. Clean source tests and old/new five-package builds match in file list/content; no dual publishing or forced installs."
+    },
+    {
+      "id": "terminal-recipe-p4",
+      "kind": "recipe-handoff-pilot",
+      "package": "mote-bash-config",
+      "owner_entry": "../mote-packages/packages/mote-bash-config/PKGBUILD",
+      "status": "isolated-pilot-verified",
+      "evidence": "docs/evidence/terminal-recipe-p4-2026-12-19/README.md",
+      "resolution": "First non-critical recipe pilot in MotelinuxOS/mote-packages commit 226d5dc consumes clean mote-terminal source; old Desktop recipe remains sole production publisher. Old/new 0.1.0-2 contents match except url metadata; temporary 0.1.0-3 upgrade path passed. Production writer freeze/signing switch and [mote] repository change remain NOT_RUN."
     }
   ]
 }

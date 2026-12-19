@@ -51,6 +51,12 @@
 - 旧组合（Desktop `terminal/` + Desktop 配方）与新组合（`mote-terminal` 源覆盖 + Desktop 配方）在 Arch 构建机从干净目录构建五个终端包，文件清单与非元数据文件内容一致；用户仍不被强装，包不在默认 meta/target/ISO。
 - 配方所有权仍归 Desktop，P4 再按“一次只变一个主要边界”迁移；在此之前旧 Desktop 源与配方仍是事实源。证据见 [terminal-source-repo-2026-12-19](../evidence/terminal-source-repo-2026-12-19/README.md)。
 
+## 3.2 P4 首个配方试点（隔离测试端，未切正式发布）
+
+- `MotelinuxOS/mote-packages`（提交 `226d5dc`）已建立 `mote-bash-config` 测试端配方；旧 Desktop 配方仍是唯一正式发布者。
+- Arch 构建机从干净 `mote-terminal` 源与测试端配方构建的 `0.1.0-2` 与旧端产物文件清单/内容一致（仅 `url` 元数据不同）；临时 `0.1.0-3` 修复候选可完成旧版 `0.1.0-2` 直升、文件检查与卸载清理。
+- 未冻结旧端写权限、未启用新端签名/发布或改 `[mote]` 仓库；正式 P4 切换仍待审批与发布候选验收。证据见 [terminal-recipe-p4-2026-12-19](../evidence/terminal-recipe-p4-2026-12-19/README.md)。
+
 ## 4. 下一步（不越过提案边界）
 
 1. C4 已生成只读哈希清点；仍需决定 alpha 资源母版/导出责任人与逐文件许可，并核对 C1 两套 `mote-branding` 配方差异；这是 P4 物理拆分的前提。
