@@ -84,6 +84,16 @@ for item in r["inputs"]:
 assert r["inputs"][0]["pinned_ref"] in (sys.argv[2], sys.argv[3])
 print("ok")
 PY
+identity_src=$("$tool" identity source --root-repository MotelinuxOS/mote-desktop \
+    --root-commit "$(git -C "$v2/app" rev-parse HEAD)" --lock "$v2/app/mote.lock")
+python3 - "$tmp/shadow1.json" "$identity_src" <<'PY'
+import json, sys
+r = json.load(open(sys.argv[1])); ident = json.loads(sys.argv[2])
+assert ident["kind"] == "source_id"
+assert ident["id"] == r["source_id"], (ident["id"], r["source_id"])
+assert ident["canonical"]["source_version"] == "mote-source-v2"
+print("ok")
+PY
 
 # L02: different input enumeration order yields same plan; raw lock bytes change source_id.
 cat > "$v2/order.lock" <<EOF
@@ -115,6 +125,14 @@ assert a["source_id"] != b["source_id"]
 print("ok")
 PY
 commit_lock "$lock_base" restore-base
+frozen_out=$(shadow --frozen)
+python3 - "$frozen_out" <<'PY'
+import json, sys
+r = json.loads(sys.argv[1])
+assert r["frozen"] is True and r["ok"] is True and r["overall_decision"] == "keep"
+assert all(i["status"] == "ok" for i in r["inputs"])
+print("ok")
+PY
 
 # L03: missing commit/tree mismatch/dirty/identity/root self-reference are blocked.
 sed "s/$branding_ref/0000000000000000000000000000000000000000/" "$lock_base" > "$v2/bad-ref.lock"
@@ -158,6 +176,32 @@ assert r["overall_decision"] == "test-before-bump" and r["ok"] is True
 print("ok")
 PY
 git -C "$v2/mote-branding" reset -q --hard "$branding_ref"
+
+# L05: two changed inputs sharing one consumer record combined-test requirement (compat build still NOT_RUN).
+cat > "$v2/shared-map.json" <<'EOF'
+{
+  "version": 1,
+  "rules": [
+    {"repository": "MotelinuxOS/mote-catalog", "pattern": "^src/", "consumers": ["shared-api"], "tests": ["tests/shared-api"]},
+    {"repository": "MotelinuxOS/mote-branding", "pattern": "^branding/", "consumers": ["shared-api"], "tests": ["tests/shared-api"]}
+  ]
+}
+EOF
+printf 'pub fn shared_change() {}\n' >> "$v2/mote-catalog/src/lib.rs"
+git -C "$v2/mote-catalog" commit -qam shared-catalog
+printf '<svg>shared</svg>\n' > "$v2/mote-branding/branding/icons/shared.svg"
+git -C "$v2/mote-branding" add . && git -C "$v2/mote-branding" commit -qm shared-branding
+shared_out=$(shadow --map "$v2/shared-map.json")
+python3 - "$shared_out" <<'PY'
+import json, sys
+r = json.loads(sys.argv[1])
+assert r["combined_test_required"] is True
+assert r["shared_consumers"] == [{"consumer": "shared-api", "inputs": ["mote-branding", "mote-catalog"]}], r["shared_consumers"]
+assert r["overall_decision"] == "test-before-bump"
+print("ok")
+PY
+git -C "$v2/mote-branding" reset -q --hard "$branding_ref"
+git -C "$v2/mote-catalog" reset -q --hard "$catalog_ref"
 
 # L06: unknown path manual-review, rename covers both ends, mapping cycle blocks.
 printf 'mystery\n' > "$v2/mote-catalog/mystery.txt"
@@ -214,6 +258,44 @@ assert c["status"] == "drift"
 assert "src/lib.rs" in c["changed"]
 print("ok")
 PY
+if shadow --frozen >/dev/null 2>&1; then fail "frozen shadow accepted drifted input"; fi
 
-# L08/L09/L10 remain deferred: build_id/toolchain, capsule restore, root migration are not in this shadow slice.
-echo "OK: mote-lock v2 shadow fixtures (L01-L07 subset)"
+# L08 identity vectors: canonical source_id/build_id/artifact_digest are pinned cross-tool values.
+python3 - "$tool" "$root/tests/vectors/source-lock-v2-identity.json" <<'PY'
+import hashlib, json, subprocess, sys, tempfile
+from pathlib import Path
+tool, vector_path = sys.argv[1], sys.argv[2]
+vec = json.load(open(vector_path))
+if vec.get("schema") != 1:
+    raise SystemExit("vector schema mismatch")
+with tempfile.TemporaryDirectory() as td:
+    lock = Path(td) / "identity.lock"
+    lock.write_text(vec["source"]["lock_content_utf8"], encoding="utf-8")
+    if hashlib.sha256(lock.read_bytes()).hexdigest() != vec["source"]["lock_sha256"]:
+        raise SystemExit("vector lock sha mismatch")
+    src = json.loads(subprocess.check_output([
+        tool, "identity", "source",
+        "--root-repository", vec["source"]["root_repository"],
+        "--root-commit", vec["source"]["root_commit"],
+        "--lock", str(lock),
+    ], text=True))
+    assert src["id"] == vec["source"]["expected_source_id"], src
+    b = vec["build"]
+    build = json.loads(subprocess.check_output([
+        tool, "identity", "build",
+        "--source-id", b["source_id"], "--architecture", b["architecture"],
+        "--profile", b["profile"], "--toolchain", b["toolchain"],
+        "--build-params-sha256", b["build_params_sha256"],
+        "--dependency-manifest-sha256", b["dependency_manifest_sha256"],
+    ], text=True))
+    assert build["id"] == b["expected_build_id"], build
+    art = Path(td) / "artifact.bin"
+    art.write_text(vec["artifact"]["content_utf8"], encoding="utf-8")
+    got = json.loads(subprocess.check_output([tool, "identity", "artifact", str(art)], text=True))
+    assert got["sha256"] == vec["artifact"]["expected_sha256"]
+    assert got["bytes"] == vec["artifact"]["bytes"]
+print("ok")
+PY
+
+# L09/L10 remain deferred: capsule multi-input restore and root migration are not in this slice.
+echo "OK: mote-lock v2 shadow fixtures (L01-L08 partial; L09-L10 deferred)"

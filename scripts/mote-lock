@@ -12,7 +12,10 @@ Commands:
   mote-lock plan
   mote-lock update <name> --dir DIR [--repository OWNER/REPO] [--path REL] [--lock FILE]
   mote-lock hash <dir> [ref]
-  mote-lock shadow [--map FILE]
+  mote-lock shadow [--map FILE] [--frozen]
+  mote-lock identity source --root-repository R --root-commit C --lock FILE
+  mote-lock identity build --source-id S --architecture A --profile P --toolchain T --build-params-sha256 B --dependency-manifest-sha256 D
+  mote-lock identity artifact FILE
 
 The tree digest is SHA-256 over sorted `mode type object path` lines from
 `git ls-tree -r --full-tree <ref>`, independent of checkout time.
@@ -425,6 +428,68 @@ def command_hash(args: argparse.Namespace) -> int:
 
 
 
+# --- ADR 0012 P2: canonical identity helpers ---
+SOURCE_VERSION_MARKER = "mote-source-v2"
+BUILD_ID_VERSION_MARKER = "mote-build-v2"
+
+
+def canonical_json_bytes(value: object) -> bytes:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def require_sha256_hex(value: str, label: str) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
+        fail(f"{label} must be 64-char lowercase SHA-256: {value!r}")
+    return value
+
+
+def compute_source_id(root_repository: str, root_commit: str, lock_sha256: str) -> tuple[str, dict]:
+    if not isinstance(root_repository, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", root_repository):
+        fail(f"invalid root repository: {root_repository!r}")
+    if not isinstance(root_commit, str) or not re.fullmatch(r"[0-9a-f]{40}", root_commit):
+        fail(f"root commit must be a 40-char lowercase SHA: {root_commit!r}")
+    require_sha256_hex(lock_sha256, "lock_sha256")
+    payload = {
+        "lock_sha256": lock_sha256,
+        "root_commit": root_commit,
+        "root_repository": root_repository,
+        "source_version": SOURCE_VERSION_MARKER,
+    }
+    return hashlib.sha256(canonical_json_bytes(payload)).hexdigest(), payload
+
+
+def compute_build_id(source_id: str, architecture: str, profile: str, toolchain: str,
+                     build_params_sha256: str, dependency_manifest_sha256: str) -> tuple[str, dict]:
+    require_sha256_hex(source_id, "source_id")
+    require_sha256_hex(build_params_sha256, "build_params_sha256")
+    require_sha256_hex(dependency_manifest_sha256, "dependency_manifest_sha256")
+    for label, value in (("architecture", architecture), ("profile", profile), ("toolchain", toolchain)):
+        if not isinstance(value, str) or not value.strip():
+            fail(f"{label} must be a non-empty string")
+    payload = {
+        "architecture": architecture,
+        "build_id_version": BUILD_ID_VERSION_MARKER,
+        "build_params_sha256": build_params_sha256,
+        "dependency_manifest_sha256": dependency_manifest_sha256,
+        "profile": profile,
+        "source_id": source_id,
+        "toolchain": toolchain,
+    }
+    return hashlib.sha256(canonical_json_bytes(payload)).hexdigest(), payload
+
+
+def compute_artifact_digest(path: Path) -> tuple[str, int]:
+    if not path.is_file():
+        fail(f"artifact file not found: {path}")
+    h = hashlib.sha256()
+    size = 0
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            size += len(chunk)
+            h.update(chunk)
+    return h.hexdigest(), size
+
+
 # --- ADR 0012 P2: v2 dual-read and shadow planning (read-only, not production write) ---
 APPROVED_NAME_REPOSITORIES = {
     "mote-catalog": "MotelinuxOS/mote-catalog",
@@ -765,6 +830,30 @@ def shadow_input(lock_path: Path, entry: dict, mapping: dict) -> dict:
     return item
 
 
+def command_identity(args: argparse.Namespace) -> int:
+    """Emit canonical source_id/build_id/artifact_digest values for cross-tool test vectors."""
+    if args.identity_kind == "source":
+        lock_path = Path(args.lock)
+        if not lock_path.is_file():
+            fail(f"lock file not found: {lock_path}")
+        lock_sha = hashlib.sha256(lock_path.read_bytes()).hexdigest()
+        value, payload = compute_source_id(args.root_repository, args.root_commit, lock_sha)
+        out = {"kind": "source_id", "id": value, "canonical": payload}
+    elif args.identity_kind == "build":
+        value, payload = compute_build_id(
+            args.source_id, args.architecture, args.profile, args.toolchain,
+            args.build_params_sha256, args.dependency_manifest_sha256,
+        )
+        out = {"kind": "build_id", "id": value, "canonical": payload}
+    elif args.identity_kind == "artifact":
+        digest, size = compute_artifact_digest(Path(args.file))
+        out = {"kind": "artifact_digest", "sha256": digest, "bytes": size}
+    else:
+        fail(f"unknown identity kind: {args.identity_kind}")
+    print(json.dumps(out, ensure_ascii=False, indent=2, sort_keys=True))
+    return 0
+
+
 def command_shadow(args: argparse.Namespace) -> int:
     """Read-only v2 shadow report; keeps v1 production lock/writers unchanged."""
     lock_path = Path(args.lock).resolve()
@@ -783,25 +872,30 @@ def command_shadow(args: argparse.Namespace) -> int:
     dirty_bad = any(item["status"] == "dirty" for item in results)
     root_bad = bool(root and (root.get("dirty") or not root.get("lock_committed")))
     decisions = [item["decision"] for item in results]
-    if structural_bad or dirty_bad or root_bad:
+    source_id = None
+    if root and root.get("repository") and root.get("commit"):
+        source_id, _source_payload = compute_source_id(
+            root["repository"], root["commit"], lock["raw_sha256"]
+        )
+    shared: dict[str, list[str]] = {}
+    for item in results:
+        if item.get("changed"):
+            for consumer in item.get("consumers", []):
+                shared.setdefault(consumer, []).append(item["name"])
+    shared_consumers = [
+        {"consumer": consumer, "inputs": sorted(names)}
+        for consumer, names in sorted(shared.items()) if len(set(names)) > 1
+    ]
+    frozen = bool(getattr(args, "frozen", False))
+    frozen_bad = frozen and (root is None or any(item.get("status") != "ok" for item in results))
+    if structural_bad or dirty_bad or root_bad or frozen_bad:
         overall = "blocked"
     elif "manual-review" in decisions:
         overall = "manual-review"
-    elif "test-before-bump" in decisions:
+    elif "test-before-bump" in decisions or shared_consumers:
         overall = "test-before-bump"
     else:
         overall = "keep"
-    source_id = None
-    if root and root.get("repository") and root.get("commit"):
-        payload = {
-            "source_version": 2,
-            "root_repository": root["repository"],
-            "root_commit": root["commit"],
-            "lock_sha256": lock["raw_sha256"],
-        }
-        source_id = hashlib.sha256(
-            json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
-        ).hexdigest()
     report = {
         "schema": 1,
         "mode": "v2-shadow-read-only",
@@ -810,8 +904,11 @@ def command_shadow(args: argparse.Namespace) -> int:
         "source_id": source_id,
         "root": root,
         "mapping_version": mapping.get("version"),
+        "frozen": frozen,
         "overall_decision": overall,
         "ok": overall != "blocked",
+        "shared_consumers": shared_consumers,
+        "combined_test_required": bool(shared_consumers),
         "inputs": results,
         "notes": [
             "Shadow report only; production writers and v1 verification remain unchanged.",
@@ -861,7 +958,26 @@ def build_parser() -> argparse.ArgumentParser:
     hash_cmd.set_defaults(func=command_hash)
     shadow = sub.add_parser("shadow", help="read-only mote.lock v2 shadow report and impact plan")
     shadow.add_argument("--map", help="optional JSON mapping fixture (default: built-in reviewed rules)")
+    shadow.add_argument("--frozen", action="store_true", help="require clean committed root and all inputs at pinned ok state")
     shadow.set_defaults(func=command_shadow)
+    identity = sub.add_parser("identity", help="compute canonical source_id/build_id/artifact_digest vectors")
+    identity_sub = identity.add_subparsers(dest="identity_kind", required=True)
+    ident_source = identity_sub.add_parser("source")
+    ident_source.add_argument("--root-repository", required=True)
+    ident_source.add_argument("--root-commit", required=True)
+    ident_source.add_argument("--lock", required=True)
+    ident_source.set_defaults(func=command_identity)
+    ident_build = identity_sub.add_parser("build")
+    ident_build.add_argument("--source-id", required=True)
+    ident_build.add_argument("--architecture", required=True)
+    ident_build.add_argument("--profile", required=True)
+    ident_build.add_argument("--toolchain", required=True)
+    ident_build.add_argument("--build-params-sha256", required=True)
+    ident_build.add_argument("--dependency-manifest-sha256", required=True)
+    ident_build.set_defaults(func=command_identity)
+    ident_artifact = identity_sub.add_parser("artifact")
+    ident_artifact.add_argument("file")
+    ident_artifact.set_defaults(func=command_identity)
     return parser
 
 

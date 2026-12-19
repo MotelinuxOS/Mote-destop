@@ -1,0 +1,26 @@
+{
+  "artifact": {
+    "bytes": 21,
+    "content_utf8": "mote-artifact-vector\n",
+    "expected_sha256": "d98984bf601a10f00e23ce8851989b3a9287d3b762e38a92c632f5dc374252ed"
+  },
+  "build": {
+    "architecture": "x86_64",
+    "build_params_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+    "dependency_manifest_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+    "expected_build_id": "5a9639ec859863fdbdb308ac20e27612d357c3b12b02425d7450d5bcece9ea9d",
+    "profile": "default",
+    "source_id": "667d6f12edf4a2c446a0b15e464395459fbbe390c836c02cf298906793164b87",
+    "toolchain": "archlinux:base-devel@2026-12-19"
+  },
+  "schema": 1,
+  "scope": "mote.lock v2 identity vectors (shadow/cross-tool only; not authorization or signature)",
+  "source": {
+    "expected_source_id": "667d6f12edf4a2c446a0b15e464395459fbbe390c836c02cf298906793164b87",
+    "lock_content_utf8": "version = 2\n\n# identity vector fixture\n",
+    "lock_sha256": "283f4cc0d4d47ae6a007f8bddfd46c44b2742ab02d4b9f348b46dd65060e2dc6",
+    "root_commit": "1111111111111111111111111111111111111111",
+    "root_repository": "MotelinuxOS/mote-desktop",
+    "version": "mote.lock v2"
+  }
+}
