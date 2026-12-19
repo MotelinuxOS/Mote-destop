@@ -559,7 +559,8 @@
       "owner_entry": "packages/mote-branding/PKGBUILD",
       "duplicate_path": "../mote-branding/packages/mote-branding/PKGBUILD",
       "status": "open",
-      "resolution": "Desktop recipe is the current [mote] release path (scripts/build-branding); sibling recipe must not publish. Reconcile source files, generated font/assets and release recipe in P4 before any move."
+      "resolution": "Desktop recipe is the current uniquely published functional superset (scripts/build-branding); sibling recipe is stale and must not publish. Sibling contains master/generator-only files to reconcile; freeze/replace sibling recipe only in an authorized P4 batch after master/license decisions.",
+      "evidence": "docs/evidence/branding-recipes-2026-12-19/comparison.json"
     },
     {
       "id": "software-cross-repo-recipe",

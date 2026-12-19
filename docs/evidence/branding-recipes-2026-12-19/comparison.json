@@ -1,0 +1,84 @@
+{
+  "metadata_differences": {
+    "depends": {
+      "desktop_only": [
+        "fontconfig"
+      ],
+      "sibling_only": []
+    },
+    "generated_paths": {
+      "desktop_only": [
+        "/etc/$gtk_dir/settings.ini",
+        "/etc/gtk-3.0",
+        "/etc/gtk-3.0/settings.ini",
+        "/etc/gtk-4.0",
+        "/etc/gtk-4.0/settings.ini",
+        "/usr/share/fonts/truetype/mote",
+        "/usr/share/fonts/truetype/mote/MoteDisplay-Regular.ttf",
+        "/usr/share/icons/Mote",
+        "/usr/share/icons/Mote/*"
+      ],
+      "sibling_only": []
+    },
+    "optdepends": {
+      "desktop_only": [
+        "mote-cursors: Mote Crystal cursor theme"
+      ],
+      "sibling_only": []
+    },
+    "pkgdesc": {
+      "desktop": "Mote Linux desktop icons, display font, installer artwork and Fastfetch defaults",
+      "sibling": "Mote Linux desktop icons, installer artwork and Fastfetch defaults"
+    },
+    "pkgrel": {
+      "desktop": "5",
+      "sibling": "3"
+    },
+    "source": {
+      "desktop_only": [
+        "MoteDisplay-Regular.ttf"
+      ],
+      "sibling_only": []
+    }
+  },
+  "notes": [
+    "Same source content in both branding trees does not prove license equivalence; license files remain per-repository.",
+    "Sibling-only generator/design files are candidates for master ownership in P4 and must not be deleted in P0."
+  ],
+  "recipes": {
+    "desktop": "mote-desktop/packages/mote-branding/PKGBUILD",
+    "sibling": "mote-branding/packages/mote-branding/PKGBUILD"
+  },
+  "release_recommendation": {
+    "reason": "Desktop recipe is the newer functional superset; sibling recipe omits font, Mote icon theme, GTK settings and cursor optdepends.",
+    "required_action": "Do not publish sibling recipe. In P4, reconcile master/generator-only files and freeze or replace the sibling recipe after authorized handoff; preserve paths and licenses.",
+    "unique_release_owner": "mote-desktop/packages/mote-branding/PKGBUILD (current [mote] build path scripts/build-branding)"
+  },
+  "schema": 1,
+  "scope": "ADR 0012 P0 C1 read-only recipe/tree comparison",
+  "source_trees": {
+    "desktop_count": 23,
+    "desktop_only": [
+      "README.md"
+    ],
+    "different_content": [],
+    "same_count": 22,
+    "sibling_count": 36,
+    "sibling_only": [
+      "crystal/Crystal-Icons.png",
+      "crystal/Crystal-Icons.svg",
+      "crystal/DESIGN.md",
+      "crystal/icons.mjs",
+      "cursors/README.md",
+      "cursors/build.mjs",
+      "cursors/compare.png",
+      "cursors/compare.svg",
+      "cursors/design.mjs",
+      "cursors/preview.html",
+      "cursors/shapes.mjs",
+      "display/build.py",
+      "display/specimen.png",
+      "mote-fetch.ps1"
+    ]
+  }
+}
