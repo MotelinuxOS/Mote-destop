@@ -4,6 +4,7 @@ use mote_installer::exec;
 use mote_installer::net::{self, MirrorCheck};
 use mote_installer::plan::{self, ExecEvent, InstallPlan};
 use mote_installer::probe::{self, Disk, DiskIdentity, ProbeResult};
+use mote_installer::storage::{self, StorageBudget, StorageGeometry};
 use mote_installer::source::{self, OfflineManifest, SourceBinding};
 use std::collections::BTreeSet;
 use std::fs;
@@ -1120,12 +1121,28 @@ impl Wizard {
             ui.text("预览模式：以下为示例磁盘，不访问真实设备。")
                 .muted();
         }
-        if let Some(selected) = self.selected.clone()
+        let selected_disk = if let Some(selected) = self.selected.clone()
             && self.selected_valid()
         {
+            match &self.disks {
+                DiskState::Loaded(result) => result
+                    .disks
+                    .iter()
+                    .find(|disk| disk.identity == selected)
+                    .cloned(),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        if let Some(disk) = selected_disk {
             ui.text("目标磁盘布局预览（GPT，写入将清空整盘）")
                 .font_medium();
-            storage_preview(ui, &selected);
+            let expanded = match &self.offline {
+                OfflineState::Ready { manifest, .. } => manifest.expanded_size,
+                _ => 1,
+            };
+            storage_preview(ui, &disk, expanded);
         }
     }
 
@@ -1263,11 +1280,27 @@ impl Wizard {
             self.enter_step(step, ui);
             return;
         }
-        if let Some(selected) = self.selected.clone()
+        let selected_disk = if let Some(selected) = self.selected.clone()
             && self.selected_valid()
         {
+            match &self.disks {
+                DiskState::Loaded(result) => result
+                    .disks
+                    .iter()
+                    .find(|disk| disk.identity == selected)
+                    .cloned(),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        if let Some(disk) = selected_disk {
             ui.text("磁盘布局预览（写入将清空整盘）").font_medium();
-            storage_preview(ui, &selected);
+            let expanded = match &self.offline {
+                OfflineState::Ready { manifest, .. } => manifest.expanded_size,
+                _ => 1,
+            };
+            storage_preview(ui, &disk, expanded);
         }
         if matches!(self.disks, DiskState::Loading) || self.probe_rx.is_some() {
             ui.row().items_center().gap(8).children(|ui| {
@@ -1457,28 +1490,60 @@ fn tag(ui: &mut Ui<'_>, text: &str, accent: bool) {
     });
 }
 
-fn storage_preview(ui: &mut Ui<'_>, identity: &DiskIdentity) {
+fn storage_preview(ui: &mut Ui<'_>, disk: &Disk, expanded_bytes: u64) {
     let t = ui.theme();
-    let total = identity.size_bytes.max(1);
-    let esp = 512u64 * 1024 * 1024;
-    let percent = (esp as f64 / total as f64 * 100.0).max(0.1);
+    let geometry = StorageGeometry {
+        logical_sector_size: disk.logical_sector_size,
+        physical_sector_size: disk.physical_sector_size,
+        total_bytes: disk.identity.size_bytes,
+    };
+    let budget = StorageBudget::from_expanded(expanded_bytes.max(1), 1, 0);
+    let plan = match storage::build_plan(geometry, budget) {
+        Ok(plan) => plan,
+        Err(err) => {
+            ui.text(format!("无法生成存储布局预览：{err}")).muted();
+            return;
+        }
+    };
+    let total = disk.identity.size_bytes.max(1);
+    let percent = (plan.esp.size_bytes as f64 / total as f64 * 100.0).max(0.1);
+    let sector_label = if disk.logical_sector_size == 4096 {
+        "4Kn"
+    } else if disk.physical_sector_size == 4096 {
+        "512e"
+    } else {
+        "512n"
+    };
     ui.column().w_fill().gap(6).children(|ui| {
         ui.row().w_fill().h(18).bordered().children(|ui| {
             ui.column().w(64).h_fill().bg(t.accent);
             ui.column().w_fill().h_fill().bg_muted();
         });
         ui.row().w_fill().children(|ui| {
-            ui.text(format!("ESP · FAT32 · 512 MiB（约 {percent:.1}%）"))
-                .muted()
-                .text_sm();
+            ui.text(format!(
+                "ESP · FAT32 · {:.1} MiB（约 {percent:.1}%，LBA {}–{}）",
+                plan.esp.size_bytes as f64 / 1048576.0,
+                plan.esp.start_lba,
+                plan.esp.end_lba
+            ))
+            .muted()
+            .text_sm();
             ui.spacer();
             ui.text(format!(
-                "根分区 · ext4 · {}",
-                probe::human_bytes(total.saturating_sub(esp))
+                "根分区 · ext4 · {}（LBA {}–{}）",
+                probe::human_bytes(plan.root.size_bytes),
+                plan.root.start_lba,
+                plan.root.end_lba
             ))
             .muted()
             .text_sm();
         });
+        ui.text(format!(
+            "GPT · {sector_label} · 1 MiB 对齐（{} 扇区）",
+            plan.alignment_sectors
+        ))
+        .muted()
+        .text_sm();
     });
 }
 

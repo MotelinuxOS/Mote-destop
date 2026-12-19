@@ -31,6 +31,10 @@ pub struct Partition {
     pub boot_medium: bool,
 }
 
+fn default_sector_size() -> u32 {
+    512
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Disk {
     pub identity: DiskIdentity,
@@ -43,6 +47,10 @@ pub struct Disk {
     pub swap: bool,
     pub filesystem: Option<String>,
     pub partition_table: Option<String>,
+    #[serde(default = "default_sector_size")]
+    pub logical_sector_size: u32,
+    #[serde(default = "default_sector_size")]
+    pub physical_sector_size: u32,
     pub boot_medium: bool,
     pub unverified: bool,
     pub eligible: bool,
@@ -166,6 +174,18 @@ pub fn probe_with(root: &Path, arch: &str, uefi: bool) -> ProbeResult {
                     String::new()
                 }
             });
+        let logical_sector_size = read_trim(root, &format!("sys/block/{name}/queue/logical_block_size"))
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(512);
+        let physical_sector_size = read_trim(root, &format!("sys/block/{name}/queue/physical_block_size"))
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(logical_sector_size);
+        if !matches!(logical_sector_size, 512 | 4096)
+            || !matches!(physical_sector_size, 512 | 4096)
+            || physical_sector_size < logical_sector_size
+        {
+            unverified = true;
+        }
         let removable =
             read_trim(root, &format!("sys/block/{name}/removable")).is_some_and(|v| v == "1");
         let read_only = read_trim(root, &format!("sys/block/{name}/ro")).is_some_and(|v| v == "1")
@@ -277,6 +297,8 @@ pub fn probe_with(root: &Path, arch: &str, uefi: bool) -> ProbeResult {
             swap: disk_swap,
             filesystem,
             partition_table,
+            logical_sector_size,
+            physical_sector_size,
             boot_medium: disk_boot,
             unverified,
             eligible: false,
@@ -623,6 +645,8 @@ pub fn preview_probe() -> ProbeResult {
             swap: false,
             filesystem: filesystem.map(Into::into),
             partition_table: partition_table.map(Into::into),
+            logical_sector_size: 512,
+            physical_sector_size: 512,
             boot_medium,
             unverified: false,
             eligible: false,
@@ -781,6 +805,32 @@ mod tests {
         assert_eq!(d.identity.path, "/dev/vda");
         assert_eq!(d.identity.serial.as_deref(), Some("abc123"));
         assert_eq!(d.identity.size_bytes, 128 * 1024 * 1024 * 1024);
+    }
+
+    #[test]
+    fn sector_sizes_are_read_and_invalid_values_mark_unverified() {
+        let f = Fixture::new();
+        f.add_disk("vda", "254:0", 128, "E:ID_SERIAL=abc\n");
+        f.write("sys/block/vda/queue/logical_block_size", "512\n");
+        f.write("sys/block/vda/queue/physical_block_size", "4096\n");
+        let r = f.probe();
+        assert_eq!(r.disks[0].logical_sector_size, 512);
+        assert_eq!(r.disks[0].physical_sector_size, 4096);
+        assert!(r.disks[0].eligible);
+
+        let f = Fixture::new();
+        f.add_disk("vda", "254:0", 128, "E:ID_SERIAL=abc\n");
+        f.write("sys/block/vda/queue/logical_block_size", "4096\n");
+        f.write("sys/block/vda/queue/physical_block_size", "4096\n");
+        let r = f.probe();
+        assert_eq!(r.disks[0].logical_sector_size, 4096);
+        assert!(r.disks[0].eligible);
+
+        let f = Fixture::new();
+        f.add_disk("vda", "254:0", 128, "E:ID_SERIAL=abc\n");
+        f.write("sys/block/vda/queue/logical_block_size", "1024\n");
+        let r = f.probe();
+        assert!(!r.disks[0].eligible);
     }
 
     #[test]
