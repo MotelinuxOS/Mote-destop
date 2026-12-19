@@ -9,7 +9,7 @@
 - `zsh/mote-zsh-prompt.zsh`：Zsh 原生提示符原型（在 Bash T01–T05/生命周期后进入）；同样可显式 `source`、仅交互生效、默认在 root/远程/救援/Starship 等框架下退让，保留既有 `precmd_functions`，不写用户文件、不调用外部命令。
 - `mote-terminal-preview`：**只读**预览与 rc 片段输出（当前展示 Bash 主题；Zsh 片段待后续验收后加入）；不修改 `~/.bashrc`、不写用户文件。
 - `tests/bash-terminal`：隔离 HOME 的 Bash 原型回归（T01–T05 子集 + 只读/控制字符检查 + 可选包 staging/移除检查）。
-- `tests/zsh-terminal`：Zsh 隔离回归（无 zsh 时给出 SKIP）；覆盖非交互静默、重复 source 幂等、既有 `precmd_functions` 保留、远程/Starship 退让、控制字符净化、stub git 不调用、用户配置不变；本机 zsh 5.9.2 通过，Arch zsh 与 Zsh 可选包生命周期 **NOT_RUN**。
+- `tests/zsh-terminal`：Zsh 隔离回归（无 zsh 时给出 SKIP）；覆盖非交互静默、重复 source 幂等、既有 `precmd_functions` 保留、远程/Starship 退让、控制字符净化、stub git 不调用、用户配置不变；本机 zsh 5.9.2 与一次性 Arch 构建机 zsh 5.9.2 均通过（[Arch 证据](../docs/evidence/terminal-zsh-arch-2026-12-19/README.md)），Zsh 可选包生命周期 **NOT_RUN**。
 - 可选包配方：`packages/mote-bash-config/PKGBUILD`，安装 `/usr/share/mote/terminal/{common,bash}`、只读 `/usr/bin/mote-terminal-preview` 与许可文件；`scripts/build-packages.sh` 在构包时复制仓库 `terminal/` 源；依赖仅 `bash`。
 
 ## 使用（只读）
