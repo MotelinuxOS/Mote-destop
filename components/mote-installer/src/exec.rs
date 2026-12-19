@@ -177,6 +177,18 @@ fn verify_offline_source_at(root: &Path, plan: &InstallPlan) -> Result<OfflineMa
     })
 }
 
+fn verify_offline_manifest_at(root: &Path, plan: &InstallPlan) -> Result<OfflineManifest, String> {
+    let binding = plan
+        .source
+        .as_ref()
+        .ok_or_else(|| "离线安装方案缺少来源绑定".to_string())?;
+    let source_dir = at_root(root, source::LIVE_SOURCE_DIR);
+    let keyring = at_root(root, source::LIVE_TRUSTED_KEYRING);
+    source::verify_source_manifest_with(&source_dir, binding, |manifest, signature| {
+        source::verify_signature_gpgv(&keyring, manifest, signature)
+    })
+}
+
 fn verify_offline_selection(plan: &InstallPlan, manifest: &OfflineManifest) -> Result<(), String> {
     let catalog = mote_catalog::Catalog::bundled()?;
     for spec in catalog.plan_many(&plan.software)? {
@@ -838,7 +850,7 @@ fn preflight(plan: &InstallPlan, root: &Path, mount_root: &Path) -> Result<Prepa
     check_tools()?;
     let payload = match plan.backend {
         plan::Backend::Offline => {
-            let manifest = verify_offline_source_at(root, plan)?;
+            let manifest = verify_offline_manifest_at(root, plan)?;
             source::verify_capacity(&manifest, disk.identity.size_bytes)?;
             verify_offline_selection(plan, &manifest)?;
             Payload::Offline { manifest }
@@ -931,6 +943,40 @@ fn reverify_before_write(
     Ok(disk)
 }
 
+fn generate_initramfs(mount_root: &Path, preset: &str) -> Result<(), WriteFailure> {
+    let cores = std::thread::available_parallelism()
+        .map(|value| value.get())
+        .unwrap_or(1);
+    if cores < 2 {
+        run_chroot(mount_root, &["mkinitcpio".into(), "-P".into()])
+            .map_err(|e| wf("initramfs", e))?;
+        return Ok(());
+    }
+    let default_preset =
+        boot::preset_for_single(preset, "default").map_err(|e| wf("initramfs", e))?;
+    let fallback_preset =
+        boot::preset_for_single(preset, "fallback").map_err(|e| wf("initramfs", e))?;
+    let default_path = "/etc/mkinitcpio.d/mote-installer-default.preset";
+    let fallback_path = "/etc/mkinitcpio.d/mote-installer-fallback.preset";
+    write_target(mount_root, default_path, &default_preset, 0o644)
+        .map_err(|e| wf("initramfs", e))?;
+    write_target(mount_root, fallback_path, &fallback_preset, 0o644)
+        .map_err(|e| wf("initramfs", e))?;
+    let script = "mkinitcpio -p mote-installer-default & p1=$!; \
+mkinitcpio -p mote-installer-fallback & p2=$!; \
+rc=0; wait $p1 || rc=1; wait $p2 || rc=1; \
+rm -f /etc/mkinitcpio.d/mote-installer-default.preset /etc/mkinitcpio.d/mote-installer-fallback.preset; \
+exit $rc";
+    let result = run_chroot(
+        mount_root,
+        &["sh".into(), "-c".into(), script.to_string()],
+    );
+    let _ = fs::remove_file(at_root(mount_root, default_path));
+    let _ = fs::remove_file(at_root(mount_root, fallback_path));
+    result.map_err(|e| wf("initramfs", e))?;
+    Ok(())
+}
+
 fn wait_partitions(root: &Path, disk_path: &str) -> Result<(String, String), String> {
     for attempt in 0..25 {
         let probe = probe::probe_with(root, "x86_64", true);
@@ -955,6 +1001,11 @@ fn install_payload(
     root: &Path,
     mount_root: &Path,
 ) -> Result<(), WriteFailure> {
+    progress(
+        "verify",
+        "正在写入前复核离线镜像摘要与目标设备（尚未修改磁盘）…",
+        0.02,
+    );
     let _rechecked = reverify_before_write(plan, root, mount_root)?;
     let disk = &plan.disk.path;
     progress("partition", "正在写入 GPT 分区表与 ESP/根分区…", 0.04);
@@ -1317,7 +1368,7 @@ fn install_payload(
         ],
     )
     .map_err(|e| wf("initramfs", e))?;
-    run_chroot(mount_root, &["mkinitcpio".into(), "-P".into()]).map_err(|e| wf("initramfs", e))?;
+    generate_initramfs(mount_root, &updated_preset)?;
     for image in [
         "/boot/initramfs-linux.img",
         "/boot/initramfs-linux-fallback.img",

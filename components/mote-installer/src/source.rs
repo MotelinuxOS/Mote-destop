@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 pub const MANIFEST_FILE: &str = "manifest.json";
@@ -216,7 +216,7 @@ fn hex(bytes: &[u8]) -> String {
 pub fn sha256_file(path: &Path) -> Result<(String, u64), String> {
     let mut file = File::open(path).map_err(|err| format!("无法读取离线镜像：{err}"))?;
     let mut context = Context::new(&SHA256);
-    let mut buffer = [0u8; 64 * 1024];
+    let mut buffer = vec![0u8; 256 * 1024];
     let mut total = 0u64;
     loop {
         let read = file
@@ -251,11 +251,11 @@ pub fn inspect_source_with(
     Ok((binding, manifest))
 }
 
-pub fn verify_source_with(
+fn verify_source_binding_with(
     source_dir: &Path,
     binding: &SourceBinding,
     verify_signature: impl Fn(&[u8], &[u8]) -> Result<(), String>,
-) -> Result<OfflineManifest, String> {
+) -> Result<(OfflineManifest, PathBuf), String> {
     binding.validate()?;
     let manifest_path = source_dir.join(MANIFEST_FILE);
     let metadata =
@@ -301,6 +301,27 @@ pub fn verify_source_with(
     if !image_meta.file_type().is_file() || image_meta.len() != binding.image_size {
         return Err("离线系统镜像类型或大小与清单不一致".into());
     }
+    Ok((manifest, image_path))
+}
+
+/// Verify manifest signature, binding and image metadata without reading the
+/// full image payload. Callers that write to disk must still call
+/// `verify_source_with` immediately before the first write.
+pub fn verify_source_manifest_with(
+    source_dir: &Path,
+    binding: &SourceBinding,
+    verify_signature: impl Fn(&[u8], &[u8]) -> Result<(), String>,
+) -> Result<OfflineManifest, String> {
+    let (manifest, _) = verify_source_binding_with(source_dir, binding, verify_signature)?;
+    Ok(manifest)
+}
+
+pub fn verify_source_with(
+    source_dir: &Path,
+    binding: &SourceBinding,
+    verify_signature: impl Fn(&[u8], &[u8]) -> Result<(), String>,
+) -> Result<OfflineManifest, String> {
+    let (manifest, image_path) = verify_source_binding_with(source_dir, binding, verify_signature)?;
     let (image_sha256, image_size) = sha256_file(&image_path)?;
     if image_size != binding.image_size || image_sha256 != binding.image_sha256 {
         return Err("离线系统镜像摘要不匹配（介质损坏或被篡改）".into());
@@ -531,6 +552,7 @@ mod tests {
         let mut image = fs::read(&image_path).unwrap();
         image[0] ^= 0xff;
         fs::write(&image_path, &image).unwrap();
+        assert!(verify_source_manifest_with(&fx.dir, &fx.binding, accept).is_ok());
         assert!(verify_source_with(&fx.dir, &fx.binding, accept).is_err());
     }
 

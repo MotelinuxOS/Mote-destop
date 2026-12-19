@@ -206,6 +206,31 @@ pub fn mkinitcpio_fallback_preset(preset: &str) -> Result<String, String> {
     Ok(out)
 }
 
+/// Produce a temporary preset that contains only one of the configured
+/// preset names while preserving every option (kernel, config, image paths,
+/// default/fallback options) from the original preset.
+pub fn preset_for_single(preset: &str, keep: &str) -> Result<String, String> {
+    if !matches!(keep, "default" | "fallback") {
+        return Err("不支持的 mkinitcpio preset 名称".into());
+    }
+    let mut found = false;
+    let mut out = String::new();
+    for line in preset.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("PRESETS=") && !trimmed.starts_with('#') {
+            found = true;
+            out.push_str(&format!("PRESETS=('{keep}')\n"));
+        } else {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    if !found {
+        return Err("linux.preset 缺少 PRESETS 配置".into());
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -317,5 +342,21 @@ mod tests {
         assert_eq!(c.matches(MOTE_BLOCK_END).count(), 1);
         assert!(c.contains("Server = https://example.invalid/x86_64"));
         assert!(!c.contains("file://"));
+    }
+
+    #[test]
+    fn split_preset_keeps_options_and_selects_one_image() {
+        let preset = "ALL_config=\"/etc/mkinitcpio.conf\"\nALL_kver=\"/boot/vmlinuz-linux\"\nPRESETS=('default' 'fallback')\ndefault_image=\"/boot/initramfs-linux.img\"\nfallback_image=\"/boot/initramfs-linux-fallback.img\"\nfallback_options=\"-S autodetect\"\n";
+        let default = preset_for_single(preset, "default").unwrap();
+        assert!(default.contains("PRESETS=('default')\n"));
+        assert!(default.contains("default_image=\"/boot/initramfs-linux.img\"\n"));
+        assert!(default.contains("fallback_options=\"-S autodetect\"\n"));
+        assert!(default.contains("ALL_kver=\"/boot/vmlinuz-linux\"\n"));
+        let fallback = preset_for_single(preset, "fallback").unwrap();
+        assert!(fallback.contains("PRESETS=('fallback')\n"));
+        assert!(fallback.contains("fallback_image=\"/boot/initramfs-linux-fallback.img\"\n"));
+        assert!(fallback.contains("ALL_config=\"/etc/mkinitcpio.conf\"\n"));
+        assert!(preset_for_single("ALL_kver=\"/boot/vmlinuz-linux\"\n", "default").is_err());
+        assert!(preset_for_single(preset, "other").is_err());
     }
 }

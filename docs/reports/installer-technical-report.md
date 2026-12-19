@@ -81,10 +81,10 @@
 
 修复前 CI ISO `9b378af` 在 `initramfs` 阶段失败（仅生成 default，检查 fallback 失败），其 `preflight` 30.8 s、写前复核 29.9 s、deploy 37.7 s、configure 57.4 s、locale 16.7 s；对比见数据文档 §4。
 
-### 4.3 基于实测的优化候选（尚未实施，不宣称收益）
+### 4.3 基于实测的优化候选（部分实施，待复测，不宣称收益）
 
-1. **重复的镜像摘要校验**：preflight + 写前复核共占约 52 s（16.9%）。安全边界要求写前重新核对来源，不能直接跳过；可评估更安全的缓存/一致性绑定方案，但需先做多轮测量并证明不削弱篡改检测。
-2. **`mkinitcpio -P` 生成两个 initramfs**：占 152 s（49.7%），其中 fallback 是为恢复启动项所必需；TCG 下 CPU 极慢，真机/KVM 占比会不同。应先在 KVM/真机测，再考虑是否并行或配置优化。
+1. **重复的镜像摘要校验（已实施优化，待 VM 复测）**：原 preflight + 写前复核各读取整镜像一次，共占约 52 s（16.9%）。执行器现在在 preflight 仅校验清单、签名、绑定与镜像类型/大小（`verify_source_manifest_with`），用户确认 GO 后、首次分区写入前执行唯一一次执行器端整镜像 SHA-256（`verify_source_with`）；镜像摘要不匹配仍在任何写入前拒绝。SHA-256 读取缓冲从 64 KiB 提升到 256 KiB。GUI 第 2 步仍执行一次完整校验。下一步需在同条件 VM 记录前后阶段耗时，确认实际收益且不削弱损坏源零写入矩阵。
+2. **`mkinitcpio -P` 生成两个 initramfs（已实施多核并行，待 VM 复测）**：原占 152 s（49.7%），其中 fallback 是为恢复启动项所必需。执行器在检测到至少 2 个可用 CPU 时，会基于已迁移的 preset 生成两个临时单 preset 文件（完整保留 `ALL_config`、`ALL_kver`、镜像路径与 default/fallback options），在同一个 `arch-chroot` 内并行运行 `mkinitcpio -p mote-installer-default` 与 `mkinitcpio -p mote-installer-fallback`，无论成功失败都清理临时文件；单核仍回退 `mkinitcpio -P`。后续仍需在 KVM/真机同条件复测耗时与失败恢复。
 3. **configure/keyring 阶段**：占 45 s（14.8%），尚未拆分 `pacman-key --init`、`--populate`、GPG 导入/签名、镜像探测各自耗时；应增加内部阶段计时后再优化。
 4. **deploy**：占 37.9 s（12.4%），需在真实磁盘/USB 上对比 `9b378af` 的改动，当前无法确认收益。
 

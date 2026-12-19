@@ -46,7 +46,8 @@ const STEP_HINTS: [&str; 7] = [
     "核对全部选项；开始安装前仍会要求确认写入。",
     "特权执行器会在管理员授权下完成部署并显示阶段进度。",
 ];
-const INSTALL_STAGES: [(&str, &str, f64); 12] = [
+const INSTALL_STAGES: [(&str, &str, f64); 13] = [
+    ("verify", "写入前复核来源镜像与目标设备", 0.02),
     ("partition", "写入 GPT 分区表与 ESP / 根分区", 0.04),
     ("format", "格式化 ESP 与 ext4 根分区", 0.10),
     ("mount", "挂载目标系统", 0.16),
@@ -1370,9 +1371,11 @@ impl Wizard {
                 ui.text(format!("步骤：{stage}")).text_sm().muted();
                 ui.progress(fraction.clamp(0.0, 1.0));
                 ui.text(message).font_medium();
-                ui.alert(
-                    "写入已开始：磁盘正在被分区或写入，此时不能安全取消；失败不会自动重试分区。",
-                )
+                ui.alert(if stage == "verify" {
+                    "正在写入前复核，尚未修改磁盘。"
+                } else {
+                    "写入已开始：磁盘正在被分区或写入，此时不能安全取消；失败不会自动重试分区。"
+                })
                 .warning();
                 ui.column().w_fill().gap(4).children(|ui| {
                     let t = ui.theme();
