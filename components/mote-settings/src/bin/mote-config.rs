@@ -1,5 +1,5 @@
 use mote_settings::boot::{self, DEFAULT_ENTRIES_DIR};
-use mote_settings::{screensaver, wallpaper};
+use mote_settings::{greeter, screensaver, wallpaper};
 use mote_style::{Accent, Style};
 use std::{
     env, fs,
@@ -9,13 +9,16 @@ use std::{
     process,
 };
 
-const KEYS: [&str; 12] = [
+const KEYS: [&str; 15] = [
     "appearance.mode",
     "appearance.accent",
     "appearance.motion",
     "launcher.program",
     "bar.provider",
     "boot.splash",
+    "login.theme",
+    "login.remember",
+    "login.asterisks",
     "wallpaper.image",
     "wallpaper.mode",
     "wallpaper.color",
@@ -40,8 +43,16 @@ fn boot_splash() -> Result<String, String> {
     boot::state(boot_dir()).map(|enabled| if enabled { "on" } else { "off" }.to_owned())
 }
 
+fn greeter_path() -> PathBuf {
+    PathBuf::from(greeter::DEFAULT_CONFIG)
+}
+
+fn login_state() -> Result<greeter::LoginState, String> {
+    greeter::state_at(Path::new(greeter::DEFAULT_CONFIG))
+}
+
 fn privileged(key: &str) -> bool {
-    key == "boot.splash"
+    key == "boot.splash" || key.starts_with("login.")
 }
 
 fn config_home() -> Option<PathBuf> {
@@ -111,6 +122,8 @@ fn default_value(key: &str) -> Result<&'static str, String> {
         "launcher.program" => Ok("auto"),
         "bar.provider" => Ok("mote-shell"),
         "boot.splash" => Ok("on"),
+        "login.theme" => Ok("mote"),
+        "login.remember" | "login.asterisks" => Ok("on"),
         "wallpaper.image" => Ok(wallpaper::DEFAULT_IMAGE),
         "wallpaper.mode" => Ok(wallpaper::DEFAULT_MODE),
         "wallpaper.color" => Ok(wallpaper::DEFAULT_COLOR),
@@ -129,6 +142,8 @@ fn allowed(key: &str) -> Result<Vec<&'static str>, String> {
         "launcher.program" => Ok(vec!["auto", "fuzzel", "mote-launcher"]),
         "bar.provider" => Ok(vec!["ironbar", "mote-shell"]),
         "boot.splash" => Ok(vec!["on", "off"]),
+        "login.theme" => Ok(greeter::THEMES.to_vec()),
+        "login.remember" | "login.asterisks" => Ok(greeter::ON_OFF.to_vec()),
         "wallpaper.image" => Ok(vec![]),
         "wallpaper.mode" => Ok(wallpaper::MODES.to_vec()),
         "wallpaper.color" => Ok(vec![]),
@@ -146,6 +161,9 @@ fn description(key: &str) -> &'static str {
         "launcher.program" => "面板/快捷键使用的应用启动器",
         "bar.provider" => "顶栏 provider（默认 mote-shell；缺失/崩溃自动回退 ironbar）",
         "boot.splash" => "开机 Plymouth 启动画面/动画（需系统授权，重启生效）",
+        "login.theme" => "登录界面样式：mote（Mote Grid 主题）或 classic（经典 tuigreet；需系统授权，下次注销/重启生效）",
+        "login.remember" => "登录界面记住上次用户名（需系统授权，下次注销/重启生效）",
+        "login.asterisks" => "登录密码输入显示星号反馈（需系统授权，下次注销/重启生效）",
         "wallpaper.image" => "桌面壁纸图片绝对路径（PNG/JPEG）；修改后运行 mote-wallpaper apply",
         "wallpaper.mode" => "壁纸缩放方式",
         "wallpaper.color" => "壁纸底色（六位十六进制 RRGGBB）",
@@ -162,6 +180,7 @@ fn reload_hint(key: &str) -> &'static str {
         "launcher.program" => "next-launch",
         "bar.provider" => "relogin",
         "boot.splash" => "reboot",
+        "login.theme" | "login.remember" | "login.asterisks" => "relogin",
         "wallpaper.image" | "wallpaper.mode" | "wallpaper.color" => "wallpaper",
         "screensaver.enabled" | "screensaver.timeout" | "screensaver.lock_timeout" => "relogin",
         _ => "none",
@@ -281,6 +300,9 @@ fn current_value(key: &str) -> Result<String, String> {
         "launcher.program" => launcher_program(),
         "bar.provider" => bar_provider(),
         "boot.splash" => boot_splash(),
+        "login.theme" | "login.remember" | "login.asterisks" => {
+            login_state()?.value(key).ok_or_else(|| format!("unknown key: {key}"))
+        }
         "wallpaper.image" => Ok(wallpaper::load()?.image),
         "wallpaper.mode" => Ok(wallpaper::load()?.mode),
         "wallpaper.color" => Ok(wallpaper::load()?.color),
@@ -297,6 +319,7 @@ fn file_for(key: &str) -> Result<PathBuf, String> {
         "launcher.program" => launcher_path(),
         "bar.provider" => bar_path(),
         "boot.splash" => Ok(PathBuf::from(DEFAULT_ENTRIES_DIR)),
+        "login.theme" | "login.remember" | "login.asterisks" => Ok(greeter_path()),
         "wallpaper.image" | "wallpaper.mode" | "wallpaper.color" => wallpaper_path(),
         "screensaver.enabled" | "screensaver.timeout" | "screensaver.lock_timeout" => {
             screensaver::config_path()
@@ -432,6 +455,7 @@ fn apply_changes(
     let mut launcher_value: Option<Option<String>> = None;
     let mut bar_lines: Option<Vec<String>> = None;
     let mut boot_value: Option<Option<String>> = None;
+    let mut login_changes: Vec<(String, Option<String>)> = Vec::new();
     let mut wallpaper_changes: Vec<(String, Option<String>)> = Vec::new();
     let mut screensaver_changes: Vec<(String, Option<String>)> = Vec::new();
     let mut reload = std::collections::BTreeSet::new();
@@ -457,6 +481,8 @@ fn apply_changes(
             wallpaper_changes.push((short.to_string(), value.clone()));
         } else if let Some(short) = key.strip_prefix("screensaver.") {
             screensaver_changes.push((short.to_string(), value.clone()));
+        } else if key.starts_with("login.") {
+            login_changes.push((key.clone(), value.clone()));
         } else if key.starts_with("appearance.") {
             let lines = match &mut appearance_lines {
                 Some(lines) => lines,
@@ -548,6 +574,7 @@ fn apply_changes(
         touched.push(path.display().to_string());
     }
     let mut privileged_changed = false;
+    let mut system_assignments: Vec<String> = Vec::new();
     if let Some(value) = boot_value {
         let old = current_value("boot.splash")?;
         let new_value = value.clone().unwrap_or_else(|| "on".into());
@@ -567,22 +594,50 @@ fn apply_changes(
                     if is_root() {
                         boot::apply(boot_dir(), enabled, false)?;
                     } else {
-                        let status = process::Command::new("pkexec")
-                            .arg("/usr/bin/mote-system-config")
-                            .arg("set")
-                            .arg(format!("boot.splash={new_value}"))
-                            .status()
-                            .map_err(|e| {
-                                format!(
-                                    "system change requires authorization: cannot run pkexec ({e}); run 'sudo mote-system-config set boot.splash={new_value}'"
-                                )
-                            })?;
-                        if !status.success() {
-                            return Err("system authorization was denied or failed".into());
-                        }
+                        system_assignments.push(format!("boot.splash={new_value}"));
                     }
                 }
             }
+        }
+    }
+    if !login_changes.is_empty() {
+        let path = greeter_path();
+        let changed_paths = greeter::apply_at(&path, &login_changes, true)?;
+        if !changed_paths.is_empty() {
+            privileged_changed = true;
+            for path in &changed_paths {
+                touched.push(path.display().to_string());
+            }
+            if !dry_run {
+                if is_root() {
+                    greeter::apply_at(&path, &login_changes, false)?;
+                } else {
+                    for (key, value) in &login_changes {
+                        let desired = value.clone().unwrap_or_else(|| {
+                            default_value(key)
+                                .map(str::to_owned)
+                                .unwrap_or_default()
+                        });
+                        system_assignments.push(format!("{key}={desired}"));
+                    }
+                }
+            }
+        }
+    }
+    if !system_assignments.is_empty() {
+        let status = process::Command::new("pkexec")
+            .arg("/usr/bin/mote-system-config")
+            .arg("set")
+            .args(&system_assignments)
+            .status()
+            .map_err(|e| {
+                format!(
+                    "system change requires authorization: cannot run pkexec ({e}); run 'sudo mote-system-config set {}'",
+                    system_assignments.join(" ")
+                )
+            })?;
+        if !status.success() {
+            return Err("system authorization was denied or failed".into());
         }
     }
     let reload = if reload.is_empty() {
@@ -800,6 +855,7 @@ fn cmd_validate() -> Result<(), String> {
         }
     }
     let _ = bar_provider()?;
+    greeter::validate_at(Path::new(greeter::DEFAULT_CONFIG))?;
     wallpaper::validate_file()?;
     screensaver::validate_file()?;
     println!("OK");
@@ -856,6 +912,32 @@ fn cmd_diff() -> Result<(), String> {
     {
         println!("boot.splash: on (default) -> {splash} (current)");
         differences += 1;
+    }
+    if let Ok(login) = login_state() {
+        let default = greeter::LoginState::default();
+        if login.theme != default.theme {
+            println!(
+                "login.theme: {} (default) -> {} (current)",
+                default.theme, login.theme
+            );
+            differences += 1;
+        }
+        let default_remember = greeter::enabled_key(default.remember);
+        let current_remember = greeter::enabled_key(login.remember);
+        if default_remember != current_remember {
+            println!(
+                "login.remember: {default_remember} (default) -> {current_remember} (current)"
+            );
+            differences += 1;
+        }
+        let default_asterisks = greeter::enabled_key(default.asterisks);
+        let current_asterisks = greeter::enabled_key(login.asterisks);
+        if default_asterisks != current_asterisks {
+            println!(
+                "login.asterisks: {default_asterisks} (default) -> {current_asterisks} (current)"
+            );
+            differences += 1;
+        }
     }
     let wallpaper = wallpaper::load()?;
     let default_wallpaper = wallpaper::Wallpaper::default();
@@ -932,6 +1014,11 @@ fn cmd_info(json: bool) -> Result<(), String> {
         .as_deref()
         .map(json_escape)
         .unwrap_or_else(|| "null".into());
+    let login = login_state().unwrap_or_default();
+    let login_file = greeter::DEFAULT_CONFIG.to_string();
+    let login_theme = login.theme.clone();
+    let login_remember = greeter::enabled_key(login.remember);
+    let login_asterisks = greeter::enabled_key(login.asterisks);
     if json {
         println!(
             concat!(
@@ -944,10 +1031,12 @@ fn cmd_info(json: bool) -> Result<(), String> {
                 "\"bar_file\":{},",
                 "\"wallpaper_file\":{},",
                 "\"screensaver_file\":{},",
+                "\"login_file\":{},",
                 "\"launchers\":{{\"fuzzel\":{},\"mote-launcher\":{}}},",
                 "\"bar\":{{\"provider\":{},\"available\":{{\"ironbar\":{},\"mote-shell\":{}}}}},",
                 "\"appearance\":{{\"mode\":{},\"accent\":{},\"motion\":{}}},",
                 "\"launcher\":{{\"program\":{}}},",
+                "\"login\":{{\"theme\":{},\"remember\":{},\"asterisks\":{}}},",
                 "\"wallpaper\":{{\"image\":{},\"mode\":{},\"color\":{}}},",
                 "\"screensaver\":{{\"enabled\":{},\"timeout\":{},\"lock_timeout\":{}}},",
                 "\"boot_splash\":{}",
@@ -961,6 +1050,7 @@ fn cmd_info(json: bool) -> Result<(), String> {
             json_escape(&bar_file),
             json_escape(&wallpaper_file),
             json_escape(&screensaver_file),
+            json_escape(&login_file),
             json_bool(fuzzel),
             json_bool(mote_launcher),
             json_escape(&bar),
@@ -974,6 +1064,9 @@ fn cmd_info(json: bool) -> Result<(), String> {
                 "normal"
             }),
             json_escape(&launcher),
+            json_escape(&login_theme),
+            json_escape(login_remember),
+            json_escape(login_asterisks),
             json_escape(&wall.image),
             json_escape(&wall.mode),
             json_escape(&wall.color),
@@ -991,6 +1084,7 @@ fn cmd_info(json: bool) -> Result<(), String> {
         println!("bar_file: {bar_file}");
         println!("wallpaper_file: {wallpaper_file}");
         println!("screensaver_file: {screensaver_file}");
+        println!("login_file: {login_file}");
         println!(
             "appearance: mode={} accent={} motion={}",
             if style.dark { "dark" } else { "light" },
@@ -1004,6 +1098,9 @@ fn cmd_info(json: bool) -> Result<(), String> {
         println!("launcher: program={launcher}");
         println!("available_launchers: fuzzel={fuzzel} mote-launcher={mote_launcher}");
         println!("bar: provider={bar} ironbar={ironbar} mote-shell={mote_shell}");
+        println!(
+            "login: theme={login_theme} remember={login_remember} asterisks={login_asterisks}"
+        );
         println!(
             "wallpaper: image={} mode={} color={}",
             wall.image, wall.mode, wall.color
@@ -1133,9 +1230,11 @@ Usage:
   mote-config validate
   mote-config diff
 
-Keys: appearance.mode, appearance.accent, appearance.motion, launcher.program, bar.provider, boot.splash, wallpaper.image, wallpaper.mode, wallpaper.color, screensaver.enabled, screensaver.timeout, screensaver.lock_timeout
+Keys: appearance.mode, appearance.accent, appearance.motion, launcher.program, bar.provider, boot.splash, login.theme, login.remember, login.asterisks, wallpaper.image, wallpaper.mode, wallpaper.color, screensaver.enabled, screensaver.timeout, screensaver.lock_timeout
 Config files: $XDG_CONFIG_HOME/mote/appearance, $XDG_CONFIG_HOME/mote/launcher, $XDG_CONFIG_HOME/mote/bar, $XDG_CONFIG_HOME/mote/wallpaper, $XDG_CONFIG_HOME/mote/screensaver
-System key boot.splash edits /boot/loader/entries/mote-linux*.conf via pkexec (reboot required)
+System keys boot.splash and login.* use pkexec /usr/bin/mote-system-config (root authorization)
+Boot splash edits /boot/loader/entries/mote-linux*.conf (reboot required)
+Login keys edit /etc/greetd/config.toml (applies after logout/reboot; preserves backups)
 Wallpaper changes return reload: wallpaper; run 'mote-wallpaper apply' to switch the current session
 Bar provider changes return reload: relogin; run 'mote-session-control apply' to restart the current bar
 Screensaver changes return reload: relogin; they drive swayidle at the next login

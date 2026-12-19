@@ -66,6 +66,9 @@ mote-config build-receipt [--json]        # 读取 /usr/share/mote/build-receipt
 | `screensaver.timeout` | `mote/screensaver` | 整数秒，30–86400（默认 300；须小于 `lock_timeout`） | 同上 |
 | `screensaver.lock_timeout` | `mote/screensaver` | 整数秒，60–86400（默认 600；须大于 `timeout`） | 同上 |
 | `boot.splash`（系统级） | `/boot/loader/entries/mote-linux*.conf` | `on`、`off`；关闭时移除 `splash`、加入 `plymouth.enable=0`，不改 `quiet` 与 rescue/其他系统入口 | 重启；写入需 `pkexec` 授权（助手 `mote-system-config`），写前备份 `.bak` |
+| `login.theme`（系统级） | `/etc/greetd/config.toml` | `mote`（默认 Mote Grid 主题/边框标题/问候语）、`classic`（经典 tuigreet）；只改 `[default_session]` command，保留其他参数/注释 | 下次注销/重启登录；写入需 `pkexec` 授权，写前备份 `.bak` |
+| `login.remember`（系统级） | `/etc/greetd/config.toml` | `on`、`off`（默认 `on`）；控制 `tuigreet --remember` | 同上 |
+| `login.asterisks`（系统级） | `/etc/greetd/config.toml` | `on`、`off`（默认 `on`）；控制 `tuigreet --asterisks` 密码星号反馈 | 同上 |
 | `launcher.favorites`（只读先做） | `mote-launcher/favorites` | 桌面 ID 列表 | 下次打开 |
 | `shortcuts.*`（只读先做） | `labwc/rc.xml` | 当前显式绑定；写回需 XML 适配器与重登 | 重登 |
 
@@ -135,7 +138,8 @@ AI 不应：执行任意 shell、直接编辑 XML/JSON 后不管格式、尝试�
    - `launcher.program` → `$XDG_CONFIG_HOME/mote/launcher`（选择 fuzzel/mote-launcher 时检查 PATH 可执行）
    - `boot.splash` → `/boot/loader/entries/mote-linux*.conf`（系统级；关闭时移除 `splash` 并加入 `plymouth.enable=0`，保留 `quiet` 和 rescue/其他系统入口；只修改 `mote-linux*.conf`，写前 `.bak` 备份）；非 root 写入调用 `pkexec /usr/bin/mote-system-config set boot.splash=...`，`--dry-run` 无需授权
    - `info`/`schema`/`list`/`get`/`set`/`unset`/`validate`/`diff`，支持 `--json` 与 `--dry-run`；schema/list 标明 `privileged`/`scope`（user/system）
-   - 特权助手：`components/mote-settings/src/bin/mote-system-config.rs`，仅支持 `get/set boot.splash=on|off`，拒绝非 root 写入；库逻辑与测试在 `src/boot.rs`
+   - 特权助手：`components/mote-settings/src/bin/mote-system-config.rs`，支持 `get/set boot.splash=on|off` 与 `login.theme/remember/asterisks`（可一次传多个 `key=value`），拒绝非 root 写入；库逻辑与测试在 `src/boot.rs`、`src/greeter.rs`
+   - 登录 CLI（同批实现）：`src/greeter.rs` 解析/更新 `/etc/greetd/config.toml` 的 `[default_session] command`，支持 `login.theme=mote|classic`、`login.remember=on|off`、`login.asterisks=on|off`，保留其他 tuigreet 参数和配置注释，写前 `.bak` 备份并原子写入 0644
    - 测试：`components/mote-settings/tests/mote-config-cli.rs`（默认值/schema/info、dry-run、应用、未知键保留与备份、非法值拒绝、启动器可用性、diff）与 `src/boot.rs` 单元测试（只改 Mote 入口、幂等、dry-run、错误路径）
 2. ✅ 2026-12-18：壁纸切换接口落地：
    - 共享库 `components/mote-settings/src/wallpaper.rs`：解析/校验/原子写入 `$XDG_CONFIG_HOME/mote/wallpaper`，校验 PNG/JPEG 文件头、模式枚举与 `RRGGBB` 颜色；保留未知行与备份；由 `mote-config` 与设置页共用

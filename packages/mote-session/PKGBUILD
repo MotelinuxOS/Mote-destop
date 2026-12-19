@@ -1,10 +1,11 @@
 pkgname=mote-session
 pkgver=0.1.0
-pkgrel=3
+pkgrel=4
 pkgdesc="Mote Linux Labwc session wrapper, desktop defaults and baseline network config"
 arch=('any')
 url="https://github.com/MotelinuxOS/mote-desktop"
 license=('LicenseRef-Mote-1.0' 'MIT')
+install='mote-session.install'
 makedepends=('librsvg' 'fontconfig' 'ttf-dejavu')
 optdepends=(
     'swaybg: default Mote Grid wallpaper'
@@ -104,6 +105,8 @@ source=(
     'ironbar-fallback.css'
     'mote-userdirs'
     'fcitx5-profile'
+    'greetd.toml'
+    'mote-session.install'
 )
 sha256sums=(
     '13cb0b4e9465902dcba8aa26c53ee1585a6bc695a80f7ec7abf447d1dad6d579'
@@ -140,6 +143,8 @@ sha256sums=(
     'b23d5cfbebb86f0d8c358dcce04c8e8fdb0a3e1ab9efce9a969e436f7925e593'
     '80c68e86ac2fcdd8adebe49c88d277f025fb32451603b58c92413d1f8d836bd7'
     'e05dfb6392c8f6b3dbfcf475fe44cb4fc389f2e2f4bb7c7017df44e3fe5a2fd3'
+    '299083db73fac5729d06b696ac96c515d8c7e5a3696c56b44ed6ce23c82a60ea'
+    'c6bf0bfce66d7ee2cfbca3b3d2adaf59c2d9b942eee7ae936648a62ed3425647'
 )
 
 build() {
@@ -174,6 +179,7 @@ package() {
     install -Dm644 ironbar-fallback.json "$pkgdir/usr/share/mote/config/ironbar/fallback.json"
     install -Dm644 ironbar-fallback.css "$pkgdir/usr/share/mote/config/ironbar/fallback.css"
     install -Dm644 themerc "$pkgdir/usr/share/themes/Mote/labwc/themerc"
+    install -Dm644 greetd.toml "$pkgdir/usr/share/mote/config/greetd.toml"
     install -Dm644 mote-grid.png "$pkgdir/usr/share/mote/wallpapers/mote-grid.png"
     for name in flare frost glacier linen mist prism; do
         install -Dm644 "wallpaper-$name.png" "$pkgdir/usr/share/mote/wallpapers/$name.png"

@@ -9,6 +9,7 @@ use std::{
 
 use mote_settings::{
     boot::{self, DEFAULT_ENTRIES_DIR},
+    greeter,
     mirror::{self, SelectReport},
     repo::{self, RepairOptions, RepoReport, RepairReport},
 };
@@ -28,12 +29,15 @@ fn usage() {
 Usage (usually via pkexec from mote-config):
   mote-system-config get boot.splash
   mote-system-config set boot.splash=on|off [--dry-run]
+  mote-system-config get login.theme|login.remember|login.asterisks
+  mote-system-config set login.theme=mote|classic [login.remember=on|off] [login.asterisks=on|off] [--dry-run]
 
   mote-system-config repo status [--json] [--root DIR]
   mote-system-config repo repair [--dry-run] [--repo-url URL] [--siglevel required|trustall] [--json] [--root DIR]
   mote-system-config mirror select [--dry-run] [--json] [--root DIR]
 
 Requires root for changes. Boot splash only edits /boot/loader/entries/mote-linux*.conf.
+Login keys only update the [default_session] command in /etc/greetd/config.toml (with .bak backup).
 Repo repair only manages the marked [mote] block in <root>/etc/pacman.conf (plus .mote-backup).
 Mirror select ranks Arch mirrorlist candidates by reachability/latency and updates /etc/pacman.d/mirrorlist.
 --root DIR is for Live/rescue repair of a mounted installed root; refused via pkexec.
@@ -318,13 +322,34 @@ fn run() -> Result<(), String> {
         let dir = Path::new(DEFAULT_ENTRIES_DIR);
         match positionals[0].as_str() {
             "get" => {
-                if positionals.len() != 2 || positionals[1] != "boot.splash" {
-                    return Err("only 'get boot.splash' is supported".into());
+                if positionals.len() != 2 {
+                    return Err("get requires exactly one key".into());
                 }
-                let enabled = boot::state(dir)?;
-                let value = if enabled { "on" } else { "off" };
+                let key = positionals[1].as_str();
+                if key == "boot.splash" {
+                    let enabled = boot::state(dir)?;
+                    let value = if enabled { "on" } else { "off" };
+                    if json {
+                        println!("{{\"key\":\"boot.splash\",\"value\":\"{value}\",\"reload\":\"reboot\"}}");
+                    } else {
+                        println!("{value}");
+                    }
+                    return Ok(());
+                }
+                if !key.starts_with("login.") {
+                    return Err("only boot.splash and login.* are supported".into());
+                }
+                let state = greeter::state_at(Path::new(greeter::DEFAULT_CONFIG))?;
+                let value = state
+                    .value(key)
+                    .ok_or_else(|| format!("unsupported key: {key}"))?;
                 if json {
-                    println!("{{\"key\":\"boot.splash\",\"value\":\"{value}\",\"reload\":\"reboot\"}}");
+                    println!(
+                        "{{\"key\":{},\"value\":{},\"file\":{},\"reload\":\"relogin\"}}",
+                        json_escape(key),
+                        json_escape(&value),
+                        json_escape(greeter::DEFAULT_CONFIG)
+                    );
                 } else {
                     println!("{value}");
                 }
@@ -334,30 +359,67 @@ fn run() -> Result<(), String> {
                 if euid() != 0 {
                     return Err("must run as root (use pkexec via mote-config)".into());
                 }
-                if positionals.len() != 2 {
-                    return Err("set requires exactly boot.splash=on|off".into());
+                if positionals.len() < 2 {
+                    return Err("set requires at least one key=value".into());
                 }
-                let Some((key, value)) = positionals[1].split_once('=') else {
-                    return Err("expected boot.splash=on|off".into());
-                };
-                if key != "boot.splash" {
-                    return Err("only boot.splash is supported".into());
+                let mut boot_change: Option<bool> = None;
+                let mut login_changes: Vec<(String, Option<String>)> = Vec::new();
+                for assignment in &positionals[1..] {
+                    let Some((key, value)) = assignment.split_once('=') else {
+                        return Err(format!("expected key=value, got {assignment:?}"));
+                    };
+                    match key {
+                        "boot.splash" => {
+                            boot_change = Some(match value {
+                                "on" => true,
+                                "off" => false,
+                                _ => return Err("boot.splash must be on or off".into()),
+                            });
+                        }
+                        "login.theme" => {
+                            if !greeter::THEMES.iter().any(|theme| *theme == value) {
+                                return Err(
+                                    "login.theme must be mote or classic".into()
+                                );
+                            }
+                            login_changes.push((key.to_string(), Some(value.to_string())));
+                        }
+                        "login.remember" | "login.asterisks" => {
+                            greeter::parse_on_off(key, value)?;
+                            login_changes.push((key.to_string(), Some(value.to_string())));
+                        }
+                        other => return Err(format!("unsupported key: {other}")),
+                    }
                 }
-                let enabled = match value {
-                    "on" => true,
-                    "off" => false,
-                    _ => return Err("boot.splash must be on or off".into()),
-                };
-                let changed = boot::apply(dir, enabled, dry_run)?;
-                for path in &changed {
-                    println!(
-                        "{} {}",
-                        if dry_run { "would update" } else { "updated" },
-                        path.display()
-                    );
+                if let Some(enabled) = boot_change {
+                    let changed = boot::apply(dir, enabled, dry_run)?;
+                    for path in &changed {
+                        println!(
+                            "{} {}",
+                            if dry_run { "would update" } else { "updated" },
+                            path.display()
+                        );
+                    }
+                    if changed.is_empty() {
+                        println!("no changes");
+                    }
                 }
-                if changed.is_empty() {
-                    println!("no changes");
+                if !login_changes.is_empty() {
+                    let changed = greeter::apply_at(
+                        Path::new(greeter::DEFAULT_CONFIG),
+                        &login_changes,
+                        dry_run,
+                    )?;
+                    for path in &changed {
+                        println!(
+                            "{} {}",
+                            if dry_run { "would update" } else { "updated" },
+                            path.display()
+                        );
+                    }
+                    if changed.is_empty() {
+                        println!("no changes");
+                    }
                 }
                 Ok(())
             }

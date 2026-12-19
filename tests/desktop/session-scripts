@@ -853,4 +853,36 @@ grep -q "LABWC pid=$new_owner_pid owner=$new_owner_pid " "$session_test/third.lo
 kill "$new_owner_pid" 2>/dev/null || true
 wait "$third_job" 2>/dev/null || true
 
+# --- Login greeter theme template and upgrade migration ---
+greetd_expected='command = "tuigreet --time --time-format '\''%Y-%m-%d %H:%M'\'' --title --custom-title '\''Mote Linux'\'' --greeting '\''MOTE GRID  //  SIGN IN'\'' --greet-align center --width 64 --window-padding 2 --container-padding 2 --prompt-padding 1 --remember --asterisks --theme '\''border=lightblue;text=white;time=gray;title=lightcyan;greet=lightcyan;prompt=lightcyan;input=white;action=gray;button=lightblue;container=black'\'' --cmd /usr/bin/mote-session"'
+grep -Fqx -- "$greetd_expected" packages/mote-session/greetd.toml || fail "greetd template does not use the themed Mote command"
+grep -q 'greetd.toml "$pkgdir/usr/share/mote/config/greetd.toml"' packages/mote-session/PKGBUILD || fail "mote-session package does not install greetd template"
+grep -q "^install='mote-session.install'" packages/mote-session/PKGBUILD || fail "mote-session package lacks install scriptlet"
+sh -n packages/mote-session/mote-session.install || fail "mote-session.install shell syntax error"
+grep -q '^post_upgrade()' packages/mote-session/mote-session.install || fail "mote-session install scriptlet lacks post_upgrade"
+grep -q '^post_install()' packages/mote-session/mote-session.install || fail "mote-session install scriptlet lacks post_install"
+
+greetd_test="$work/greetd-migration"
+mkdir -p "$greetd_test/root/usr/share/mote/config" "$greetd_test/root/etc/greetd"
+cp packages/mote-session/greetd.toml "$greetd_test/root/usr/share/mote/config/greetd.toml"
+sed "s|/usr/share/mote/config/greetd.toml|$greetd_test/root/usr/share/mote/config/greetd.toml|g; s|/etc/greetd/config.toml|$greetd_test/root/etc/greetd/config.toml|g" \
+    packages/mote-session/mote-session.install > "$greetd_test/install.sh"
+cat > "$greetd_test/root/etc/greetd/config.toml" <<'LEGACY'
+[terminal]
+vt = 1
+
+[default_session]
+command = "tuigreet --time --time-format '%Y-%m-%d %H:%M' --greeting 'Mote Linux' --cmd /usr/bin/mote-session"
+user = "greeter"
+LEGACY
+sh -c '. "$1"; post_upgrade' _ "$greetd_test/install.sh"
+cmp -s "$greetd_test/root/etc/greetd/config.toml" packages/mote-session/greetd.toml || fail "post_upgrade did not migrate the legacy Mote greeter config"
+[ -f "$greetd_test/root/etc/greetd/config.toml.mote-bak" ] || fail "post_upgrade did not back up the legacy greeter config"
+
+printf 'custom = true\n' > "$greetd_test/root/etc/greetd/config.toml"
+rm -f "$greetd_test/root/etc/greetd/config.toml.mote-bak"
+sh -c '. "$1"; post_upgrade' _ "$greetd_test/install.sh"
+grep -qx 'custom = true' "$greetd_test/root/etc/greetd/config.toml" || fail "post_upgrade overwrote a custom greeter config"
+[ ! -e "$greetd_test/root/etc/greetd/config.toml.mote-bak" ] || fail "post_upgrade backed up a custom greeter config"
+
 echo "OK: desktop launcher, session shortcuts, wallpaper helper, idle manager, isolated preview, session control and locale checks"

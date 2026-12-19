@@ -1,0 +1,42 @@
+_mote_greetd_template=/usr/share/mote/config/greetd.toml
+_mote_greetd_target=/etc/greetd/config.toml
+
+_mote_install_greetd_config() {
+    mkdir -p "${_mote_greetd_target%/*}" || return 0
+    cp "$_mote_greetd_template" "$_mote_greetd_target" || return 0
+    chmod 644 "$_mote_greetd_target" 2>/dev/null || true
+}
+
+_mote_refresh_greetd_config() {
+    if [ -e /usr/local/share/mote-live/greetd.toml ]; then
+        return 0
+    fi
+    [ -r "$_mote_greetd_template" ] || return 0
+    if [ ! -e "$_mote_greetd_target" ]; then
+        _mote_install_greetd_config
+        return 0
+    fi
+
+    _legacy=$(mktemp) || return 0
+    cat > "$_legacy" <<'EOF'
+[terminal]
+vt = 1
+
+[default_session]
+command = "tuigreet --time --time-format '%Y-%m-%d %H:%M' --greeting 'Mote Linux' --cmd /usr/bin/mote-session"
+user = "greeter"
+EOF
+    if cmp -s "$_mote_greetd_target" "$_legacy"; then
+        cp "$_mote_greetd_target" "$_mote_greetd_target.mote-bak" 2>/dev/null || true
+        _mote_install_greetd_config
+    fi
+    rm -f "$_legacy"
+}
+
+post_install() {
+    _mote_refresh_greetd_config
+}
+
+post_upgrade() {
+    _mote_refresh_greetd_config
+}

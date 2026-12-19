@@ -122,6 +122,10 @@ fn defaults_schema_and_info() {
     assert!(schema.contains("light|dark"));
     assert!(schema.contains("iris|ocean|mono|amber|rose|mint"));
     assert!(schema.contains("boot.splash"));
+    assert!(schema.contains("login.theme"));
+    assert!(schema.contains("mote|classic"));
+    assert!(schema.contains("login.remember"));
+    assert!(schema.contains("login.asterisks"));
     assert!(schema.contains("on|off"));
     assert!(schema.contains("scope: system"));
     assert!(schema.contains("wallpaper.image"));
@@ -144,6 +148,8 @@ fn defaults_schema_and_info() {
     assert!(info.contains("\"fuzzel\":false"));
     assert!(info.contains("\"bar\":{\"provider\":\"mote-shell\""));
     assert!(info.contains("\"boot_splash\""));
+    assert!(info.contains("\"login_file\":\"/etc/greetd/config.toml\""));
+    assert!(info.contains("\"login\":{\"theme\":"));
     assert!(info.contains("\"wallpaper\":{\"image\""));
     assert!(info.contains(
         "\"screensaver\":{\"enabled\":\"on\",\"timeout\":\"300\",\"lock_timeout\":\"600\"}"
@@ -484,6 +490,37 @@ fn screensaver_sets_safely_and_validates_inputs() {
     let output = env.run(&["validate"]);
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("screensaver.lock_timeout"));
+}
+
+#[test]
+fn login_schema_validation_and_dry_run() {
+    let env = Environment::new("login");
+    let schema_json = env.stdout(&["schema", "--json"]);
+    assert!(schema_json.contains("\"key\":\"login.theme\""));
+    assert!(schema_json.contains("\"key\":\"login.remember\""));
+    assert!(schema_json.contains("\"key\":\"login.asterisks\""));
+    assert!(schema_json.contains("\"privileged\":true"));
+    assert!(schema_json.contains("\"scope\":\"system\""));
+    assert!(schema_json.contains("\"file\":\"/etc/greetd/config.toml\""));
+
+    let theme = env.stdout(&["get", "login.theme"]);
+    assert!(!theme.trim().is_empty());
+    let output = env.run(&["set", "login.theme=neon"]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("invalid value"));
+    let output = env.run(&["set", "login.remember=maybe"]);
+    assert!(!output.status.success());
+    let output = env.run(&["get", "login.nope"]);
+    assert!(!output.status.success());
+
+    if !Path::new("/etc/greetd/config.toml").exists() {
+        let dry = env.stdout(&["set", "login.theme=classic", "--dry-run", "--json"]);
+        assert!(dry.contains("\"dry_run\":true"));
+        assert!(dry.contains("\"changed\":[\"login.theme\"]"));
+        assert!(dry.contains("/etc/greetd/config.toml"));
+        assert!(dry.contains("\"scope\":\"system\""));
+        assert!(!Path::new("/etc/greetd/config.toml").exists());
+    }
 }
 
 #[test]

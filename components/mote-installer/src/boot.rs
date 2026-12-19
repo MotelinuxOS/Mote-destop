@@ -36,7 +36,7 @@ fn valid_uuid(value: &str) -> bool {
 }
 
 pub fn greetd_config() -> String {
-    "[terminal]\nvt = 1\n\n[default_session]\ncommand = \"tuigreet --time --time-format '%Y-%m-%d %H:%M' --greeting 'Mote Linux' --cmd /usr/bin/mote-session\"\nuser = \"greeter\"\n".into()
+    "[terminal]\nvt = 1\n\n[default_session]\ncommand = \"tuigreet --time --time-format '%Y-%m-%d %H:%M' --title --custom-title 'Mote Linux' --greeting 'MOTE GRID  //  SIGN IN' --greet-align center --width 64 --window-padding 2 --container-padding 2 --prompt-padding 1 --remember --asterisks --theme 'border=lightblue;text=white;time=gray;title=lightcyan;greet=lightcyan;prompt=lightcyan;input=white;action=gray;button=lightblue;container=black' --cmd /usr/bin/mote-session\"\nuser = \"greeter\"\n".into()
 }
 
 pub fn locale_gen() -> String {
@@ -249,7 +249,7 @@ mod tests {
         assert!(c.contains("[default_session]"));
         assert!(
             c.contains(
-                "command = \"tuigreet --time --time-format '%Y-%m-%d %H:%M' --greeting 'Mote Linux' --cmd /usr/bin/mote-session\""
+                "command = \"tuigreet --time --time-format '%Y-%m-%d %H:%M' --title --custom-title 'Mote Linux' --greeting 'MOTE GRID  //  SIGN IN' --greet-align center --width 64 --window-padding 2 --container-padding 2 --prompt-padding 1 --remember --asterisks --theme 'border=lightblue;text=white;time=gray;title=lightcyan;greet=lightcyan;prompt=lightcyan;input=white;action=gray;button=lightblue;container=black' --cmd /usr/bin/mote-session\""
             )
         );
         assert!(c.contains("user = \"greeter\""));
