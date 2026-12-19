@@ -1,6 +1,6 @@
 # Mote Terminal（P1 同仓试点）
 
-状态：**P1 原型 + 可选包配方，未上线/未发布**。按 [ADR 0012](../docs/decisions/0012-repository-boundaries.md) 与 [终端设计](../docs/system/terminal.md) 先在现有 `mote-desktop` 仓库验证 Bash 原生主题与只读预览；`packages/mote-terminal`、`mote-bash-config`、`mote-zsh-config`、`mote-fish-config` 仅作为可选组件试验，**不在默认 meta/target/ISO 闭包、不自动预装**。不新建 `mote-terminal` 仓，不改变任何用户的登录 Shell，不写用户 home。
+状态：**P1 原型 + 可选包配方，未上线/未发布**。按 [ADR 0012](../docs/decisions/0012-repository-boundaries.md) 与 [终端设计](../docs/system/terminal.md) 先在现有 `mote-desktop` 仓库验证 Bash 原生主题与只读预览；`packages/mote-terminal`、`mote-bash-config`、`mote-zsh-config`、`mote-fish-config`、`mote-starship-config` 仅作为可选组件试验，**不在默认 meta/target/ISO 闭包、不自动预装**。不新建 `mote-terminal` 仓，不改变任何用户的登录 Shell，不写用户 home。
 
 ## 目录
 
@@ -11,6 +11,7 @@
 - `mote-terminal-preview`：**只读**预览与 `--shell bash|zsh|fish` 片段输出；不修改 `~/.bashrc`/`~/.zshrc`/config.fish、不写用户文件。
 - `tests/bash-terminal`：隔离 HOME 的 Bash 原型回归（T01–T05 子集 + 只读/控制字符检查 + 可选包 staging/移除检查）。
 - `tests/zsh-terminal`：Zsh 隔离回归（无 zsh 时给出 SKIP）；覆盖非交互静默、重复 source 幂等、既有 `precmd_functions` 保留、远程/Starship 退让、控制字符净化、stub git 不调用、用户配置不变；本机 zsh 5.9.2 与一次性 Arch 构建机 zsh 5.9.2 均通过（[Arch 证据](../docs/evidence/terminal-zsh-arch-2026-12-19/README.md)）。
+- `terminal/starship/{minimal,default,developer}.toml` 与 `packages/mote-starship-config`：仅显式 `STARSHIP_CONFIG` 使用的三套模板；minimal/default 不扫描 Git/语言/耗时，developer 才按需启用 `git_branch`/`git_status`/语言/`cmd_duration`/`status`；不自动初始化、不写用户 `starship.toml`。`tests/starship-terminal` 校验 TOML/调色板/配置边界，安装 `starship` 时实际 `starship prompt` 渲染检查；本机无 starship 时 SKIP render。
 - `tests/fish-terminal`：Fish 隔离回归（无 fish 时 SKIP）；覆盖调色板同步、非交互静默、自定义 `fish_prompt` 退让、远程/Starship 退让、控制字符净化、stub git 不调用、config/fish_variables 不变；一次性 Arch 构建机 Fish 4.9.3 通过（[Arch 证据](../docs/evidence/terminal-fish-arch-2026-12-19/README.md)），Fish 可选包生命周期与 preview Fish 片段 **NOT_RUN**。
 - 可选包配方：`packages/mote-bash-config/PKGBUILD`，安装 `/usr/share/mote/terminal/{common,bash}`、只读 `/usr/bin/mote-terminal-preview` 与许可文件；`scripts/build-packages.sh` 在构包时复制仓库 `terminal/` 源；依赖仅 `bash`。
 

@@ -1,0 +1,23 @@
+pkgname=mote-starship-config
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Mote Terminal optional Starship prompt templates (explicit opt-in only)"
+arch=('any')
+url="https://github.com/MotelinuxOS/mote-desktop"
+license=('MIT')
+depends=('mote-terminal')
+optdepends=('starship: render the optional prompt templates')
+source=()
+sha256sums=()
+
+package() {
+    install -d "$pkgdir/usr/share/mote/terminal/starship" "$pkgdir/usr/share/licenses/$pkgname"
+    install -m644 "$startdir/terminal/starship/minimal.toml" \
+        "$pkgdir/usr/share/mote/terminal/starship/minimal.toml"
+    install -m644 "$startdir/terminal/starship/default.toml" \
+        "$pkgdir/usr/share/mote/terminal/starship/default.toml"
+    install -m644 "$startdir/terminal/starship/developer.toml" \
+        "$pkgdir/usr/share/mote/terminal/starship/developer.toml"
+    install -m644 "$startdir/MOTE-LICENSE.txt" \
+        "$pkgdir/usr/share/licenses/$pkgname/MOTE-LICENSE.txt"
+}

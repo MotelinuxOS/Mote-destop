@@ -1,0 +1,24 @@
+# Mote Terminal · Starship minimal profile (opt-in only; no default auto-init)
+add_newline = false
+command_timeout = 1000
+format = "$directory$character"
+palette = "mote"
+
+[palettes.mote]
+bg = "#0c0e13"
+fg = "#f6f5ef"
+accent = "#70d6bc"
+path = "#83c8ff"
+branch = "#ac9aff"
+warning = "#f2c14e"
+error = "#ff6b81"
+
+[directory]
+style = "path"
+format = "[$path]($style) "
+truncation_length = 1
+truncate_to_repo = false
+
+[character]
+success_symbol = "[>](accent)"
+error_symbol = "[>](error)"

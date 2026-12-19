@@ -1,3 +1,5 @@
+> **后续更新**：Starship 可选模板包已加入，五包验证见 [terminal-starship-arch-2026-12-19](../terminal-starship-arch-2026-12-19/README.md)。
+
 # 终端四包 Arch 构包与 Fish 包验证（ADR 0012 P1 · 2026-12-19）
 
 性质：一次性 Arch 构建机上的 P1 分包试验验证（未签名本地开发包，未发布）；不改变默认 meta/target/ISO 或用户 home/universal variables。

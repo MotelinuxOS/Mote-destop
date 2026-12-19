@@ -5,6 +5,35 @@
   "release_root": "mote-desktop (workspace Mote-destop is a symlink and is not an input)",
   "entries": [
     {
+      "name": "mote-starship-config",
+      "repository": "mote-desktop",
+      "pkgbuild": "packages/mote-starship-config/PKGBUILD",
+      "source_inputs": [
+        "packages/mote-starship-config",
+        "terminal/starship"
+      ],
+      "release_owner": "mote-desktop terminal maintainers (P1 optional package trial; Starship templates only)",
+      "product_scope": "optional-component",
+      "runtime_depends": [
+        "mote-terminal"
+      ],
+      "license": [
+        "MIT"
+      ],
+      "generated_files": [
+        "/usr/share/mote/terminal/starship/minimal.toml",
+        "/usr/share/mote/terminal/starship/default.toml",
+        "/usr/share/mote/terminal/starship/developer.toml",
+        "/usr/share/licenses/mote-starship-config/MOTE-LICENSE.txt"
+      ],
+      "tests": [
+        "terminal/tests/starship-terminal",
+        "terminal/tests/bash-terminal"
+      ],
+      "rollback_candidate": "previous signed mote-starship-config retained in [mote]; removing package leaves user starship.toml untouched",
+      "upgrade_action": "optional package; requires mote-terminal; never auto-installed/auto-initialized; user must explicitly set STARSHIP_CONFIG to use a template"
+    },
+    {
       "name": "mote-fish-config",
       "repository": "mote-desktop",
       "pkgbuild": "packages/mote-fish-config/PKGBUILD",

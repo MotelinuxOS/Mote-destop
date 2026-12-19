@@ -1,0 +1,30 @@
+# Mote Terminal · Starship default profile (directory + user only; no git/language scan)
+add_newline = false
+command_timeout = 1000
+format = "$username$directory$character"
+palette = "mote"
+
+[palettes.mote]
+bg = "#0c0e13"
+fg = "#f6f5ef"
+accent = "#70d6bc"
+path = "#83c8ff"
+branch = "#ac9aff"
+warning = "#f2c14e"
+error = "#ff6b81"
+
+[username]
+show_always = true
+style_user = "accent"
+style_root = "error"
+format = "[$user]($style)  "
+
+[directory]
+style = "path"
+format = "[$path]($style)  "
+truncation_length = 2
+truncate_to_repo = false
+
+[character]
+success_symbol = "[>](accent)"
+error_symbol = "[>](error)"

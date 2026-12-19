@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Isolated tests for Mote Terminal Starship templates (explicit opt-in; no rc writes).
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+root=$PWD
+fail() { echo "starship-terminal: FAIL: $*" >&2; exit 1; }
+python3 - "$root" <<'PYCONF'
+import re, sys, tomllib
+from pathlib import Path
+root = Path(sys.argv[1])
+sh = (root / "terminal/common/colors.sh").read_text()
+fi = (root / "terminal/common/colors.fish").read_text()
+hexes = {}
+for key in ("BG", "FG", "ACCENT", "PATH", "BRANCH", "WARNING", "ERROR"):
+    a = re.search(r"MOTE_TERMINAL_HEX_" + key + r'="([0-9a-fA-F]{6})"', sh)
+    assert a, key
+    hexes[key.lower()] = "#" + a.group(1).lower()
+profiles = {}
+for name in ("minimal", "default", "developer"):
+    path = root / "terminal/starship" / f"{name}.toml"
+    data = tomllib.loads(path.read_text())
+    profiles[name] = data
+    assert data.get("add_newline") is False
+    assert data.get("command_timeout") == 1000
+    assert data.get("palette") == "mote"
+    palette = data["palettes"]["mote"]
+    for key, value in hexes.items():
+        assert palette.get(key, "").lower() == value, (name, key, palette.get(key), value)
+    assert "character" in data
+    fmt = data["format"]
+    if name in ("minimal", "default"):
+        for forbidden in ("git_branch", "git_status", "rust", "python", "nodejs", "cmd_duration", "status"):
+            assert f"${forbidden}" not in fmt, (name, forbidden, fmt)
+            assert forbidden not in data, (name, forbidden)
+    else:
+        for required in ("git_branch", "git_status", "rust", "python", "nodejs", "cmd_duration", "status"):
+            assert f"${required}" in fmt, (required, fmt)
+            assert required in data, required
+assert "$username" in profiles["default"]["format"]
+assert "$username" not in profiles["minimal"]["format"]
+assert "$directory" in profiles["minimal"]["format"]
+assert profiles["developer"]["cmd_duration"]["min_time"] == 500
+print("ok")
+PYCONF
+# Explicit opt-in only: templates must not install shell init or edit rc files.
+if grep -Eq 'source|eval|starship init|>>|~/\.|etc/skel' terminal/starship/*.toml; then
+    fail "Starship templates contain auto-init or home-writing instructions"
+fi
+if command -v starship >/dev/null 2>&1; then
+    for f in terminal/starship/minimal.toml terminal/starship/default.toml terminal/starship/developer.toml; do
+        env STARSHIP_CONFIG="$root/$f" starship prompt --terminal-width 80 --status 0 >/dev/null || fail "starship rejected template $f"
+    done
+    echo "OK: Starship templates parsed and rendered by starship"
+else
+    echo "OK: Starship templates TOML/palette checks (starship binary not installed; render SKIP)"
+fi

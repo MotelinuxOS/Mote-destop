@@ -1,0 +1,63 @@
+# Mote Terminal · Starship developer profile (opt-in; git/language/time only when selected)
+add_newline = false
+command_timeout = 1000
+format = "$username$directory$git_branch$git_status$rust$python$nodejs$cmd_duration$status$character"
+palette = "mote"
+
+[palettes.mote]
+bg = "#0c0e13"
+fg = "#f6f5ef"
+accent = "#70d6bc"
+path = "#83c8ff"
+branch = "#ac9aff"
+warning = "#f2c14e"
+error = "#ff6b81"
+
+[username]
+show_always = true
+style_user = "accent"
+style_root = "error"
+format = "[$user]($style)  "
+
+[directory]
+style = "path"
+format = "[$path]($style)  "
+truncation_length = 3
+truncate_to_repo = false
+
+[git_branch]
+style = "branch"
+format = "[$symbol$branch]($style) "
+symbol = ""
+truncation_symbol = "…/"
+
+[git_status]
+style = "warning"
+format = '([\[$all_status$ahead_behind\]]($style) )'
+
+[rust]
+style = "warning"
+format = "[$symbol$version]($style) "
+
+[python]
+style = "warning"
+format = "[$symbol$version]($style) "
+
+[nodejs]
+style = "warning"
+format = "[$symbol$version]($style) "
+
+[cmd_duration]
+min_time = 500
+style = "accent"
+format = "[$duration]($style) "
+
+[status]
+disabled = false
+style = "error"
+format = "[$symbol$status]($style) "
+symbol = "!"
+
+[character]
+success_symbol = "[>](accent)"
+error_symbol = "[>](error)"

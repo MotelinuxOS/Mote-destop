@@ -31,6 +31,7 @@
 | `mote-bash-config` | `packages/mote-bash-config/PKGBUILD` | mote-desktop | 可选组件（P1 试验） | Bash 原生提示符配置；依赖 `mote-terminal`/`bash`，仅装 `/usr/share/mote/terminal/bash/`，不自动预装 |
 | `mote-zsh-config` | `packages/mote-zsh-config/PKGBUILD` | mote-desktop | 可选组件（P1 试验） | Zsh 原生提示符配置；依赖 `mote-terminal`/`zsh`，仅装 `/usr/share/mote/terminal/zsh/`，不自动预装 |
 | `mote-fish-config` | `packages/mote-fish-config/PKGBUILD` | mote-desktop | 可选组件（P1 试验） | Fish 原生提示符配置；依赖 `mote-terminal`/`fish`，仅装 `/usr/share/mote/terminal/fish/`，不自动预装 |
+| `mote-starship-config` | `packages/mote-starship-config/PKGBUILD` | mote-desktop | 可选组件（P1 试验） | Starship 三套只读模板；依赖 `mote-terminal`（`starship` 仅推荐）；仅显式 `STARSHIP_CONFIG` 使用，不自动初始化/写用户配置 |
 | `yay` | `packages/yay/PKGBUILD` | mote-desktop | 默认 profile 第三方 | 上游 GPL 配方；版本与 sha256 固定，回退为旧签名包 |
 | `mote-software` | `../mote-catalog/packages/mote-software/PKGBUILD` | mote-catalog | 默认 profile | **唯一配方在 Catalog**；Desktop 构建脚本仅消费冻结 Catalog 输入（见边界 C2） |
 

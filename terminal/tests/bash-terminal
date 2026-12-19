@@ -170,7 +170,7 @@ after_rc=$(hash_file "$home/.bashrc")
 
 # P1 optional package split: common/preview, Bash and Zsh recipes install disjoint files only,
 # stay outside default meta/target/ISO closure, and do not touch home/login state.
-for pkg in mote-terminal mote-bash-config mote-zsh-config mote-fish-config; do
+for pkg in mote-terminal mote-bash-config mote-zsh-config mote-fish-config mote-starship-config; do
     [ -f "packages/$pkg/PKGBUILD" ] || fail "optional $pkg PKGBUILD missing"
     [ -f "packages/$pkg/MOTE-LICENSE.txt" ] || fail "optional $pkg license missing"
     if grep -q "$pkg" packages/mote-desktop/PKGBUILD images/archiso/mote/target-packages.x86_64 packages/mote-session/PKGBUILD; then
@@ -181,14 +181,15 @@ for pkg in mote-terminal mote-bash-config mote-zsh-config mote-fish-config; do
     fi
 done
 bash -n scripts/build-packages.sh || fail "build-packages.sh syntax error"
-grep -q 'mote-terminal|mote-bash-config|mote-zsh-config|mote-fish-config)' scripts/build-packages.sh || fail "build-packages missing terminal package copy branch"
+grep -q 'mote-terminal|mote-bash-config|mote-zsh-config|mote-fish-config|mote-starship-config)' scripts/build-packages.sh || fail "build-packages missing terminal package copy branch"
 grep -q 'cp -a "$ROOT/terminal/common" "$ROOT/terminal/bash" "$ROOT/terminal/zsh"' scripts/build-packages.sh || fail "build-packages does not copy terminal sources"
 grep -q '"$ROOT/terminal/fish"' scripts/build-packages.sh || fail "build-packages does not copy fish sources"
+grep -q '"$ROOT/terminal/starship"' scripts/build-packages.sh || fail "build-packages does not copy starship sources"
 stage_package() {
     local name=$1 src="$work/stage-src-$1" root="$work/stage-root-$1"
     mkdir -p "$src/terminal" "$root"
     cp "packages/$name/PKGBUILD" "packages/$name/MOTE-LICENSE.txt" "$src/"
-    cp -a terminal/common terminal/bash terminal/zsh terminal/fish terminal/mote-terminal-preview "$src/terminal/"
+    cp -a terminal/common terminal/bash terminal/zsh terminal/fish terminal/starship terminal/mote-terminal-preview "$src/terminal/"
     bash -c 'set -e; pkgdir=$1; startdir=$2; source "$startdir/PKGBUILD"; package' _ "$root" "$src"
 }
 stage_package mote-terminal
@@ -225,7 +226,15 @@ fish_root="$work/stage-root-mote-fish-config"
 [ ! -e "$fish_root/usr/bin/mote-terminal-preview" ] || fail "fish config duplicates common preview"
 [ ! -e "$fish_root/usr/share/mote/terminal/common/colors.fish" ] || fail "fish config duplicates common palette"
 [ ! -e "$fish_root/usr/share/mote/terminal/bash/mote-bash-prompt.bash" ] || fail "fish config duplicates bash prompt"
-rm -rf "$term_root" "$bash_root" "$zsh_root" "$fish_root" "$work"/stage-src-*
+stage_package mote-starship-config
+starship_root="$work/stage-root-mote-starship-config"
+for f in minimal default developer; do
+    [ -f "$starship_root/usr/share/mote/terminal/starship/$f.toml" ] || fail "staged starship config missing $f"
+done
+[ -f "$starship_root/usr/share/licenses/mote-starship-config/MOTE-LICENSE.txt" ] || fail "staged starship config missing license"
+[ ! -e "$starship_root/usr/bin/mote-terminal-preview" ] || fail "starship config duplicates common preview"
+[ ! -e "$starship_root/usr/share/mote/terminal/common/colors.sh" ] || fail "starship config duplicates common palette"
+rm -rf "$term_root" "$bash_root" "$zsh_root" "$fish_root" "$starship_root" "$work"/stage-src-*
 [ "$(hash_file "$home/.bashrc")" = "$before_rc" ] || fail "package staging/removal modified user .bashrc"
 [ ! -e "$config/mote" ] || fail "package staging/removal created XDG config"
 
