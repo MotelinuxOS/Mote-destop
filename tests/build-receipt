@@ -66,4 +66,6 @@ assert receipt["builder"]["signing_key_id"] == "test-key"
 assert receipt["builder"]["signing_key_fingerprint"] == "TESTFPR"
 print("receipt fields OK")
 PY
+bash "$root/tests/build-receipt-v2"
+
 echo "OK: build-receipt tests"

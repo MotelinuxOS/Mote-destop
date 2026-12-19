@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# ADR 0012 P2: v2 dual-read build receipt fields fixture.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+tool="$root/scripts/build-receipt"
+locktool="$root/scripts/mote-lock"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/mote-receipt-v2.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+fail() { echo "build-receipt-v2-test: FAIL: $*" >&2; exit 1; }
+mkdir -p "$tmp/app" "$tmp/mote-catalog/src"
+for repo in app mote-catalog; do
+    git -C "$tmp/$repo" init -q
+    git -C "$tmp/$repo" config user.email test@example.invalid
+    git -C "$tmp/$repo" config user.name test
+done
+git -C "$tmp/app" remote add origin https://github.com/MotelinuxOS/mote-desktop.git
+printf 'desktop\n' > "$tmp/app/README"
+printf 'catalog\n' > "$tmp/mote-catalog/README"
+printf 'pub fn catalog() {}\n' > "$tmp/mote-catalog/src/lib.rs"
+git -C "$tmp/app" add . && git -C "$tmp/app" commit -qm init
+git -C "$tmp/mote-catalog" add . && git -C "$tmp/mote-catalog" commit -qm init
+ref=$(git -C "$tmp/mote-catalog" rev-parse HEAD)
+tree=$("$locktool" hash "$tmp/mote-catalog" "$ref" | sed -n 's/^tree_sha256: //p')
+cat > "$tmp/app/mote.lock" <<LOCK
+version = 2
+
+[[inputs]]
+name = "mote-catalog"
+repository = "MotelinuxOS/mote-catalog"
+ref = "$ref"
+tree_sha256 = "$tree"
+group = "catalog"
+LOCK
+git -C "$tmp/app" add mote.lock && git -C "$tmp/app" commit -qm lock
+cat > "$tmp/manifest.json" <<'MANIFEST'
+{"format_version":1,"version":"2026.12.19","arch":"x86_64","image":"root.squashfs","image_sha256":"aa","image_size":1,"expanded_size":2,"file_count":1,"kernel":"7.3.9","packages":[{"name":"base","version":"1"}],"local_packages":[]}
+MANIFEST
+"$tool" --manifest "$tmp/manifest.json" --out "$tmp/receipt.json" --version 2026.12.19 \
+    --repo-root "$tmp/app" --source-date-epoch 1797600000 >/dev/null
+head=$(git -C "$tmp/app" rev-parse HEAD)
+ident=$("$locktool" identity source --root-repository MotelinuxOS/mote-desktop --root-commit "$head" --lock "$tmp/app/mote.lock")
+python3 - "$tmp/receipt.json" "$ref" "$tree" "$head" "$ident" <<'PYCHECK'
+import json, sys
+r = json.load(open(sys.argv[1]))
+sl = r["source_lock"]
+assert sl["lock_version"] == 2, sl
+assert sl["mapping_version"] == 1
+assert sl["root_repository"] == "MotelinuxOS/mote-desktop"
+assert sl["source_id"] == json.loads(sys.argv[5])["id"]
+assert sl["inputs"][0]["actual_commit"] == sys.argv[2]
+assert sl["inputs"][0]["actual_tree_sha256"] == sys.argv[3]
+assert r["desktop_commit"] == sys.argv[4]
+print("ok")
+PYCHECK
+echo "OK: build-receipt v2 dual-read fixtures"

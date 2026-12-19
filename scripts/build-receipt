@@ -48,16 +48,55 @@ def git_commit(directory: Path) -> str:
         return "unknown"
 
 
-def load_lock(path: Path) -> tuple[str | None, list[dict]]:
+def git_tree_digest(directory: Path, ref: str) -> str:
+    if not (directory / ".git").exists():
+        return "unknown"
+    try:
+        text = subprocess.run(
+            ["git", "-C", str(directory), "ls-tree", "-r", "--full-tree", ref],
+            capture_output=True, text=True, check=True,
+        ).stdout
+    except Exception:
+        return "unknown"
+    rows = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        meta, _, path = line.partition("\t")
+        mode, kind, obj = meta.split(" ", 2)
+        rows.append((path, f"{mode} {kind} {obj} {path}"))
+    rows.sort(key=lambda item: item[0])
+    return hashlib.sha256("".join(line + "\n" for _, line in rows).encode("utf-8")).hexdigest()
+
+
+def git_remote_repository(directory: Path) -> str:
+    if not (directory / ".git").exists():
+        return ""
+    try:
+        url = subprocess.run(
+            ["git", "-C", str(directory), "remote", "get-url", "origin"],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+    except Exception:
+        return ""
+    import re
+    m = re.search(r"github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?$", url)
+    return f"{m.group(1)}/{m.group(2)}" if m else ""
+
+
+def load_lock(path: Path) -> tuple[str | None, list[dict], int]:
     if not path.is_file():
-        return None, []
+        return None, [], 1
     digest = sha256_file(path)
     if tomllib is None:
-        return digest, []
+        return digest, [], 1
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except Exception:
-        return digest, []
+        return digest, [], 1
+    lock_version = data.get("version", 1)
+    if lock_version not in (1, 2):
+        return digest, [], 1
     inputs = []
     for entry in data.get("inputs", []):
         if not isinstance(entry, dict):
@@ -65,18 +104,20 @@ def load_lock(path: Path) -> tuple[str | None, list[dict]]:
         name = entry.get("name")
         if not isinstance(name, str):
             continue
-        sibling = path.resolve().parent / entry.get("path", f"../{name}")
-        inputs.append(
-            {
-                "name": name,
-                "repository": entry.get("repository", ""),
-                "ref": entry.get("ref", ""),
-                "tree_sha256": entry.get("tree_sha256", ""),
-                "path": entry.get("path", f"../{name}"),
-                "actual_commit": git_commit(sibling.resolve()),
-            }
-        )
-    return digest, inputs
+        sibling = (path.resolve().parent / entry.get("path", f"../{name}")).resolve()
+        commit = git_commit(sibling)
+        tree = git_tree_digest(sibling, commit) if commit != "unknown" else "unknown"
+        item = {
+            "name": name,
+            "repository": entry.get("repository", ""),
+            "ref": entry.get("ref", ""),
+            "tree_sha256": entry.get("tree_sha256", ""),
+            "path": entry.get("path", f"../{name}"),
+            "actual_commit": commit,
+            "actual_tree_sha256": tree,
+        }
+        inputs.append(item)
+    return digest, inputs, int(lock_version)
 
 
 def installed_tools() -> list[dict]:
@@ -121,9 +162,21 @@ def main(argv: list[str]) -> int:
         print(f"build-receipt: cannot read manifest {manifest_path}: {exc}", file=sys.stderr)
         return 1
     lock_path = Path(args.lock) if args.lock else repo_root / "mote.lock"
-    lock_sha, lock_inputs = load_lock(lock_path)
+    lock_sha, lock_inputs, lock_version = load_lock(lock_path)
     desktop_commit = args.desktop_commit or git_commit(repo_root)
     catalog_commit = args.catalog_commit or git_commit((repo_root.parent / "mote-catalog").resolve())
+    root_repository = git_remote_repository(repo_root)
+    source_id = None
+    if lock_version == 2 and lock_sha and root_repository and len(desktop_commit) == 40:
+        payload = {
+            "lock_sha256": lock_sha,
+            "root_commit": desktop_commit,
+            "root_repository": root_repository,
+            "source_version": "mote-source-v2",
+        }
+        source_id = hashlib.sha256(
+            json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
 
     receipt = {
         "format_version": 1,
@@ -144,7 +197,11 @@ def main(argv: list[str]) -> int:
         "desktop_commit": desktop_commit,
         "catalog_commit": catalog_commit,
         "source_lock": {
+            "lock_version": lock_version,
             "sha256": lock_sha,
+            "root_repository": root_repository,
+            "source_id": source_id,
+            "mapping_version": 1 if lock_version == 2 else None,
             "inputs": lock_inputs,
         },
         "builder": {
