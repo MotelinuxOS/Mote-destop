@@ -25,6 +25,7 @@ mote-desktop
 mote-session
 mote-screensaver
 mote-software
+mote-motectl
 mote-settings
 mote-shell
 thunar

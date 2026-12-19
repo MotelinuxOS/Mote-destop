@@ -136,38 +136,42 @@ for pkgdir in "$ROOT"/packages/*/; do
 done
 
 catalog_root="$ROOT/../mote-catalog"
-if [ -n "${MOTE_ONLY_PACKAGES:-}" ]; then
-    case " $MOTE_ONLY_PACKAGES " in
-        *" mote-software "*) ;;
-        *) echo "==> skipping mote-software (not in MOTE_ONLY_PACKAGES)"; catalog_root=""; ;;
-    esac
-fi
 if [ -n "$catalog_root" ]; then
-[ -f "$catalog_root/packages/mote-software/PKGBUILD" ] || {
-    echo "build-packages: missing sibling mote-catalog (needed for mote-software)" >&2
-    exit 1
-}
-echo "==> building mote-software (from mote-catalog)"
-work="$BUILD_WORK/mote-software"
-rm -rf -- "$work"
-mkdir -p "$work"
-cp "$catalog_root/packages/mote-software/PKGBUILD" "$work/PKGBUILD"
-# Keep the crate tree out of "$startdir/src": makepkg --cleanbuild deletes that path.
-mkdir -p "$work/catalog" "$work/catalog/software"
-cp "$catalog_root/packages/mote-software/MOTE-LICENSE.txt" "$work/catalog/"
-cp -a "$catalog_root/Cargo.toml" "$catalog_root/catalog.toml" "$catalog_root/src" "$work/catalog/"
-cp -a "$catalog_root/software/Cargo.toml" "$catalog_root/software/Cargo.lock" \
-    "$catalog_root/software/src" "$catalog_root/software/assets" \
-    "$catalog_root/software/mote-software.desktop" "$work/catalog/software/"
-sign_args=()
-if [ -n "$SIGN_KEY" ]; then
-    sign_args=(--sign --key "$SIGN_KEY")
-fi
-(
-    cd "$work"
-    PKGDEST="$REPO_DIR" makepkg --cleanbuild --nodeps -f "${sign_args[@]}"
-)
-rm -rf -- "$work"
+    for catalog_pkg in mote-software mote-motectl; do
+        if [ -n "${MOTE_ONLY_PACKAGES:-}" ]; then
+            case " $MOTE_ONLY_PACKAGES " in
+                *" $catalog_pkg "*) ;;
+                *) echo "==> skipping $catalog_pkg (not in MOTE_ONLY_PACKAGES)"; continue ;;
+            esac
+        fi
+        [ -f "$catalog_root/packages/$catalog_pkg/PKGBUILD" ] || {
+            echo "build-packages: missing sibling mote-catalog package $catalog_pkg" >&2
+            exit 1
+        }
+        echo "==> building $catalog_pkg (from mote-catalog)"
+        work="$BUILD_WORK/$catalog_pkg"
+        rm -rf -- "$work"
+        mkdir -p "$work"
+        cp "$catalog_root/packages/$catalog_pkg/PKGBUILD" "$work/PKGBUILD"
+        mkdir -p "$work/catalog"
+        cp "$catalog_root/packages/$catalog_pkg/MOTE-LICENSE.txt" "$work/catalog/"
+        cp -a "$catalog_root/Cargo.toml" "$catalog_root/Cargo.lock" "$catalog_root/catalog.toml" "$catalog_root/src" "$work/catalog/"
+        if [ "$catalog_pkg" = "mote-software" ]; then
+            mkdir -p "$work/catalog/software"
+            cp -a "$catalog_root/software/Cargo.toml" "$catalog_root/software/Cargo.lock" \
+                "$catalog_root/software/src" "$catalog_root/software/assets" \
+                "$catalog_root/software/mote-software.desktop" "$work/catalog/software/"
+        fi
+        sign_args=()
+        if [ -n "$SIGN_KEY" ]; then
+            sign_args=(--sign --key "$SIGN_KEY")
+        fi
+        (
+            cd "$work"
+            PKGDEST="$REPO_DIR" makepkg --cleanbuild --nodeps -f "${sign_args[@]}"
+        )
+        rm -rf -- "$work"
+    done
 fi
 
 ls -1 "$REPO_DIR"/*.pkg.tar.zst >/dev/null 2>&1 || { echo "build-packages: no packages built" >&2; exit 1; }

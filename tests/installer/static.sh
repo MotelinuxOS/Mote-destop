@@ -35,7 +35,7 @@ if grep -q 'splash' images/archiso/mote/efiboot/loader/entries/02-mote-rescue.co
     fail "rescue console entry should not hide diagnostics with splash"
 fi
 [ -f images/archiso/mote/target-packages.x86_64 ] || fail "missing clean target package list"
-for pkg in base linux mkinitcpio e2fsprogs sudo plymouth mote-branding mote-cursors mote-plymouth fastfetch mote-desktop mote-session mote-screensaver mote-software mote-settings thunar flatpak yay swaybg swaylock swayidle brightnessctl power-profiles-daemon iwd impala pacman-contrib arch-audit fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt fcitx5-configtool; do
+for pkg in base linux mkinitcpio e2fsprogs sudo plymouth mote-branding mote-cursors mote-plymouth fastfetch mote-desktop mote-session mote-screensaver mote-software mote-motectl mote-settings thunar flatpak yay swaybg swaylock swayidle brightnessctl power-profiles-daemon iwd impala pacman-contrib arch-audit fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt fcitx5-configtool; do
     grep -qx "$pkg" images/archiso/mote/target-packages.x86_64 || fail "target package list missing $pkg"
 done
 grep -q "'flatpak'" packages/mote-desktop/PKGBUILD || fail "mote-desktop does not depend on flatpak"
@@ -43,6 +43,7 @@ grep -q 'etc/flatpak/remotes.d/flathub.flatpakrepo' packages/mote-desktop/PKGBUI
 grep -q '^Url=https://mirrors.cernet.edu.cn/flathub$' packages/mote-desktop/flathub.flatpakrepo || fail "Flathub remote is not pointed at CERNET"
 [ -f packages/yay/PKGBUILD ] || fail "missing yay PKGBUILD"
 grep -q "'yay'" packages/mote-desktop/PKGBUILD || fail "mote-desktop does not depend on yay"
+grep -q "'mote-motectl'" packages/mote-desktop/PKGBUILD || fail "mote-desktop does not depend on mote-motectl"
 grep -q "'base-devel'" packages/yay/PKGBUILD || fail "yay package lacks base-devel prerequisite"
 if grep -qx 'mote-launcher' images/archiso/mote/target-packages.x86_64; then
     fail "optional mote-launcher leaked into default target package list"
