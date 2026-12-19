@@ -56,7 +56,7 @@ releases/                         发布说明、证据链接与撤回说明
 | 仓库与更新 | 只用 Arch 官方仓库/镜像与原生滚动更新；无全仓快照、无自建镜像、无独立系统更新渠道 | ADR 0001、build-and-release |
 | 安装介质 | 官方 `archiso` 包 + Mote 自定义 profile；不 fork | build-and-release |
 | 面板 | Ironbar（提案，官方 extra）替换官方仓库缺失的 yambar；Waybar 备选 | arch-package-manifest、ADR 0001 待确认 |
-| 安装器 | Mote 薄安装器（基于 `arch-install-scripts`）；`archinstall` 留作备用 | build-and-release |
+| 安装器 | Mote 薄安装器（基于 `arch-install-scripts`）；`archinstall` 不预装 | build-and-release |
 | 服务 | 最小启用集；能 D-Bus/socket/显式启动则按需；禁止轮询 | system-services |
 | 性能 | 方法优先，D1 实测后冻结预算；虚拟机不当真机/功耗结论 | performance-budget |
 | Live/已安装隔离 | live 专属文件只在 `airootfs/`；已安装配置来自标准包 | build-and-release |

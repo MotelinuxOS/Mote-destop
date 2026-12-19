@@ -1,0 +1,26 @@
+{
+  "label": "100k",
+  "target": "/home/builder/thunar-fixture/100k",
+  "runtime": "/run/user/1000",
+  "map_line": "00:00:01.997 [DEBUG] [../labwc/src/view-impl-common.c:40] [map] identifier=thunar, title=100k - Thunar",
+  "first_window_ms": 1784.3,
+  "settled_ms": 83309.8,
+  "settled_note": "quiet-500ms",
+  "peak_pss_mib": 354.06,
+  "peak_at_s": 82.43,
+  "settled_pss_mib": 353.07,
+  "idle_peak_pss_mib": 353.07,
+  "cpu_to_settled_s": 91.63,
+  "idle_seconds": 60.0,
+  "idle_cpu_s": 0.03,
+  "idle_voluntary_switches": 8,
+  "idle_nonvoluntary_switches": 0,
+  "pids_at_settled": [4586, 4742, 4743, 4745],
+  "processes_at_settled": {
+    "4586": {"comm": "thunar", "pss_mib": 345.34},
+    "4742": {"comm": "bwrap", "pss_mib": 0.2},
+    "4743": {"comm": "bwrap", "pss_mib": 0.15},
+    "4745": {"comm": "glycin-svg", "pss_mib": 7.38}
+  },
+  "wayland_display": "wayland-0"
+}

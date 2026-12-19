@@ -63,6 +63,7 @@ fi
 
 grep -q '^post_upgrade()' packages/mote-plymouth/mote-plymouth.install || fail "mote-plymouth install lacks post_upgrade theme migration"
 bash -n tests/installer/upgrade-parity-snapshot.sh || fail "upgrade parity snapshot script syntax error"
+tests/installer/upgrade-parity-snapshot.sh selftest || fail "upgrade parity snapshot self-test failed"
 
 [ -f docs/system/upgrade-parity.md ] || fail "upgrade parity policy document missing"
 

@@ -1,6 +1,6 @@
 pkgname=mote-shell
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Mote native CPUI top bar and control center (default provider; Ironbar fallback)"
 arch=('x86_64')
 url="https://github.com/MotelinuxOS/mote-desktop"

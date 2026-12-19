@@ -136,6 +136,9 @@ for offline_leftover in /opt/mote/source /opt/mote/repo /usr/share/mote/offline-
     [ ! -e "$offline_leftover" ] || fail "live-only offline source leaked into target: $offline_leftover"
 done
 pacman -Q fuzzel thunar mote-settings mote-screensaver mote-shell >/dev/null || fail "default desktop packages missing"
+pacman -Q flatpak >/dev/null || fail "flatpak missing from default desktop"
+pacman -Q yay git base-devel >/dev/null || fail "yay/AUR build prerequisites missing"
+grep -q '^Url=https://mirrors.cernet.edu.cn/flathub$' /etc/flatpak/remotes.d/flathub.flatpakrepo || fail "CERNET Flathub remote config missing"
 pacman -Q ttf-nerd-fonts-symbols >/dev/null || fail "Nerd Font symbols missing for Ironbar icons"
 pacman -Q swaylock swayidle brightnessctl power-profiles-daemon iwd impala pacman-contrib arch-audit fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt fcitx5-configtool >/dev/null || fail "selected desktop packages missing"
 if pacman -Q mote-launcher >/dev/null 2>&1; then fail "optional mote-launcher leaked into default target"; fi

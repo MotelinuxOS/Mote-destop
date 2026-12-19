@@ -46,7 +46,7 @@ pub fn launcher_preference() -> Option<std::ffi::OsString> {
     let text = fs::read_to_string(dir.join("mote/launcher")).ok()?;
     configured_launcher(&text)
 }
-pub const HEIGHT: u32 = 40;
+pub const HEIGHT: u32 = 42;
 
 #[derive(Clone, Debug)]
 pub struct Workspace {
@@ -155,9 +155,15 @@ impl Panel {
             now.format(if self.date { "%a, %b %e" } else { "%H:%M" })
                 .to_string()
         };
+        let icon = if self.date {
+            Icon::Calendar
+        } else {
+            Icon::Clock
+        };
         if ui
             .button(text)
             .ghost()
+            .icon(icon)
             .tooltip("Toggle date and time")
             .clicked()
         {
@@ -219,11 +225,7 @@ impl Panel {
         }
     }
 }
-fn render_menu_entries(
-    ui: &mut Ui<'_>,
-    entries: &[MenuEntry],
-    chosen: &mut Option<i32>,
-) {
+fn render_menu_entries(ui: &mut Ui<'_>, entries: &[MenuEntry], chosen: &mut Option<i32>) {
     for entry in entries {
         if entry.separator {
             ui.menu_separator();
@@ -249,126 +251,182 @@ fn render_menu_entries(
         }
     }
 }
+fn divider(ui: &mut Ui<'_>) {
+    let color = ui.theme().border;
+    ui.row().w(1).h(20).bg(color);
+}
+
 impl App for Panel {
     fn ui(&mut self, ui: &mut Ui<'_>) {
         let width = ui.window_size().0;
-        let side = ((width - 132.) * 0.5).max(70.);
-        let wide = width >= 780.;
-        ui.row().fill().items_center().children(|ui| {
-            ui.row().w(side).items_center().px(8).gap(4).children(|ui| {
-                let button = ui
-                    .button("Mote")
-                    .ghost()
-                    .icon(&self.logo)
-                    .tooltip("Applications");
-                if (if wide { button } else { button.icon_only() }).clicked() {
-                    self.action = Some(Action::Launch);
-                }
-                let limit = ((side - if wide { 106. } else { 58. }) / 34.).max(0.) as usize;
-                let active = self.spaces.iter().position(|s| s.active).unwrap_or(0);
-                let first = (active + 1).saturating_sub(limit);
-                for (index, space) in self.spaces.iter().enumerate().skip(first).take(limit) {
-                    let button = ui
-                        .button((index + 1).to_string())
-                        .small()
-                        .w(30)
-                        .disabled(!space.can_activate)
-                        .tooltip(&space.name);
-                    if (if space.active {
-                        button.primary()
-                    } else if space.urgent {
-                        button.outline()
-                    } else {
-                        button.ghost()
-                    })
-                    .clicked()
-                    {
-                        self.action = Some(Action::Activate(space.id));
-                    }
-                }
-            });
-            ui.spacer();
-            self.clock(ui);
-            ui.spacer();
+        let wide = width >= 800.;
+        let side =
+            ((width - if wide { 168. } else { 132. }) * 0.5).max(if wide { 180. } else { 88. });
+        ui.column().fill().bg_surface().children(|ui| {
             ui.row()
-                .w(side)
+                .w_fill()
+                .h_fill()
+                .px(10)
+                .gap(6)
                 .items_center()
-                .justify_end()
-                .gap(3)
-                .px(8)
                 .children(|ui| {
-                    if let Some(message) = &self.message {
-                        if wide {
-                            ui.text(message).text_sm();
-                        } else {
-                            ui.text("!").tooltip(message);
+                    ui.row().w(side).items_center().gap(4).children(|ui| {
+                        ui.row().font_semibold().children(|ui| {
+                            let button = ui
+                                .button("Mote")
+                                .ghost()
+                                .icon(&self.logo)
+                                .tooltip("Applications");
+                            if (if wide { button } else { button.icon_only() }).clicked() {
+                                self.action = Some(Action::Launch);
+                            }
+                        });
+                        if !self.spaces.is_empty() {
+                            divider(ui);
+                            let limit =
+                                ((side - if wide { 112. } else { 64. }) / 32.).max(0.) as usize;
+                            let active = self.spaces.iter().position(|s| s.active).unwrap_or(0);
+                            let first = (active + 1).saturating_sub(limit);
+                            ui.row()
+                                .h(28)
+                                .px(2)
+                                .items_center()
+                                .gap(2)
+                                .bordered()
+                                .children(|ui| {
+                                    for (index, space) in
+                                        self.spaces.iter().enumerate().skip(first).take(limit)
+                                    {
+                                        let button = ui
+                                            .button((index + 1).to_string())
+                                            .small()
+                                            .w(28)
+                                            .disabled(!space.can_activate)
+                                            .tooltip(&space.name);
+                                        if (if space.active {
+                                            button.primary()
+                                        } else if space.urgent {
+                                            button.outline()
+                                        } else {
+                                            button.ghost()
+                                        })
+                                        .clicked()
+                                        {
+                                            self.action = Some(Action::Activate(space.id));
+                                        }
+                                    }
+                                });
                         }
-                    } else {
-                        if self.demo && wide {
-                            ui.text("Preview").muted().text_sm();
-                        }
-                        let count = ((side - if wide { 215. } else { 55. }) / 38.).max(0.) as usize;
-                        for item in self.tray.iter().take(count) {
-                            ui.key(&item.address, |ui| {
-                                let b = ui
-                                    .button(&item.title)
-                                    .ghost()
-                                    .icon_only()
-                                    .tooltip(&item.title);
-                                let response = (if let Some(icon) = &item.icon {
-                                    b.icon(icon)
+                    });
+                    ui.spacer();
+                    ui.row()
+                        .h(28)
+                        .px(10)
+                        .items_center()
+                        .gap(6)
+                        .bg_muted()
+                        .font_medium()
+                        .children(|ui| self.clock(ui));
+                    ui.spacer();
+                    ui.row()
+                        .w(side)
+                        .items_center()
+                        .justify_end()
+                        .gap(4)
+                        .children(|ui| {
+                            if let Some(message) = &self.message {
+                                if wide {
+                                    ui.row().px(6).py(2).bg_muted().children(|ui| {
+                                        ui.text(message).text_sm();
+                                    });
                                 } else {
-                                    b.icon(Icon::Layers)
-                                })
-                                .response();
-                                if response.clicked() {
-                                    self.action = Some(Action::Tray(item.address.clone()));
-                                } else if response.secondary_clicked() {
-                                    self.menu_target =
-                                        Some((response, item.address.clone()));
-                                    self.menu_entries.clear();
-                                    self.menu_loading = true;
-                                    self.menu_error = false;
-                                    self.menu_open = false;
-                                    self.action = Some(Action::TrayMenu(item.address.clone()));
+                                    ui.text("!").tooltip(message);
                                 }
-                            });
-                        }
-                    }
-                    if let Some((percent, charging)) = self.battery {
-                        let tip = if charging {
-                            "Battery charging"
-                        } else {
-                            "Battery"
-                        };
-                        let button = ui
-                            .button(if wide { format!("{percent}%") } else { String::new() })
-                            .ghost()
-                            .icon(if percent <= 15 {
-                                Icon::BatteryLow
                             } else {
-                                Icon::Battery
+                                if self.demo && wide {
+                                    ui.row().px(6).py(2).bg_muted().children(|ui| {
+                                        ui.text("Preview").muted().text_sm();
+                                    });
+                                }
+                                let count =
+                                    ((side - if wide { 236. } else { 62. }) / 36.).max(0.) as usize;
+                                for item in self.tray.iter().take(count) {
+                                    ui.key(&item.address, |ui| {
+                                        let b = ui
+                                            .button(&item.title)
+                                            .ghost()
+                                            .icon_only()
+                                            .tooltip(&item.title);
+                                        let response = (if let Some(icon) = &item.icon {
+                                            b.icon(icon)
+                                        } else {
+                                            b.icon(Icon::Layers)
+                                        })
+                                        .response();
+                                        if response.clicked() {
+                                            self.action = Some(Action::Tray(item.address.clone()));
+                                        } else if response.secondary_clicked() {
+                                            self.menu_target =
+                                                Some((response, item.address.clone()));
+                                            self.menu_entries.clear();
+                                            self.menu_loading = true;
+                                            self.menu_error = false;
+                                            self.menu_open = false;
+                                            self.action =
+                                                Some(Action::TrayMenu(item.address.clone()));
+                                        }
+                                    });
+                                }
+                            }
+                            if let Some((percent, charging)) = self.battery {
+                                let tip = if charging {
+                                    "Battery charging"
+                                } else {
+                                    "Battery"
+                                };
+                                let button = ui
+                                    .button(if wide {
+                                        format!("{percent}%")
+                                    } else {
+                                        String::new()
+                                    })
+                                    .small()
+                                    .icon(if percent <= 15 {
+                                        Icon::BatteryLow
+                                    } else {
+                                        Icon::Battery
+                                    })
+                                    .tooltip(tip);
+                                let button = if percent <= 15 {
+                                    button.danger()
+                                } else {
+                                    button.outline()
+                                };
+                                if (if wide { button } else { button.icon_only() }).clicked() {
+                                    self.action = Some(Action::Control);
+                                }
+                            }
+                            if !self.tray.is_empty() || self.battery.is_some() {
+                                divider(ui);
+                            }
+                            let control = ui
+                                .button("Control Center")
+                                .icon(Icon::Settings)
+                                .outline()
+                                .small()
+                                .tooltip("Control Center");
+                            if (if wide {
+                                control.icon_end(Icon::ChevronDown)
+                            } else {
+                                control.icon_only()
                             })
-                            .tooltip(tip);
-                        if (if wide { button } else { button.icon_only() }).clicked() {
-                            self.action = Some(Action::Control);
-                        }
-                    }
-                    let control = ui
-                        .button("Control Center")
-                        .icon(Icon::Settings)
-                        .ghost()
-                        .tooltip("Control Center");
-                    if (if wide {
-                        control.icon_end(Icon::ChevronDown)
-                    } else {
-                        control.icon_only()
-                    })
-                    .clicked()
-                    {
-                        self.action = Some(Action::Control);
-                    }
+                            .clicked()
+                            {
+                                self.action = Some(Action::Control);
+                            }
+                        });
                 });
+            ui.separator();
         });
         self.menu(ui);
         if self.demo
@@ -538,5 +596,28 @@ mod tests {
         let mut h = bar(420);
         h.settle();
         h.assert_snapshot("panel-small");
+        let dark = mote_style::Style {
+            dark: true,
+            ..mote_style::Style::default()
+        }
+        .theme();
+        let mut h = Harness::with(
+            Setup::new().size(1024, HEIGHT).theme(dark.clone()),
+            Panel::new(true),
+        );
+        h.settle();
+        h.assert_snapshot("panel-dark");
+        let mut h = Harness::with(
+            Setup::new().size(1024, HEIGHT).theme(dark),
+            Panel::new(true),
+        );
+        h.app.battery = Some((76, false));
+        h.app.tray.push(Item {
+            address: ":1.20/Status".into(),
+            title: "Status".into(),
+            icon: None,
+        });
+        h.settle();
+        h.assert_snapshot("panel-dark-status");
     }
 }

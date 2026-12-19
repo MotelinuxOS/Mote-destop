@@ -81,6 +81,14 @@
 
 限流在解析 header 前只做 O(1) 计数，超出 200/s 的事件不进入 pending/属性读取/UI 重绘；攻击速度通过 stderr/systemd journal 每窗口最多记录一条。详见 [tray-burst.md](evidence/session-metrics-preview-live/tray-burst.md)、[tray-rate-limit.md](evidence/session-metrics-preview-live/tray-rate-limit.md)。
 
+### 4.5 已安装桌面实测（2026-12-19，旧目标根 payload 替换验证）
+
+- 同台一次性 QEMU TCG VM 的已安装桌面（2048 MiB / 2 vCPU、2048 旧离线根、终端 foot 打开），通过只读 payload CD 换入当前源码交叉编译的 `mote-shell` 并停止 Ironbar，验证自研顶栏在真实已安装桌面的运行与美化；详见 [自研顶栏实测与美化](evidence/native-bar-beautify-2026-12-19/README.md)。
+- 进程占用：`mote-shell --panel` PSS **15.81 MiB** / RSS 26.56 MiB；同盘旧 Ironbar PSS 217.18 MiB / RSS 219.2 MiB。UID 1000 可读进程 PSS 总和由 403.8 MiB 降到 **212.6 MiB**；`MemAvailable` 由 1,431.96 MiB 升到 **1,539.36 MiB**（+107.4 MiB）。
+- 60 秒空闲 `vmstat 5 13`：`us 0 / sy 0–1 / id 99–100`（多数 100），无 swap/块 IO，上下文切换约 44–68/s（Ironbar 旧基线约 54–70/s），中断约 122–145/s。
+- 视觉/布局：42px 高、表面色+1px 底部分隔线、品牌/工作区边框组、时钟徽标、托盘/电池/控制中心描边小控件、<800px 紧凑布局；默认首次登录 seed 深色鸢尾紫外观（可切回浅色）。快照见 `components/mote-shell/tests/snapshots/macos/panel*.png`。
+- 限制：旧离线根 + payload 验证，尚未用最新目标包重建离线源/ISO 复测默认 provider 自动启动；单次 QEMU TCG 样本，非真机/正式预算；QEMU 无电池（电池样式仅预览快照覆盖）。
+
 ## 5. 已落地改进与资源边界
 
 - 托盘读取：`Properties.GetAll` 一次取 Status/Title/IconPixmap（失败回退逐属性）；64px 图标上限/24px 目标与按 address+hash 缓存；标题去控制字符并限 120 字符；watcher 上限 64 item / 8 host；`NameOwnerChanged` 清理；item 信号按 sender+path+GetNameOwner 映射到单个 address 仅增量更新；50ms 合并、300ms 静默 + 2s 强制对账；200/s 信号限流 + 有界队列(64) + 每 flush 最多 4 项；watcher 失败 500ms→5s 退避重连。
@@ -91,7 +99,7 @@
 
 ## 6. 未验证项 / 下一阶段
 
-1. 在**已安装 Mote 桌面**（非 Live 安装器）和 **HP t628 真机** 上复测 idle PSS/唤醒/首帧延迟/功耗；当前 TCG 数据不能外推。
+1. 在**已安装 Mote 桌面**（非 Live 安装器）和 **HP t628 真机** 上复测 idle PSS/唤醒/首帧延迟/功耗；已安装桌面 QEMU TCG 单样本已补（§4.5），真机/正式多轮仍待；当前 TCG 数据不能外推。
 2. 真实 tray 应用（Fcitx5/网络/音量/聊天类）的图标/标题/状态更新、Passive 切换、右键 DBusMenu 实际互操作与图标渲染截图。
 3. 长时间会话（锁屏/重登/切换用户/注销）下的进程/缓存/线程生命周期与无泄漏检查。
 4. 恶意/慢 item 超时隔离与 watcher 替换恢复的端到端测试。

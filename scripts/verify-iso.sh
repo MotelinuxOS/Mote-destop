@@ -94,6 +94,7 @@ assert receipt.get("kind") == "mote-build-receipt"
 assert receipt.get("format_version") == 1
 assert receipt.get("manifest", {}).get("sha256") == hashlib.sha256(open(sys.argv[2], "rb").read()).hexdigest()
 PYRECEIPT
+    printf '%s\n' "$manifest" | python3 "$(dirname "$0")/check-driver-baseline.py" "$OFFLINE_SOURCE/manifest.json"
     if [ -f "$OFFLINE_SOURCE/DEV_UNSIGNED" ]; then
         echo "verify-iso: WARNING: development-only embedded offline signing key; do not publish" >&2
     fi

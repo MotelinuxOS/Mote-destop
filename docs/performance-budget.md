@@ -180,3 +180,19 @@ journalctl -b -o short-monotonic
 3. 空闲和持续编译负载下分别测：按快捷键到 Launcher 接受首个字符、打开控制中心到首个控件响应、Flea 正确目录可操作时间。报告 p50/p95、失败率、编译完成时间、整机空闲功耗、唤醒次数、PSS 与休眠恢复结果。按负载场景分表，不用吞吐量替代交互延迟。
 4. 主指标建议为负载下启动器响应 p95。只有改善大于基线波动且通过预设阈值、没有超预算的功耗或稳定性退化，才考虑可选性能配置。先验证内核升级、外部模块重建和切回官方内核。没有可靠实测则继续官方默认。
 5. 如需评估 CPU 指令集编译，先限定在 Mote 自研包并固定内核；保留通用 x86_64 构建。不把 x86-64-v3/v4 或特定微架构优化设为通用镜像最低要求。
+
+## 2026-12-19 · ISO 与登录路径候选（局部实测，非整机成绩）
+
+本节为 D0 目标以外的开发记录。旧样本为 dist/rolling-update-v2 下的 2026.12.18 ISO：4,081,565,696 B；tar 目录中 airootfs.sfs 为 3,536,674,816 B，Live initramfs 为 250,006,755 B。离线 root.squashfs 在 Live 文件系统内，不得重复相加。对应新 ISO 尚未构建。
+
+- 离线目标：仅在干净构建根打包前排除 initramfs-linux.img 和 initramfs-linux-fallback.img。安装器 exec.rs 已在转移到 ESP 前清除暂存 initramfs，随后执行 mkinitcpio -P 并验证两项。保留 Live initramfs、vmlinuz、微码、预设及驱动。日志中的删除字节是压缩前输入量，不等于 ISO 节省量。
+- Live：移除另一套 archinstall 的直接选包，保留 arch-install-scripts 与自研安装器，显式保留验收所需 Python。Live 菜单倒计时 10 → 5 秒；不修改已安装系统的 3 秒菜单和恢复项。
+- 登录：mote-session 复用会话 UID，XDG 已配置路径不重复调用 mkdir，去空白用 shell 参数展开。保留缺失目录重建、用户映射及输入法和锁屏服务。随 mote-session 新包升级后下次登录生效，无额外迁移。
+- 局部 A/B：Darwin arm64，运行 `python3 tests/desktop/userdirs-bench c8aed7e`。同一临时 HOME、9 个含空格和中文的目录、各预热后交替 20 次，每次启动 /bin/sh 执行 init --quiet。旧版中位 65.14 ms（63.22–70.08），候选 20.53 ms（19.79–22.37）。只测已配置目录，不代表首次初始化、Linux 登录、冷启动、PSS 或空闲 CPU。
+
+### 复测与否决条件
+
+1. 固定 D/C、工具链与 Arch 包快照，分别应用与撤销优化补丁；记录实际差异、CI iso-bytes.txt、目标压缩前清理量及最终 ISO 字节数。包集合不同须列差异，不能把新增功能占用算作压缩回退。
+2. 一次性 UEFI VM 断网检查 Live 选择与救援、默认安装、拔盘冷启动、正常和 fallback 启动、图形登录、输入法、锁屏及联网完整升级。任一关键能力异常即阻断。
+3. 分别记录固件到菜单、菜单等待、内核到登录、登录到面板可交互。每组交替 10 次冷启动，保存 systemd-analyze time 与 critical-chain，不能以菜单缩短代替系统提速。
+4. 登录稳定后运行 `scripts/measure-session --duration 60 --interval 5 --out ./session-metrics`，对比组件 PSS、MemAvailable、CPU 时间、上下文切换；异常样本保留。以上整机项目均 NOT_RUN；未取得证据前不以关闭网络、锁屏、输入法或音频换取指标。

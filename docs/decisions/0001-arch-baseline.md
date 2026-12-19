@@ -59,7 +59,7 @@ Mote 是**原生 Arch Linux 衍生发行版**：原样使用 Arch 官方仓库�
 - **不复制/不 fork Archiso 源码**：CatOS 在仓库内携带了上游 `archiso` 副本（`archiso/UPSTREAM` 记录 v88）并扩展了私有 boot mode；Mote 直接使用官方 `archiso` 包，只维护自定义 profile（D-03、D-04）。
 - **不引入第三方仓库**：CatOS 的 `pacman.conf` 启用 `archlinuxcn`、`arch4edu` 并自建 `[catos]`（且 `SigLevel = Never`）。Mote 只使用官方仓库 + 签名校验；Mote 自有仓库必须签名。
 - **不依赖自建服务器**：CatOS 使用 `repo.aromatic05.top`、`pkgs.catos.info` 等自有仓库；Mote 不要求任何自建服务器（D-06）。
-- **不照搬其桌面/安装器栈**：KDE Plasma、Calamares、大量 GUI/救援包、`paru`/`yay` 与 NVIDIA 专属镜像不在 Mote 首批基线中。
+- **不照搬其桌面/安装器栈**：KDE Plasma、Calamares、大量 GUI/救援包、`paru` 与 NVIDIA 专属镜像不在 Mote 首批基线中；`yay` 自 2026-12-19 起作为用户级 AUR helper 默认预装（见 ADR 0011 D9）。
 - **不照搬其庞大的 `packages.x86_64` 清单**：Mote 按最小可用集合起步。
 
 ## 5. 已验证事实（2026-12-18）

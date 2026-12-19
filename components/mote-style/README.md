@@ -1,6 +1,6 @@
 # Mote Grid · 共享外观
 
-Linux 用户通过设置 → 外观预览，保存写入 $XDG_CONFIG_HOME/mote/appearance（默认 ~/.config/mote/appearance）。撤销恢复最近保存值。没有配置时使用浅色鸢尾紫，独立 HTML 演示从深色开始。保存不改变其他工具包主题，不启动后台同步进程。
+Linux 用户通过设置 → 外观预览，保存写入 $XDG_CONFIG_HOME/mote/appearance（默认 ~/.config/mote/appearance）。撤销恢复最近保存值。没有配置时库默认使用浅色鸢尾紫，独立 HTML 演示从深色开始；Mote 会话首次登录会 seed 深色鸢尾紫的默认外观到用户配置（已有配置不覆盖，可在设置中随时改浅色）。保存不改变其他工具包主题，不启动后台同步进程。
 
 | 配置键 | 允许值 |
 | --- | --- |

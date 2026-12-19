@@ -80,7 +80,8 @@ impl IconCache {
         Some(bitmap)
     }
     fn retain(&mut self, addresses: &HashSet<String>) {
-        self.entries.retain(|address, _| addresses.contains(address));
+        self.entries
+            .retain(|address, _| addresses.contains(address));
     }
     fn remove(&mut self, address: &str) {
         self.entries.remove(address);
@@ -140,10 +141,7 @@ fn clean_title(address: &str, title: Option<String>) -> String {
     }
 }
 
-fn property<T: TryFrom<OwnedValue>>(
-    props: &HashMap<String, OwnedValue>,
-    name: &str,
-) -> Option<T> {
+fn property<T: TryFrom<OwnedValue>>(props: &HashMap<String, OwnedValue>, name: &str) -> Option<T> {
     let value = props.get(name)?.try_clone().ok()?;
     T::try_from(value).ok()
 }
@@ -153,13 +151,7 @@ fn get_all_item(
     address: &str,
 ) -> Option<(Option<String>, Option<String>, Option<Vec<Pixmap>>)> {
     let (bus, path) = address_parts(address)?;
-    let props = Proxy::new(
-        conn,
-        bus,
-        path,
-        "org.freedesktop.DBus.Properties",
-    )
-    .ok()?;
+    let props = Proxy::new(conn, bus, path, "org.freedesktop.DBus.Properties").ok()?;
     let reply = props
         .call_method("GetAll", &("org.kde.StatusNotifierItem",))
         .ok()?;
@@ -408,8 +400,7 @@ fn watch(tx: Sender<Notice>, wake: Waker) -> zbus::Result<bool> {
                     pending.remove(&address);
                     match load_item(&conn, &address, &mut cache) {
                         Ok(Some(item)) => {
-                            if let Some(existing) =
-                                items.iter_mut().find(|i| i.address == address)
+                            if let Some(existing) = items.iter_mut().find(|i| i.address == address)
                             {
                                 *existing = item;
                             } else {
@@ -568,11 +559,7 @@ fn clean_menu_label(raw: &str) -> String {
     }
 }
 
-fn parse_menu_node(
-    value: OwnedValue,
-    depth: usize,
-    nodes: &mut usize,
-) -> Option<MenuEntry> {
+fn parse_menu_node(value: OwnedValue, depth: usize, nodes: &mut usize) -> Option<MenuEntry> {
     if depth > MENU_MAX_DEPTH || *nodes >= MENU_MAX_NODES {
         return None;
     }
@@ -681,10 +668,7 @@ pub(super) fn menu_event(address: String, id: i32, tx: Sender<Notice>, wake: Wak
             let path = menu_path(&conn, &address)
                 .ok_or_else(|| zbus::Error::Failure("tray menu missing".into()))?;
             let menu = Proxy::new(&conn, bus, path.as_str(), "com.canonical.dbusmenu")?;
-            menu.call_method(
-                "Event",
-                &(id, "clicked", OwnedValue::from(0i32), 0u32),
-            )?;
+            menu.call_method("Event", &(id, "clicked", OwnedValue::from(0i32), 0u32))?;
             Ok(())
         })();
         if result.is_err() {
@@ -754,9 +738,15 @@ mod tests {
     #[test]
     fn titles_are_bounded_and_control_characters_removed() {
         assert_eq!(clean_title("app/a", None), "app/a");
-        assert_eq!(clean_title("app/a", Some("  Hello\u{7}\nWorld  ".into())), "HelloWorld");
+        assert_eq!(
+            clean_title("app/a", Some("  Hello\u{7}\nWorld  ".into())),
+            "HelloWorld"
+        );
         let long = "x".repeat(MAX_TITLE_CHARS + 20);
-        assert_eq!(clean_title("app/a", Some(long)).chars().count(), MAX_TITLE_CHARS);
+        assert_eq!(
+            clean_title("app/a", Some(long)).chars().count(),
+            MAX_TITLE_CHARS
+        );
     }
 
     #[test]

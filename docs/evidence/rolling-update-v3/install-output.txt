@@ -1,0 +1,16 @@
+printf '%s\nGO\n' 'MoteTest123!' | /usr/bin/mote-installer-exec --plan /tmp/plan.json; echo EXEC""_RC:$?
+{"event":"verified","disk":"/dev/vda","model":"磁盘","size_bytes":34359738368}
+{"event":"progress","stage":"partition","message":"正在写入 GPT 分区表与 ESP/根分区…","fraction":0.04,"writable":true}
+{"event":"progress","stage":"format","message":"正在格式化 EFI 系统分区与 ext4 根分区…","fraction":0.1,"writable":true}
+{"event":"progress","stage":"mount","message":"正在挂载目标系统…","fraction":0.16,"writable":true}
+{"event":"progress","stage":"deploy","message":"正在从已验证的离线镜像部署系统文件…","fraction":0.22,"writable":true}
+{"event":"progress","stage":"fstab","message":"正在生成 /etc/fstab…","fraction":0.56,"writable":true}
+{"event":"progress","stage":"configure","message":"正在写入系统配置与图形登录配置…","fraction":0.62,"writable":true}
+{"event":"progress","stage":"account","message":"正在创建本地账户与管理员权限…","fraction":0.68,"writable":true}
+{"event":"progress","stage":"locale","message":"正在生成中文与英文区域设置…","fraction":0.72,"writable":true}
+{"event":"progress","stage":"initramfs","message":"正在更新 mkinitcpio 并生成 initramfs（包含微码）…","fraction":0.79,"writable":true}
+{"event":"progress","stage":"bootloader","message":"正在安装 systemd-boot 并配置图形登录…","fraction":0.87,"writable":true}
+{"event":"progress","stage":"cleanup","message":"正在同步数据并卸载目标系统…","fraction":0.96,"writable":true}
+{"event":"done"}
+EXEC_RC:0
+[root@mote-live ~]# 

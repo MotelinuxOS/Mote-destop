@@ -136,7 +136,7 @@ mkarchiso -v -w /tmp/mote-archiso-work -o /path/to/out images/archiso/mote
 
 ## 4. 安装器、硬件适配与首次启动
 
-首期推荐：**Mote 薄安装器**，拆成 `components/mote-installer` 的 CPUI 图形向导（非特权，只读探测 + 不可变方案 + 镜像检查）与独立特权执行器 `mote-installer-exec`（经 polkit 授权，重新核对设备/容量/挂载/软件源后执行，密码只走受保护 stdin 管道）；底层基于官方 `arch-install-scripts`（`pacstrap`、`genfstab`、`arch-chroot`，均已核实为 extra 32-1）。官方 `archinstall` 仍保留在 ISO 作为专家备用入口（已核实 extra 4.5-1）。不采用 Calamares（避免引入其重型依赖与第三方配置包链；如未来需要图形安装器再立决策）。
+首期推荐：**Mote 薄安装器**，拆成 `components/mote-installer` 的 CPUI 图形向导（非特权，只读探测 + 不可变方案 + 镜像检查）与独立特权执行器 `mote-installer-exec`（经 polkit 授权，重新核对设备/容量/挂载/软件源后执行，密码只走受保护 stdin 管道）；底层基于官方 `arch-install-scripts`（`pacstrap`、`genfstab`、`arch-chroot`，均已核实为 extra 32-1）。Live ISO 不再预装另一套 `archinstall`（Live 精简；在线高级模式仍由 Mote 薄安装器调用 `pacstrap`）。不采用 Calamares（避免引入其重型依赖与第三方配置包链；如未来需要图形安装器再立决策）。
 
 ### 4.1 安装流程（首期）
 
@@ -188,11 +188,11 @@ mkarchiso -v -w /tmp/mote-archiso-work -o /path/to/out images/archiso/mote
 
 本仓库通过根目录 `mote.lock` 与 `scripts/mote-lock` 管理跨仓库输入（当前为 `mote-catalog` 的精确 commit SHA 与树摘要），详见 [ADR 0008](decisions/0008-source-lock-and-build-receipt.md)。
 
-- **开发/PR/定时构建**：`packages.yml` 与 `update-check.yml` 检出 `mote-catalog` 的 `main` 分支并记录实际 commit；`scripts/mote-lock verify` 在本地报告漂移/脏树（退出 0），但缺目录、缺锁定 commit、锁树摘要不符等结构性错误退出非零；`scripts/mote-lock diff` 可查看漂移文件统计。
-- **发布/候选构建**：`iso.yml` 从 `mote.lock` 读取 `mote-catalog` 的 `ref`，检出精确 commit，安装工具后运行 `scripts/mote-lock verify --frozen --json`（commit + 树摘要 + 干净工作树全部一致），并把结果保存为 `dist/mote-lock.json` 随构建 artifact 上传。
+- **源锁策略**（[维护手册](mote-lock.md)）：`packages.yml` 与 `iso.yml` 共用冻结检出；只有 `update-check.yml` 跟踪 Catalog main，每次运行解析一次提交；`scripts/mote-lock verify` 在本地报告漂移/脏树（退出 0），但缺目录、缺锁定 commit、锁树摘要不符等结构性错误退出非零；`scripts/mote-lock diff` 可查看漂移文件统计。
+- **发布/候选构建**：`iso.yml` 从 `mote.lock` 读取 `mote-catalog` 的 `ref`，检出精确 commit，在构建前运行 `scripts/mote-lock verify --frozen --json`（commit + 树摘要 + 干净工作树全部一致），并把结果保存为 `dist/mote-lock.json` 随构建 artifact 上传。
 - **更新流程**：先在 `mote-catalog` 提交并推送，然后在桌面仓库执行 `scripts/mote-lock update mote-catalog --dir ../mote-catalog`，提交 `mote.lock`。源工作树脏时 update 默认拒绝，需要显式 `--allow-dirty`（只锁定已提交 HEAD）；不要在多个工作流里手写 Catalog SHA。
 - **本地开发**：`scripts/build-packages.sh` 使用同级 `../mote-catalog` 工作树；本地结果不能冒充 CI/发布产物。发布记录应同时记录两个仓库实际 commit（构建回执见 ADR 0008）。
-- **许可/内容联动**：更新锁时按 [授权边界](licensing.md) 复核许可与第三方声明；`mote-catalog` 的 `repo.yml` 检出桌面仓库的固定 commit 仍需在 catalog 侧维护。
+- **许可/内容联动**：更新锁时按 [授权边界](licensing.md) 复核许可与第三方声明；`mote-catalog` 的 `repo.yml` 要求受保护变量 `MOTE_DESKTOP_SHA`，发布前按维护手册核对提交对。
 
 ### 5.2 本地/QEMU 测试脚本（`scripts/qemu-test.sh`）
 

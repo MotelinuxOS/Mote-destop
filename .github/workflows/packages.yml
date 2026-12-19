@@ -3,6 +3,11 @@ name: packages
 on:
   push:
     paths:
+      - 'mote.lock'
+      - 'scripts/mote-lock'
+      - 'tests/mote-lock'
+      - '.github/actions/frozen-catalog/**'
+      - 'components/mote-shell/**'
       - 'packages/**'
       - 'branding/**'
       - 'components/mote-installer/**'
@@ -15,6 +20,11 @@ on:
       - '.github/workflows/packages.yml'
   pull_request:
     paths:
+      - 'mote.lock'
+      - 'scripts/mote-lock'
+      - 'tests/mote-lock'
+      - '.github/actions/frozen-catalog/**'
+      - 'components/mote-shell/**'
       - 'packages/**'
       - 'branding/**'
       - 'components/mote-installer/**'
@@ -34,18 +44,19 @@ jobs:
       image: archlinux:base-devel
       options: --privileged
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ github.repository_owner }}/mote-catalog
-          ref: main  # development builds follow catalog main; release iso reads mote.lock
-          path: mote-catalog-src
-          persist-credentials: false
-      - name: Link catalog sibling for installer package
-        run: ln -sfn "$PWD/mote-catalog-src" "$PWD/../mote-catalog"
-      - name: Record catalog commit
+      - name: Prepare Git and lock parser
         run: |
-          echo "mote-catalog commit: $(git -C "$PWD/mote-catalog-src" rev-parse HEAD)"
+          pacman -Syu --noconfirm --needed git python
+          git config --system --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/frozen-catalog
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-inputs
+          path: dist/mote-lock.json
+          if-no-files-found: error
+      - name: Source lock regression tests
+        run: bash tests/mote-lock
 
       - name: Install build tools
         run: |

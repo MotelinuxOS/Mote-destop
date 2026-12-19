@@ -50,6 +50,9 @@ import re
 s = re.sub(r'tree_sha256 = "[0-9a-f]{64}"', 'tree_sha256 = "' + "0" * 64 + '"', s)
 p.write_text(s)
 PY
+if "$tool" --lock "$lock" verify --frozen >/dev/null 2>&1; then
+    fail "frozen verify accepted zero tree digest"
+fi
 python3 - "$lock" <<'PY'
 import pathlib, re, sys
 p = pathlib.Path(sys.argv[1])
@@ -85,5 +88,82 @@ if "$tool" --lock "$lock" verify >/dev/null 2>&1; then
     fail "dev verify accepted missing sibling"
 fi
 mv "$tmp/catalog.moved" "$tmp/catalog"
+
+# Bind a clean Desktop commit to the lock and reject changes in either checkout.
+git -C "$tmp/app" init -q
+git -C "$tmp/app" add mote.lock
+git -C "$tmp/app" -c user.name=test -c user.email=test@example.invalid commit -qm candidate
+candidate() {
+    "$tool" --lock "$lock" verify --frozen --json --candidate
+}
+candidate > "$tmp/pair.json"
+python3 - "$tmp/pair.json" <<'PYTEST'
+import hashlib, json, sys
+with open(sys.argv[1]) as f:
+    report = json.load(f)
+pair = report["desktop_commit"] + ":" + report["lock_sha256"]
+assert report["ok"] and report["candidate_id"] == hashlib.sha256(pair.encode()).hexdigest()
+PYTEST
+touch "$tmp/app/untracked"
+if candidate >/dev/null 2>&1; then fail "accepted dirty Desktop"; fi
+rm "$tmp/app/untracked"
+touch "$tmp/catalog/untracked"
+if candidate >/dev/null 2>&1; then fail "accepted dirty Catalog"; fi
+rm "$tmp/catalog/untracked"
+
+# Candidate binding must follow the selected lock file, not a hard-coded name.
+cp "$tmp/app/mote.lock" "$tmp/app/custom.lock"
+git -C "$tmp/app" add custom.lock
+git -C "$tmp/app" -c user.name=test -c user.email=test@example.invalid commit -qm custom-lock
+"$tool" --lock "$tmp/app/custom.lock" verify --frozen --json --candidate > "$tmp/custom-pair.json"
+python3 - "$tmp/custom-pair.json" "$tmp/app/custom.lock" <<'PYCUSTOM'
+import hashlib, json, sys
+with open(sys.argv[1]) as f:
+    report = json.load(f)
+lock_sha = hashlib.sha256(open(sys.argv[2], "rb").read()).hexdigest()
+pair = report["desktop_commit"] + ":" + lock_sha
+assert report["ok"] and report["candidate_id"] == hashlib.sha256(pair.encode()).hexdigest()
+PYCUSTOM
+rm "$tmp/app/custom.lock"
+git -C "$tmp/app" add -u
+git -C "$tmp/app" -c user.name=test -c user.email=test@example.invalid commit -qm drop-custom-lock
+
+# CI resolution must not fall through to a different entry or a floating branch.
+sed 's|path = "../catalog"|path = "../mote-catalog"|' "$lock" > "$tmp/ci.lock"
+"$tool" --lock "$tmp/ci.lock" resolve mote-catalog --catalog-ci | grep -Fx "ref=$ref"
+if "$tool" --lock "$lock" resolve mote-catalog --catalog-ci >/dev/null 2>&1; then
+    fail "accepted a checkout path different from the consumer path"
+fi
+if "$tool" --lock "$lock" resolve missing >/dev/null 2>&1; then
+    fail "resolved a missing input"
+fi
+sed 's/^ref = .*/ref = "main"/' "$lock" > "$tmp/bad.lock"
+if "$tool" --lock "$tmp/bad.lock" resolve mote-catalog >/dev/null 2>&1; then
+    fail "resolved a floating ref"
+fi
+cp "$lock" "$tmp/before"
+plan() {
+    "$tool" --lock "$lock" plan | python3 -c '
+import json, sys
+entry, = json.load(sys.stdin)
+assert entry["decision"] == sys.argv[1], entry
+assert entry["consumers"] == sys.argv[2:], entry
+' "$@"
+}
+plan keep
+mkdir "$tmp/catalog/software"
+touch "$tmp/catalog/software/Cargo.lock"
+plan blocked-dirty
+git -C "$tmp/catalog" add software
+git -C "$tmp/catalog" commit -qm software
+plan test-before-bump mote-software
+touch "$tmp/catalog/catalog.toml"
+git -C "$tmp/catalog" add catalog.toml
+git -C "$tmp/catalog" commit -qm shared
+plan test-before-bump mote-installer mote-software
+git -C "$tmp/catalog" mv catalog.toml unknown
+git -C "$tmp/catalog" commit -qm rename
+plan manual-review mote-software
+cmp "$lock" "$tmp/before" || fail "plan changed the lock"
 
 echo "OK: mote-lock tests"

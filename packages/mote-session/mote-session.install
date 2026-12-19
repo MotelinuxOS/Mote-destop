@@ -8,26 +8,45 @@ _mote_safe_replace() {
     _mote_bak="${_mote_dst}.mote-bak"
     [ -s "$_mote_src" ] || return 1
     [ -f "$_mote_dst" ] || return 1
+    if [ -L "$_mote_dst" ]; then
+        return 1
+    fi
     if [ -d "$_mote_bak" ] || [ -L "$_mote_bak" ]; then
         return 1
     fi
-    cp -f "$_mote_dst" "$_mote_bak" 2>/dev/null || return 1
-    cmp -s "$_mote_dst" "$_mote_bak" || return 1
-    _mote_stage=$(mktemp "${_mote_dst}.mote-new.XXXXXX") || return 1
-    if ! cat "$_mote_src" > "$_mote_stage" 2>/dev/null; then
-        rm -f "$_mote_stage"
-        return 1
+    _mote_bak_created=0
+    if [ -e "$_mote_bak" ]; then
+        _mote_bak=$(mktemp "${_mote_dst}.mote-bak.XXXXXX") || return 1
+        _mote_bak_created=1
     fi
     _mote_mode=$(stat -c '%a' "$_mote_dst" 2>/dev/null || stat -f '%Lp' "$_mote_dst" 2>/dev/null || true)
+    if ! cp -f "$_mote_dst" "$_mote_bak" 2>/dev/null || ! cmp -s "$_mote_dst" "$_mote_bak"; then
+        [ "$_mote_bak_created" = 1 ] && rm -f "$_mote_bak"
+        return 1
+    fi
+    if [ -n "$_mote_mode" ]; then
+        chmod "$_mote_mode" "$_mote_bak" 2>/dev/null || true
+    fi
+    _mote_stage=$(mktemp "${_mote_dst}.mote-new.XXXXXX") || {
+        [ "$_mote_bak_created" = 1 ] && rm -f "$_mote_bak"
+        return 1
+    }
+    if ! cat "$_mote_src" > "$_mote_stage" 2>/dev/null; then
+        rm -f "$_mote_stage"
+        [ "$_mote_bak_created" = 1 ] && rm -f "$_mote_bak"
+        return 1
+    fi
     if [ -n "$_mote_mode" ]; then
         chmod "$_mote_mode" "$_mote_stage" 2>/dev/null || true
     fi
     if ! cmp -s "$_mote_src" "$_mote_stage"; then
         rm -f "$_mote_stage"
+        [ "$_mote_bak_created" = 1 ] && rm -f "$_mote_bak"
         return 1
     fi
     if ! mv -f "$_mote_stage" "$_mote_dst" 2>/dev/null; then
         rm -f "$_mote_stage"
+        [ "$_mote_bak_created" = 1 ] && rm -f "$_mote_bak"
         return 1
     fi
     if ! cmp -s "$_mote_src" "$_mote_dst"; then
@@ -38,6 +57,9 @@ _mote_safe_replace() {
 }
 
 _mote_install_greetd_config() {
+    if [ -L "$_mote_greetd_target" ]; then
+        return 0
+    fi
     mkdir -p "${_mote_greetd_target%/*}" || return 0
     cp "$_mote_greetd_template" "$_mote_greetd_target" || return 0
     chmod 644 "$_mote_greetd_target" 2>/dev/null || true
@@ -48,7 +70,7 @@ _mote_refresh_greetd_config() {
         return 0
     fi
     [ -r "$_mote_greetd_template" ] || return 0
-    if [ ! -e "$_mote_greetd_target" ]; then
+    if [ ! -e "$_mote_greetd_target" ] && [ ! -L "$_mote_greetd_target" ]; then
         _mote_install_greetd_config
         return 0
     fi
@@ -72,8 +94,9 @@ command = "tuigreet --time --time-format '%Y-%m-%d %H:%M' --greeting 'Mote Linux
 user = "greeter"
 EOF
     if cmp -s "$_mote_greetd_target" "$_legacy_old" || cmp -s "$_mote_greetd_target" "$_legacy_mid"; then
-        cp "$_mote_greetd_target" "$_mote_greetd_target.mote-bak" 2>/dev/null || true
-        _mote_install_greetd_config
+        if ! _mote_safe_replace "$_mote_greetd_template" "$_mote_greetd_target"; then
+            printf 'Mote: failed to update %s; original left unchanged\n' "$_mote_greetd_target" >&2
+        fi
     fi
     rm -f "$_legacy_old" "$_legacy_mid"
 }

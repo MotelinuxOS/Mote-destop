@@ -126,7 +126,7 @@ Mote 当前默认桌面能把单一 Labwc 会话装好并启动，但长期需�
 
 ### D9 不改 Arch 原生机制
 
-pacman 仍是唯一包数据库、签名和滚动更新入口；不新增 `[mote]` 之外的更新渠道、不引入 AUR/Flatpak 默认源、不新增配置同步服务器。
+pacman 仍是唯一系统包数据库、签名和滚动更新入口；不新增 `[mote]` 之外的 OS 更新渠道、不引入 AUR 默认源、不新增配置同步服务器。桌面默认预装 `flatpak`，并通过包拥有的 `/etc/flatpak/remotes.d/flathub.flatpakrepo` 将 Flathub 指向 CERNET 联合镜像；同时默认预装 `yay`（由 `[mote]` 签名包提供上游发布二进制，依赖 `git`/`base-devel`）供用户显式使用 AUR。两者仅用于用户级应用分发，Mote 自动安装/软件中心流程不调用 AUR helper，也不替代 pacman 系统更新（2026-12-19 维护者确认）。
 
 ## 4. 验收标准（细化 issue #1 草案）
 

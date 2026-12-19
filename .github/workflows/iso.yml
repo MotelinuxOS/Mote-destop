@@ -14,24 +14,12 @@ jobs:
       options: --privileged
     steps:
       - name: Install git before checkout
-        run: pacman -Syu --noconfirm --needed git
+        run: pacman -Syu --noconfirm --needed git python
       - name: Allow workspace git metadata
-        run: git config --system --add safe.directory '*'
+        run: git config --system --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@v4
-      - name: Read mote-catalog ref from mote.lock
-        id: catalog_ref
-        run: |
-          ref=$(awk -F'"' '/^name = "mote-catalog"/{found=1} found && /^ref = /{print $2; exit}' mote.lock)
-          test -n "$ref" || { echo "mote.lock has no mote-catalog ref" >&2; exit 1; }
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ github.repository_owner }}/mote-catalog
-          ref: ${{ steps.catalog_ref.outputs.ref }}
-          path: mote-catalog-src
-          persist-credentials: false
-      - name: Link catalog sibling for installer package
-        run: ln -sfn "$PWD/mote-catalog-src" "$PWD/../mote-catalog"
+      - uses: ./.github/actions/frozen-catalog
+
       - name: Install archiso and image tools
         run: |
           pacman -Syu --noconfirm --needed \
@@ -39,18 +27,6 @@ jobs:
             e2fsprogs gnupg libarchive python xorriso librsvg hicolor-icon-theme fastfetch \
             fontconfig ttf-dejavu \
             rust git curl
-
-      - name: Verify catalog matches mote.lock
-        run: |
-          pinned=$(awk -F'"' '/^name = "mote-catalog"/{found=1} found && /^ref = /{print $2; exit}' mote.lock)
-          actual=$(git -C "$PWD/mote-catalog-src" rev-parse HEAD)
-          test "$pinned" = "$actual" || { echo "mote-catalog mismatch: lock=$pinned actual=$actual" >&2; exit 1; }
-          echo "mote-catalog commit: $actual"
-
-      - name: Verify mote.lock (frozen)
-        run: |
-          mkdir -p dist
-          ./scripts/mote-lock verify --frozen --json | tee dist/mote-lock.json
 
       - name: Build source capsule
         run: |
@@ -67,7 +43,7 @@ jobs:
       - name: Build Mote packages (unsigned development repository)
         env:
           MOTE_UNSIGNED_DEV: '1'
-          MOTE_ONLY_PACKAGES: 'mote-branding mote-cursors mote-keyring mote-plymouth mote-session mote-screensaver mote-desktop mote-settings mote-shell mote-software mote-installer'
+          MOTE_ONLY_PACKAGES: 'mote-branding mote-cursors mote-keyring mote-plymouth mote-session mote-screensaver mote-desktop mote-settings mote-shell mote-software mote-installer yay'
         run: |
           scripts/build-packages.sh
 
@@ -78,7 +54,8 @@ jobs:
         run: |
           mkdir -p dist
           curl -fsSL "${MOTE_REPO_URL%/}/mote-keyring.asc" -o dist/mote-keyring.asc
-          gpg --batch --show-keys --with-colons dist/mote-keyring.asc | grep -q '^fpr:'
+          keys=$(gpg --batch --show-keys --with-colons dist/mote-keyring.asc)
+          printf '%s\n' "$keys" | grep '^fpr:' > /dev/null
 
       - name: Build ISO
         env:
@@ -92,6 +69,8 @@ jobs:
       - name: Validate ISO
         run: |
           scripts/verify-iso.sh dist/mote-*.iso --offline-source dist/offline-source
+          stat -c '%n %s' dist/mote-*.iso dist/offline-source/root.squashfs > dist/iso-bytes.txt
+          cat dist/iso-bytes.txt >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -99,6 +78,7 @@ jobs:
           path: |
             dist/mote-*.iso
             dist/mote-*.iso.sha256
+            dist/iso-bytes.txt
             dist/mote-lock.json
             dist/offline-source/build-receipt.json
             dist/offline-source/build-receipt.json.sig

@@ -1,0 +1,10 @@
+{
+  "manifest_sha256": "3280e2d927c482ebae92f3c4bf93fc3b792c62597de5a7c7b9f3f8e4e55c21a8",
+  "format_version": 1,
+  "version": "2026.12.18",
+  "arch": "x86_64",
+  "image": "root.squashfs",
+  "image_sha256": "b15ae4f4ad25e3f382a3d0d2dcd5344b1cb712db7b7bedfae38c8a6dcedc5056",
+  "image_size": 1770561536,
+  "expanded_size": 3667952623
+}

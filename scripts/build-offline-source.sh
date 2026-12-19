@@ -92,6 +92,19 @@ for forbidden in \
 done
 [ -d "$TARGET_ROOT/var/lib/pacman/local" ] || die "target package database missing"
 
+# The installer discards staged initramfs images and regenerates both on target.
+# Never remove the Live boot image, kernel, presets, or microcode.
+[ -s "$TARGET_ROOT/boot/vmlinuz-linux" ] || die "target kernel missing"
+[ -s "$TARGET_ROOT/etc/mkinitcpio.d/linux.preset" ] || die "target preset missing"
+[ ! -L "$TARGET_ROOT/boot" ] || die "refusing linked target boot directory"
+for image in initramfs-linux.img initramfs-linux-fallback.img; do
+    staged="$TARGET_ROOT/boot/$image"
+    if [ -f "$staged" ] && [ ! -L "$staged" ]; then
+        echo "==> omit regenerated target $image ($(wc -c < "$staged") bytes before compression)"
+        rm -- "$staged"
+    fi
+done
+
 echo "==> creating root squashfs (zstd)"
 mksquashfs "$TARGET_ROOT" "$OUT_DIR/root.squashfs" -comp zstd -b 1M -noappend >/dev/null
 chmod 0644 "$OUT_DIR/root.squashfs"

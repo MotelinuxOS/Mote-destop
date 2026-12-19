@@ -293,28 +293,58 @@ mod tests {
         assert!(h.find(Role::Label, "仅更新预览").is_some());
     }
     #[test]
+    fn wallpaper_resources_follow_visibility() {
+        let mut h = preview();
+        h.click(Role::Button, "外观");
+        h.settle();
+        assert!(h.app.pages.wallpaper.is_none());
+        h.click(Role::Button, "壁纸");
+        h.settle();
+        let wall = h.app.pages.wallpaper.as_mut().unwrap();
+        wall.draft.mode = "tile".into();
+        wall.draft.image = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/snapshots/macos/dark.png"
+        )
+        .into();
+        h.frame();
+        assert!(h.app.pages.wallpaper.as_ref().unwrap().preview.is_some());
+        h.click(Role::Button, "外观");
+        h.settle();
+        let wall = h.app.pages.wallpaper.as_ref().unwrap();
+        assert!(wall.preview.is_none());
+        assert_eq!(wall.draft.mode, "tile");
+        h.click(Role::Button, "壁纸");
+        h.settle();
+        assert!(h.app.pages.wallpaper.as_ref().unwrap().preview.is_some());
+    }
+
+    #[test]
     fn wallpaper_page_preview_requires_save() {
         let mut h = preview();
         h.click(Role::Button, "壁纸");
         h.settle();
-        assert!(h.app.pages.wallpaper.draft == mote_settings::wallpaper::Wallpaper::default());
-        h.app.pages.wallpaper.draft.mode = "tile".into();
+        let wall = h.app.pages.wallpaper.as_mut().unwrap();
+        assert!(wall.draft == mote_settings::wallpaper::Wallpaper::default());
+        wall.draft.mode = "tile".into();
         h.frame();
         h.click(Role::Button, "保存壁纸");
-        assert_eq!(h.app.pages.wallpaper.saved.mode, "tile");
-        assert!(h.app.pages.wallpaper.note.contains("预览"));
-        h.app.pages.wallpaper.draft.mode = "fit".into();
+        let wall = h.app.pages.wallpaper.as_mut().unwrap();
+        assert_eq!(wall.saved.mode, "tile");
+        assert!(wall.note.contains("预览"));
+        wall.draft.mode = "fit".into();
         h.frame();
         h.click(Role::Button, "撤销更改");
         h.frame();
-        assert_eq!(h.app.pages.wallpaper.draft.mode, "tile");
-        assert_eq!(h.app.pages.wallpaper.bundled[0].0, "Mote Grid");
-        h.app.pages.wallpaper.draft.image = "/tmp/custom.png".into();
+        let wall = h.app.pages.wallpaper.as_mut().unwrap();
+        assert_eq!(wall.draft.mode, "tile");
+        assert_eq!(wall.bundled[0].0, "Mote Grid");
+        wall.draft.image = "/tmp/custom.png".into();
         h.settle();
         h.click(Role::Button, "Mote Grid");
         h.settle();
         assert_eq!(
-            h.app.pages.wallpaper.draft.image,
+            h.app.pages.wallpaper.as_ref().unwrap().draft.image,
             mote_settings::wallpaper::DEFAULT_IMAGE
         );
     }

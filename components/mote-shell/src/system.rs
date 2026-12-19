@@ -209,7 +209,11 @@ fn read() -> State {
             "org.bluez.Adapter1",
             "Powered",
         )
-        .or_else(|| run("bluetoothctl", &["show"]).as_deref().and_then(bluetooth)),
+        .or_else(|| {
+            run("bluetoothctl", &["show"])
+                .as_deref()
+                .and_then(bluetooth)
+        }),
         profile: dbus_string(
             "net.hadess.PowerProfiles",
             "/net/hadess/PowerProfiles",
@@ -217,7 +221,11 @@ fn read() -> State {
             "ActiveProfile",
         )
         .and_then(|s| profile(&s))
-        .or_else(|| run("powerprofilesctl", &["get"]).as_deref().and_then(profile)),
+        .or_else(|| {
+            run("powerprofilesctl", &["get"])
+                .as_deref()
+                .and_then(profile)
+        }),
     }
 }
 fn switch(b: bool) -> &'static str {

@@ -6,7 +6,11 @@ use std::{
     thread,
     time::Duration,
 };
-use zbus::{blocking::{Connection, Proxy}, interface, object_server::SignalEmitter};
+use zbus::{
+    blocking::{Connection, Proxy},
+    interface,
+    object_server::SignalEmitter,
+};
 
 #[derive(Clone)]
 struct Shared {
@@ -64,11 +68,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     let name = args.next().unwrap_or_else(|| "org.mote.FakeTray".into());
     let label = args.next().unwrap_or_else(|| "Fake Tray".into());
-    let hold = args
-        .next()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(2)
-        .max(1);
+    let hold = args.next().and_then(|v| v.parse().ok()).unwrap_or(2).max(1);
     let burst = args
         .next()
         .and_then(|v| v.parse::<u32>().ok())

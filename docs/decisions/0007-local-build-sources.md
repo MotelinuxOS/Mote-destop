@@ -10,7 +10,7 @@
 
 - `catalog.toml` 受控来源白名单（`core` / `extra` / `mote`）；
 - `pacman` 为唯一包数据库与所有权事实；
-- 默认不启用 AUR/Flatpak/第三方源、不调用 AUR helper（`yay`/`paru` 等）；
+- 默认不启用 AUR/第三方二进制源；Mote 自动安装/目录流程不调用 AUR helper，但桌面预装 `yay` 供用户显式使用 AUR；同时预装 `flatpak` 并将 Flathub 指向 CERNET 联合镜像，两者仅用于用户级应用（见 [ADR 0011](0011-desktop-composability-and-config-ownership.md) D9）；
 - 最小主机验收标准（无常驻服务、无轮询、低内存/依赖、无 Electron/WebView）。
 
 ## 2. 决策

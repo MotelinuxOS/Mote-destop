@@ -4,7 +4,8 @@ vars="WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP D
 if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     vars="$vars DBUS_SESSION_BUS_ADDRESS"
 fi
-runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+session_uid=$(id -u) || exit 1
+runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$session_uid}
 owner_dir="$runtime_dir/mote-session"
 owner_file="$owner_dir/owner"
 if [ -r "$owner_file" ]; then
@@ -41,12 +42,12 @@ seed_user_config() {
 
 has_process() {
     command -v pgrep >/dev/null 2>&1 || return 1
-    pgrep -u "$(id -u)" -x "$1" >/dev/null 2>&1
+    pgrep -u "$session_uid" -x "$1" >/dev/null 2>&1
 }
 
 has_process_cmdline() {
     command -v pgrep >/dev/null 2>&1 || return 1
-    pgrep -u "$(id -u)" -f "$1" >/dev/null 2>&1
+    pgrep -u "$session_uid" -f "$1" >/dev/null 2>&1
 }
 
 log_provider_skip() {

@@ -7,7 +7,7 @@
 use std::{
     fs,
     io::{self, Write},
-    os::unix::fs::OpenOptionsExt,
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     process,
 };
@@ -365,13 +365,31 @@ fn backup_path(path: &Path) -> PathBuf {
 }
 
 fn write_config(path: &Path, content: &str, previous: Option<&str>) -> Result<(), String> {
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && meta.file_type().is_symlink()
+    {
+        return Err(format!("refusing to replace symlink {}", path.display()));
+    }
+    let mode = match fs::metadata(path) {
+        Ok(meta) => meta.permissions().mode() & 0o777,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => 0o644,
+        Err(error) => return Err(format!("cannot inspect {}: {error}", path.display())),
+    };
     let parent = path
         .parent()
         .ok_or_else(|| format!("invalid greeter config path: {}", path.display()))?;
     fs::create_dir_all(parent).map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
     if let Some(previous) = previous {
-        fs::write(backup_path(path), previous)
-            .map_err(|e| format!("cannot write backup {}: {e}", backup_path(path).display()))?;
+        let backup = backup_path(path);
+        if let Ok(meta) = fs::symlink_metadata(&backup)
+            && meta.file_type().is_symlink()
+        {
+            return Err(format!("refusing to overwrite symlink {}", backup.display()));
+        }
+        fs::write(&backup, previous)
+            .map_err(|e| format!("cannot write backup {}: {e}", backup.display()))?;
+        fs::set_permissions(&backup, fs::Permissions::from_mode(mode))
+            .map_err(|e| format!("cannot set backup permissions {}: {e}", backup.display()))?;
     }
     let name = path
         .file_name()
@@ -382,12 +400,13 @@ fn write_config(path: &Path, content: &str, previous: Option<&str>) -> Result<()
     let mut file = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .mode(0o644)
+        .mode(mode)
         .open(&temp)
         .map_err(|e| format!("cannot open {}: {e}", temp.display()))?;
     let result = (|| -> io::Result<()> {
         file.write_all(content.as_bytes())?;
         file.sync_all()?;
+        fs::set_permissions(&temp, fs::Permissions::from_mode(mode))?;
         fs::rename(&temp, path)
     })();
     if let Err(error) = result {
@@ -405,6 +424,11 @@ pub fn apply_at(
     changes: &[(String, Option<String>)],
     dry_run: bool,
 ) -> Result<Vec<PathBuf>, String> {
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && meta.file_type().is_symlink()
+    {
+        return Err(format!("refusing to replace symlink {}", path.display()));
+    }
     let original = match fs::read_to_string(path) {
         Ok(text) => Some(text),
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
@@ -627,6 +651,37 @@ mod tests {
         .unwrap();
         assert!(untouched.is_empty());
         assert!(!backup_path(&path).exists());
+    }
+
+    #[test]
+    fn preserves_permissions_and_rejects_symlink() {
+        use std::os::unix::fs::symlink;
+
+        let path = temp_path("permissions");
+        fs::write(&path, default_config_text()).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        apply_at(
+            &path,
+            &[("login.remember".into(), Some("off".into()))],
+            false,
+        )
+        .unwrap();
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(backup_path(&path))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
+
+        let link = temp_path("symlink");
+        fs::remove_file(&link).ok();
+        symlink(&path, &link).unwrap();
+        let before = fs::read_to_string(&path).unwrap();
+        assert!(apply_at(&link, &[("login.theme".into(), Some("mote".into()))], false).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), before);
     }
 
     #[test]

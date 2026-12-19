@@ -7,7 +7,9 @@ Design (ADR 0008):
   locked commit, with a clean working tree and matching tree digest.
 
 Commands:
-  mote-lock verify [--frozen] [--json] [--lock FILE]
+  mote-lock [--lock FILE] verify [--frozen] [--json]
+  mote-lock resolve <name>
+  mote-lock plan
   mote-lock update <name> --dir DIR [--repository OWNER/REPO] [--path REL] [--lock FILE]
   mote-lock hash <dir> [ref]
 
@@ -154,6 +156,8 @@ def sibling_directory(lock_path: Path, entry: dict) -> Path:
 
 
 def command_verify(args: argparse.Namespace) -> int:
+    if args.candidate and not args.json:
+        fail("--candidate requires --json")
     lock_path = Path(args.lock).resolve()
     lock = load_lock(lock_path)
     lock_sha = hashlib.sha256(lock_path.read_bytes()).hexdigest()
@@ -221,9 +225,36 @@ def command_verify(args: argparse.Namespace) -> int:
         results.append(item)
 
     if args.json:
+        candidate = {}
+        if args.candidate:
+            if not args.frozen:
+                fail("--candidate requires --frozen")
+            try:
+                desktop_root = Path(
+                    run_git(lock_path.parent, ["rev-parse", "--show-toplevel"]).strip()
+                ).resolve()
+                desktop = head_commit(desktop_root)
+                try:
+                    rel_lock = lock_path.resolve().relative_to(desktop_root)
+                except ValueError:
+                    fail("candidate lock file must be inside the Desktop checkout")
+                committed = run_git(desktop_root, ["show", f"{desktop}:{rel_lock.as_posix()}"])
+                status = ["status", "--porcelain", "--", "."]
+                nested = desktop_root / "mote-catalog-src"
+                if any(sibling_directory(lock_path, e) == nested for e in lock["inputs"]):
+                    status.append(":(exclude)mote-catalog-src")
+                if run_git(desktop_root, status).strip():
+                    fail("candidate requires a clean Desktop checkout")
+            except RuntimeError as exc:
+                fail(str(exc))
+            if committed.encode() != lock_path.read_bytes():
+                fail("candidate lock differs from committed lock")
+            candidate = {"desktop_commit": desktop,
+                         "candidate_id": hashlib.sha256(f"{desktop}:{lock_sha}".encode()).hexdigest()}
         print(
             json.dumps(
                 {
+                    **candidate,
                     "lock": str(lock_path),
                     "lock_sha256": lock_sha,
                     "frozen": args.frozen,
@@ -249,6 +280,55 @@ def command_verify(args: argparse.Namespace) -> int:
         return 1
     if not args.frozen and structural_error:
         return 1
+    return 0
+
+
+def command_resolve(args: argparse.Namespace) -> int:
+    inputs = load_lock(Path(args.lock))["inputs"]
+    entry = next((item for item in inputs if item["name"] == args.name), None)
+    if not entry:
+        fail(f"input not found: {args.name}")
+    if args.catalog_ci and (len(inputs) != 1 or entry["name"] != "mote-catalog"
+                            or entry["path"] != "../mote-catalog"
+                            or entry["repository"] != "MotelinuxOS/mote-catalog"):
+        fail("unsupported CI input layout; update checkout and consumers together")
+    print(f"repository={entry['repository']}")
+    print(f"ref={entry['ref']}")
+    return 0
+
+
+def command_plan(args: argparse.Namespace) -> int:
+    """Report committed changes only; unknown inputs never imply a safe skip."""
+    path = Path(args.lock)
+    results = []
+    for item in load_lock(path)["inputs"]:
+        directory = sibling_directory(path, item)
+        pinned = item["ref"]
+        try:
+            if tree_digest(directory, pinned) != item["tree_sha256"]:
+                fail(f"invalid pinned tree: {item['name']}")
+            head = head_commit(directory)
+            dirty = worktree_dirty(directory)
+            changes = run_git(directory, ["diff", "--no-renames", "--name-only",
+                                          "-z", pinned, head, "--"]).split(chr(0))[:-1]
+        except (RuntimeError, OSError) as exc:
+            fail(str(exc))
+        consumers, review = set(), []
+        for name in changes:
+            if item["repository"] != "MotelinuxOS/mote-catalog":
+                review.append(name)
+            elif name in ("Cargo.toml", "catalog.toml") or name.startswith("src/"):
+                consumers.update(("mote-installer", "mote-software"))
+            elif name.startswith(("software/", "packages/mote-software/")):
+                consumers.add("mote-software")
+            elif not name.startswith(("docs/", ".github/", "README")):
+                review.append(name)
+        decision = ("blocked-dirty" if dirty else "manual-review" if review else
+                    "test-before-bump" if consumers else "keep")
+        results.append(dict(name=item["name"], pinned=pinned, actual=head,
+                            dirty=dirty, changed=changes, consumers=sorted(consumers),
+                            review=review, decision=decision))
+    print(json.dumps(results, indent=2))
     return 0
 
 
@@ -351,9 +431,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="path to mote.lock (default: repository root mote.lock)",
     )
     sub = parser.add_subparsers(dest="command", required=True)
+    resolve = sub.add_parser("resolve", help="emit validated repository and ref for checkout")
+    resolve.add_argument("name")
+    resolve.add_argument("--catalog-ci", action="store_true", help="require supported CI layout")
+    resolve.set_defaults(func=command_resolve)
+    plan = sub.add_parser("plan", help="report committed sibling changes and affected packages")
+    plan.set_defaults(func=command_plan)
     verify = sub.add_parser("verify", help="check sibling checkouts against mote.lock")
     verify.add_argument("--frozen", action="store_true", help="strict release verification")
     verify.add_argument("--json", action="store_true")
+    verify.add_argument("--candidate", action="store_true", help="bind frozen JSON to Desktop HEAD")
     verify.set_defaults(func=command_verify)
     update = sub.add_parser("update", help="update or add an input from a git checkout")
     update.add_argument("name")

@@ -126,7 +126,7 @@
 
 Live 环境只服务安装与救援，不包含完整桌面与大量无关工具。Archiso 文档要求 ISO mode 必含 `mkinitcpio` 与 `mkinitcpio-archiso`。
 
-**安装/救援基础**：`base`、`linux`、`linux-firmware`、`intel-ucode`、`amd-ucode`、`mkinitcpio`、`mkinitcpio-archiso`、`arch-install-scripts`、`archinstall`、`sudo`、`nano`、`less`、`pacman`（经 `base`）、`e2fsprogs`、`dosfstools`、`btrfs-progs`、`parted`、`gptfdisk`、`efibootmgr`、`cryptsetup`、`lvm2`（可选加密/LVM）、`mdadm`、`squashfs-tools`。
+**安装/救援基础**：`base`、`linux`、`linux-firmware`、`intel-ucode`、`amd-ucode`、`mkinitcpio`、`mkinitcpio-archiso`、`arch-install-scripts`、`python`（Live 验收脚本使用）、`sudo`、`nano`、`less`、`pacman`（经 `base`）、`e2fsprogs`、`dosfstools`、`btrfs-progs`、`parted`、`gptfdisk`、`efibootmgr`、`cryptsetup`、`lvm2`（可选加密/LVM）、`mdadm`、`squashfs-tools`；`archinstall` 不预装，在线模式由 Mote 薄安装器调用 `pacstrap`。
 
 **Live 网络**：`systemd`（含 networkd/resolved）、`iwd`、`wpa_supplicant`（可选）、`dhcpcd`（可选备用）；`NetworkManager` 不放入 live 基线。
 
@@ -151,7 +151,8 @@ Live 环境只服务安装与救援，不包含完整桌面与大量无关工具
 | 内存保护 | `zram-generator`、`earlyoom` | 低内存机器；需测量后再启用（systemd-oomd 在 `systemd` 内） |
 | 本地快照/恢复 | `snapper`、`timeshift` | 仅当 D2 选择 btrfs 本地快照方案 |
 | 备用内核 | `linux-lts` | 恢复引导项或硬件兼容回退 |
-| 容器/Flatpak | `flatpak`、`podman` | 用户需求；默认不预装 |
+| 容器/Flatpak | `flatpak`、`podman` | `flatpak` 默认预装，系统级 Flathub remote 指向 CERNET；`podman` 按需 |
+| AUR helper | `yay`（Mote 仓库上游二进制包） | 默认预装，依赖 `git`/`base-devel`；仅用户显式用于 AUR，Mote 自动安装流程不调用；`paru` 按需自装 |
 | 密钥管理 | `gnome-keyring`、`libsecret` | 需要保存应用凭据时 |
 | 终端系统信息 | `fastfetch`（extra 2.72.0-1） | 品牌接入要求显式安装（Live 与目标系统）；`mote-fetch` 配置由 `mote-branding` 提供，无常驻进程 |
 | 浏览器/办公等 | （未在本轮选型） | D4 由维护者确认应用清单后再列官方包名 |
@@ -159,7 +160,7 @@ Live 环境只服务安装与救援，不包含完整桌面与大量无关工具
 ## 6. 明确不纳入基线
 
 - Electron / 常驻 WebView 应用；
-- `paru`/`yay` 等 AUR helper、AUR 自动安装；
+- `paru` 等其他 AUR helper、AUR 自动安装；
 - 第三方二进制仓库（archlinuxcn、arch4edu 等）以及 `SigLevel = Never`；
 - KDE/Plasma、GNOME Shell 等重型桌面包；
 - 大而全的救援工具集合与 `linux-firmware` 之外的固件包（按硬件需要再装）。

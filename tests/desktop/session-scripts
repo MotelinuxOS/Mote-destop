@@ -889,8 +889,29 @@ vt = 1
 command = "tuigreet --time --cmd /usr/bin/mote-session"
 user = "greeter"
 LEGACY_OLD
+rm -f "$greetd_test/root/etc/greetd/config.toml.mote-bak"
 sh -c '. "$1"; post_upgrade' _ "$greetd_test/install.sh"
 cmp -s "$greetd_test/root/etc/greetd/config.toml" packages/mote-session/greetd.toml || fail "post_upgrade did not migrate the oldest Mote greeter config"
+
+# Existing backups are preserved by rotating to a new backup name; migration still proceeds.
+cat > "$greetd_test/root/etc/greetd/config.toml" <<'LEGACY_OLD2'
+[terminal]
+vt = 1
+
+[default_session]
+command = "tuigreet --time --cmd /usr/bin/mote-session"
+user = "greeter"
+LEGACY_OLD2
+cp "$greetd_test/root/etc/greetd/config.toml" "$greetd_test/expected-legacy.toml"
+printf 'keep-backup\n' > "$greetd_test/root/etc/greetd/config.toml.mote-bak"
+sh -c '. "$1"; post_upgrade' _ "$greetd_test/install.sh" >/dev/null 2> "$greetd_test/rotation.err"
+grep -qx 'keep-backup' "$greetd_test/root/etc/greetd/config.toml.mote-bak" || fail "post_upgrade overwrote existing greeter backup"
+cmp -s "$greetd_test/root/etc/greetd/config.toml" packages/mote-session/greetd.toml || fail "post_upgrade did not migrate with an existing backup"
+rotated=$(find "$greetd_test/root/etc/greetd" -maxdepth 1 -name 'config.toml.mote-bak.*' -print -quit)
+[ -n "$rotated" ] || fail "post_upgrade did not create a rotated greeter backup"
+cmp -s "$rotated" "$greetd_test/expected-legacy.toml" || fail "rotated greeter backup does not contain the old config"
+! grep -q 'failed to update' "$greetd_test/rotation.err" || fail "rotated greeter migration reported failure"
+rm -f "$greetd_test/root/etc/greetd/config.toml.mote-bak" "$rotated" "$greetd_test/expected-legacy.toml"
 
 printf 'custom = true\n' > "$greetd_test/root/etc/greetd/config.toml"
 rm -f "$greetd_test/root/etc/greetd/config.toml.mote-bak"
@@ -963,6 +984,7 @@ sh -c '. "$1"; post_upgrade' _ "$boot_test/install.sh"
 after=$(sha256sum "$root/etc/mkinitcpio.conf" 2>/dev/null || shasum -a 256 "$root/etc/mkinitcpio.conf")
 [ "$before" = "$after" ] || fail "boot config migration is not idempotent"
 
+rm -f "$root/etc/mkinitcpio.d/linux.preset.mote-bak"
 cat > "$root/etc/mkinitcpio.d/linux.preset" <<'EOF'
 ALL_kver="/boot/vmlinuz-linux"
 PRESETS=('default')

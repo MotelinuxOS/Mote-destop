@@ -60,7 +60,9 @@ fn emit_item_unregistered(emitter: SignalEmitter<'_>, address: String) {
     let _ = std::thread::Builder::new()
         .name("mote-tray-signal".into())
         .spawn(move || {
-            let _ = zbus::block_on(Watcher::status_notifier_item_unregistered(emitter, &address));
+            let _ = zbus::block_on(Watcher::status_notifier_item_unregistered(
+                emitter, &address,
+            ));
         });
 }
 
@@ -180,8 +182,7 @@ impl Watcher {
 fn remove_bus(state: &mut State, bus: &str) -> Vec<String> {
     let mut removed = Vec::new();
     state.items.retain(|address| {
-        let owned = address.starts_with(bus)
-            && address[bus.len()..].starts_with('/');
+        let owned = address.starts_with(bus) && address[bus.len()..].starts_with('/');
         if owned {
             removed.push(address.clone());
         }
@@ -208,9 +209,7 @@ fn watch_owner_changes(conn: Connection, watcher: Watcher) {
         return;
     };
     while let Some(Ok(message)) = messages.next() {
-        let Ok((name, _old, new_owner)) = message
-            .body()
-            .deserialize::<(String, String, String)>()
+        let Ok((name, _old, new_owner)) = message.body().deserialize::<(String, String, String)>()
         else {
             continue;
         };
@@ -237,9 +236,7 @@ fn watch_owner_changes(conn: Connection, watcher: Watcher) {
 pub(super) fn ensure() -> Option<Connection> {
     let conn = Connection::session().ok()?;
     let watcher = Watcher::default();
-    conn.object_server()
-        .at(OBJECT_PATH, watcher.clone())
-        .ok()?;
+    conn.object_server().at(OBJECT_PATH, watcher.clone()).ok()?;
     match conn.request_name_with_flags(BUS_NAME, RequestNameFlags::DoNotQueue.into()) {
         Ok(_) => {
             let connection = conn.clone();
@@ -294,7 +291,9 @@ mod tests {
         let mut state = State::default();
         state.items.insert(":1.4/StatusNotifierItem".into());
         state.items.insert(":1.40/StatusNotifierItem".into());
-        state.items.insert("org.example.App/StatusNotifierItem".into());
+        state
+            .items
+            .insert("org.example.App/StatusNotifierItem".into());
         state.hosts.insert(":1.4".into());
         assert_eq!(
             remove_bus(&mut state, ":1.4"),

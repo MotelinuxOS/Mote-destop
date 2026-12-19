@@ -132,3 +132,7 @@ tests/installer/vm-acceptance.sh --state-dir /tmp/mote-write \
 - [ ] 中文输入：GTK/IME 或 XWayland 输入在 Live 中可输入（首版至少验证现有输入法）。
 - [ ] 安装后拔介质重启：磁盘离线启动到 greetd/tuigreet 图形登录；登录进入 Mote 桌面；无安装器/Live 残留；用户密码可登录；`pacman -Syu` 可用。
 - [ ] 凭据泄露：`ps`/日志/计划文件/执行器输出中无密码与目标用户密码；方案文件 0600 且无残留。
+
+### 驱动基线检查
+
+运行 `python3 tests/installer/driver-baseline.py` 注入缺包、重复包与内核不一致；已由 static.sh 调用。实际候选请运行上面的 `verify-iso.sh --offline-source` 流程；REVIEW 需逐项解释。详见[硬件判定与 H00–H07 用例](../../docs/system/installer-hardware.md)。

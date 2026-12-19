@@ -1,5 +1,5 @@
 # Mote Linux live/installer environment (D1 baseline).
-# Installed system packages are fetched from Arch official mirrors by the Mote installer.
+# Default install deploys the signed offline root; keep pacstrap for explicit online mode.
 base
 linux
 linux-firmware
@@ -9,7 +9,8 @@ amd-ucode
 mkinitcpio
 mkinitcpio-archiso
 arch-install-scripts
-archinstall
+# Used by live-check; do not rely on an alternative installer pulling it in.
+python
 sudo
 nano
 less

@@ -25,12 +25,14 @@
   - `hash <dir> [ref]`：输出提交与树摘要，便于人工核对。
 - 树摘要算法固定：`git ls-tree -r --full-tree <ref>` 逐行解析为 `mode type object path`，按 `path` 排序后以 `\n` 连接并做 SHA-256；不含时间戳与打包压缩差异。
 
-### 2.2 开发与发布两种模式
+### 2.2 冻结构建与前瞻探测
+
+维护操作、联动判定和例外见[源锁维护手册](../mote-lock.md)。
 
 | 场景 | Catalog 来源 | 校验 |
 | --- | --- | --- |
-| 开发/PR/定时构建（packages、update-check） | 跟随 `mote-catalog` 默认分支（`main`），在日志/步骤摘要记录实际 commit | `mote-lock verify` 可提示漂移，不阻断开发 |
-| 发布/签名/候选构建（iso tag 等） | 从 `mote.lock` 读取 `ref` 并检出该精确提交 | `mote-lock verify --frozen` 必须通过（commit + 树摘要 + 干净工作树） |
+| 前瞻兼容性探测（update-check，每次运行仅解析一次 main） | 跟随 `mote-catalog` 默认分支（`main`），在日志/步骤摘要记录实际 commit | `mote-lock verify` 可提示漂移，不阻断开发 |
+| 包与镜像构建（packages 含 PR、iso 含手动和 tag） | 从 `mote.lock` 读取 `ref` 并检出该精确提交 | `mote-lock verify --frozen` 必须通过（commit + 树摘要 + 干净工作树） |
 
 - 升级 Catalog：先在 `mote-catalog` 提交并推送；在桌面仓库运行 `scripts/mote-lock update mote-catalog --dir ../mote-catalog`，提交 `mote.lock`。发布工作流不再各自手写 Catalog SHA。
 - 开发便利性与发布可复现性兼顾；任何发布产物都应记录实际两个仓库的 commit（见 2.3）。
@@ -52,7 +54,7 @@
 ## 4. 实现状态与验收
 
 已实现（2026-12-18）：
-- `mote.lock`（当前锁定 `mote-catalog`）、`scripts/mote-lock verify|update|diff|hash`、`tests/mote-lock` 独立测试、发布工作流 `iso.yml` 从 `mote.lock` 读 Catalog ref 并运行 `verify --frozen` 且上传 `dist/mote-lock.json`、开发工作流跟随 `main` 并记录 commit；
+- `mote.lock`（当前锁定 `mote-catalog`）、`scripts/mote-lock resolve|plan|verify|update|diff|hash`、`tests/mote-lock` 独立测试、发布工作流 `iso.yml` 从 `mote.lock` 读 Catalog ref 并运行 `verify --frozen` 且上传 `dist/mote-lock.json`、仅 update-check 跟随 `main` 并记录 commit；
 - 独立签名构建回执 `build-receipt.json`：`scripts/build-receipt` 生成，包含版本、`SOURCE_DATE_EPOCH`、manifest 摘要/镜像摘要/包数/内核、桌面与 Catalog commit、`mote.lock` 摘要及 pinned/actual 输入、构建工具版本、签名 key id/指纹；`build-offline-source.sh` 用与 manifest 相同的发布/开发 key 签名为 `build-receipt.json.sig` 并就地 `gpgv` 验签；`build-iso.sh` 把回执与签名放进 Live ISO `/opt/mote/source/`；`verify-iso.sh --offline-source` 验签并核对 `manifest_sha256`；`iso.yml` 上传回执 artifact；`tests/build-receipt` 测试字段与摘要。
 
 - 已安装系统回执：安装器离线部署时把 Live ISO `/opt/mote/source/build-receipt.json`、`.sig` 与 `/usr/share/mote/offline-keyring.gpg` 复制到目标系统 `/usr/share/mote/`；`mote-config build-receipt [--json]` 读取回执、用 `gpgv` + 离线公钥环验签并输出 kind/version/epoch/desktop/catalog commit，集成测试覆盖字段与验签状态。

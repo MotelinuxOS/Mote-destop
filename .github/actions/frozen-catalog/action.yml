@@ -1,0 +1,22 @@
+name: Frozen Mote catalog
+description: Resolve and verify the exact catalog used for package and ISO builds
+runs:
+  using: composite
+  steps:
+    - id: catalog
+      shell: bash
+      run: ./scripts/mote-lock resolve mote-catalog --catalog-ci >> "$GITHUB_OUTPUT"
+    - uses: actions/checkout@v4
+      with:
+        repository: ${{ steps.catalog.outputs.repository }}
+        ref: ${{ steps.catalog.outputs.ref }}
+        path: mote-catalog-src
+        persist-credentials: false
+    - shell: bash
+      run: |
+        git config --system --add safe.directory "$PWD/mote-catalog-src"
+        ln -sfn "$PWD/mote-catalog-src" "$PWD/../mote-catalog"
+        ./scripts/mote-lock verify --frozen --json --candidate > "$RUNNER_TEMP/mote-lock.json"
+        mkdir -p dist
+        cp "$RUNNER_TEMP/mote-lock.json" dist/mote-lock.json
+        cat dist/mote-lock.json

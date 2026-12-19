@@ -1,0 +1,2 @@
+boot_to_login_s=29.34
+login_submit_to_desktop_s=7.98561692237854

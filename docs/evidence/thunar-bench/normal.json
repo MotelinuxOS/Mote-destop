@@ -1,0 +1,29 @@
+{
+  "label": "normal",
+  "target": "/home/builder/thunar-fixture/normal",
+  "runtime": "/run/user/1000",
+  "map_line": "00:00:04.118 [DEBUG] [../labwc/src/view-impl-common.c:40] [map] identifier=thunar, title=normal - Thunar",
+  "first_window_ms": 3853.0,
+  "settled_ms": 5561.6,
+  "settled_note": "quiet-500ms",
+  "peak_pss_mib": 40.11,
+  "peak_at_s": 3.9,
+  "settled_pss_mib": 39.09,
+  "idle_peak_pss_mib": 39.09,
+  "cpu_to_settled_s": 2.55,
+  "idle_seconds": 10.0,
+  "idle_cpu_s": 0.01,
+  "idle_voluntary_switches": 2,
+  "idle_nonvoluntary_switches": 0,
+  "pids_at_settled": [4365, 4432, 4433, 4434, 4514, 4515, 4516],
+  "processes_at_settled": {
+    "4365": {"comm": "thunar", "pss_mib": 25.87},
+    "4432": {"comm": "bwrap", "pss_mib": 0.16},
+    "4433": {"comm": "bwrap", "pss_mib": 0.13},
+    "4434": {"comm": "glycin-svg", "pss_mib": 7.27},
+    "4514": {"comm": "bwrap", "pss_mib": 0.16},
+    "4515": {"comm": "bwrap", "pss_mib": 0.13},
+    "4516": {"comm": "glycin-image-rs", "pss_mib": 5.37}
+  },
+  "wayland_display": "wayland-0"
+}

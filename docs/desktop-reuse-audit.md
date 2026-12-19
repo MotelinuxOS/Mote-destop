@@ -29,7 +29,7 @@
 | 软件中心 / 更新检查 | `mote-software` CPUI 薄前端 + 原生 pacman | pacman-contrib 1.13.1-1（含 `checkupdates` 等脚本）、arch-audit 0.2.0-5（5 depends）、reflector 2023-5；gnome-software 51.1-1（20 depends）、discover 6.8.4-1（32 depends） | 保留薄 UI，不重写依赖解析；更新/安全只读检查复用 `checkupdates`、`arch-audit`，安装卸载继续 pacman。`gnome-software`/`discover` 可用但偏重/偏 DE；`pamac`/`bauh` 不在官方仓库，不进基线。对标 [Shelly](#软件中心对标shelly-与-mote-catalog) 时承认功能广度差距，按下方清单补元数据/事务预览/CLI，不引入 AUR/Flatpak 默认后端 |
 | 文件管理器 | Flea fork（上游 Rust+GPUI，MIT） | Thunar 4.20.11-1（9 depends）、PCManFM 1.4.0-2、Nemo 6.8.6-1、Nautilus 51.2-1、Dolphin 26.12.0-1、yazi 26.9.1-2 | 按 ADR 0002：Flea 通过 CPUI 对照与实测前不默认；目录已推荐 Thunar。不要再新写第三个文件管理器；Flea 只做小范围适配并跟踪上游 |
 | 截图 / 共享 | grim/slurp/wl-clipboard + 薄脚本（已在用） | grim、slurp、wl-clipboard、xdg-desktop-portal-wlr / -gtk | 保持薄脚本；不自研截图后端或 portal |
-| 登录 / 安装器 | greetd + tuigreet；薄安装器按 ADR 0002/0003 | greetd 0.10.3-2、greetd-tuigreet 0.11.2-1、sddm 0.21.0-7；archinstall 作专家备用 | 维持既定决策；不自研登录认证、分区/引导底层（复用 arch-install-scripts、systemd-boot、官方工具） |
+| 登录 / 安装器 | greetd + tuigreet；薄安装器按 ADR 0002/0003 | greetd 0.10.3-2、greetd-tuigreet 0.11.2-1、sddm 0.21.0-7；`archinstall` 不预装（Live 精简，在线模式走 `pacstrap`） | 维持既定决策；不自研登录认证、分区/引导底层（复用 arch-install-scripts、systemd-boot、官方工具） |
 | UI 工具包 / 绘制 | CPUI（Rust）；Flea 用 GPUI；依赖 GTK3/GTK4/gtk4-layer-shell | GTK4 + gtk4-layer-shell 1.3.0-1、GPUI（Flea 上游）、现有 CPUI | 不再自研新的 toolkit 基础设施；每组件按实测 PSS/首帧、输入法、无障碍选择；不为统一外观把全部上游程序重写一遍 |
 
 当前不在 Arch 官方仓库、不能直接进基线的候选（2026-12-18 查询）：`sfwbar`、`walker`、`pwvucontrol`、`pamac`、`bauh`；若将来需要，必须单独建 PKGBUILD/上游跟踪与许可核对，不默认启用。
