@@ -74,6 +74,11 @@ for dup in /etc/skel/.config/fuzzel/fuzzel.ini /etc/skel/.config/foot/foot.ini \
 done
 grep -q 'load_locale_conf' /usr/bin/mote-session || fail "session wrapper does not load locale.conf"
 grep -q 'mote-userdirs init' /usr/bin/mote-session-startup || fail "session startup does not initialize user directories"
+[ -x /usr/bin/mote-hw-diag ] || fail "first-login hardware diagnostic missing"
+grep -q 'mote-hw-diag --first-login' /usr/bin/mote-session-startup || fail "session startup lacks one-shot hardware diagnostic"
+[ -f /var/lib/mote/install-hardware.conf ] || fail "installer hardware diagnostic record missing"
+grep -q '^root_uuid=' /var/lib/mote/install-hardware.conf || fail "installer hardware record lacks root UUID"
+grep -q '^controller_driver=' /var/lib/mote/install-hardware.conf || fail "installer hardware record lacks controller evidence"
 [ -x /usr/bin/mote-bar ] || fail "mote-bar supervisor missing"
 [ -x /usr/bin/mote-session-control ] || fail "mote-session-control missing"
 [ -x /usr/bin/mote-shell ] || fail "mote-shell default panel missing"

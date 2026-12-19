@@ -89,7 +89,11 @@ grep -qx 'mote-installer' images/archiso/mote/packages.x86_64 || fail "live prof
 grep -Fq '/usr/share/mote/fastfetch/ascii.txt' branding/fastfetch/config.jsonc || fail "branding default logo is not ascii.txt"
 grep -qx 'pkgname=mote-installer' packages/mote-installer/PKGBUILD || fail "missing mote-installer PKGBUILD"
 [ -f packages/mote-installer/MOTE-LICENSE.txt ] || fail "missing mote-installer license file"
-grep -q "LicenseRef-Mote-1.0" packages/mote-installer/PKGBUILD || fail "mote-installer license field missing"
+for license_file in MOTE-LICENSE.txt branding/MOTE-LICENSE.txt packages/mote-*/MOTE-LICENSE.txt; do
+    cmp -s LICENSE "$license_file" || fail "MIT copy differs: $license_file"
+done
+cmp -s packages/mote-screensaver/MoteDisplaySC-LICENSE-legacy.txt design/assets/MoteDisplaySC-LICENSE-legacy.txt || fail "SC 0.3 license mismatch"
+grep -Fxq "license=('MIT')" packages/mote-installer/PKGBUILD || fail "mote-installer license field missing"
 grep -q "MOTE-LICENSE.txt" packages/mote-installer/PKGBUILD || fail "mote-installer does not install license"
 grep -q 'mote-installer)' scripts/build-packages.sh || fail "build-packages.sh does not stage mote-installer"
 # Plymouth boot splash package: assets, theme config, checksums and script hooks.
@@ -237,6 +241,15 @@ if command -v qemu-img >/dev/null; then
 fi
 bash -n packages/mote-installer/PKGBUILD
 bash -n packages/mote-plymouth/PKGBUILD
+
+for f in components/mote-installer/src/hardware/mod.rs components/mote-installer/src/hardware/probe.rs components/mote-installer/src/hardware/policy.rs; do
+    [ -f "$root/$f" ] || fail "missing hardware module $f"
+done
+grep -q 'pub mod hardware;' components/mote-installer/src/lib.rs || fail "installer lib missing hardware module"
+grep -q 'pub mod deploy;' components/mote-installer/src/lib.rs || fail "installer lib missing deploy module"
+[ -x packages/mote-session/mote-hw-diag ] || fail "mote-session lacks executable first-login hardware diagnostic"
+sh -n packages/mote-session/mote-hw-diag || fail "mote-hw-diag syntax error"
+grep -q 'mote-hw-diag' packages/mote-session/PKGBUILD || fail "mote-session package does not install mote-hw-diag"
 
 python3 tests/installer/driver-baseline.py
 tests/installer/upgrade-parity.sh

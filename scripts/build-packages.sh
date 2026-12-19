@@ -94,6 +94,9 @@ for pkgdir in "$ROOT"/packages/*/; do
             rm -rf -- "$work"
             mkdir -p "$work/components/mote-style" "$work/components/$pkgname"
             cp "$ROOT/packages/$pkgname/PKGBUILD" "$ROOT/packages/$pkgname/MOTE-LICENSE.txt" "$work/"
+            if [ "$pkgname" = mote-screensaver ]; then
+                cp "$ROOT/packages/$pkgname/MoteDisplaySC-LICENSE-legacy.txt" "$work/"
+            fi
             if [ -f "$ROOT/packages/$pkgname/MIT-legacy.txt" ]; then
                 cp "$ROOT/packages/$pkgname/MIT-legacy.txt" "$work/"
             fi
