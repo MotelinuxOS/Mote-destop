@@ -1232,13 +1232,16 @@ fn install_payload(
             .map_err(|e| wf("configure", e))?;
     }
     if let Some(candidates) = live_mirror {
-        write_target(
-            mount_root,
-            "/usr/share/mote/mirror-candidates/arch.mirrorlist",
-            &candidates,
-            0o644,
-        )
-        .map_err(|e| wf("configure", e))?;
+        let candidate_path = at_root(mount_root, "/usr/share/mote/mirror-candidates/arch.mirrorlist");
+        if !candidate_path.exists() {
+            write_target(
+                mount_root,
+                "/usr/share/mote/mirror-candidates/arch.mirrorlist",
+                &candidates,
+                0o644,
+            )
+            .map_err(|e| wf("configure", e))?;
+        }
     }
     link_mote_os_release(mount_root).map_err(|e| wf("configure", e))?;
     symlink_target(

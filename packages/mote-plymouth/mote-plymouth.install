@@ -1,4 +1,4 @@
-post_install() {
+_set_default_theme() {
     # Preserve an explicit user/admin theme; otherwise make Mote the default.
     if [ -r /etc/plymouth/plymouthd.conf ] && grep -Eq '^[[:space:]]*Theme[[:space:]]*=' /etc/plymouth/plymouthd.conf; then
         return 0
@@ -6,4 +6,12 @@ post_install() {
     if command -v plymouth-set-default-theme >/dev/null 2>&1; then
         PLYMOUTH_PLUGIN_PATH=/usr/lib/plymouth/ plymouth-set-default-theme mote >/dev/null 2>&1 || true
     fi
+}
+
+post_install() {
+    _set_default_theme
+}
+
+post_upgrade() {
+    _set_default_theme
 }

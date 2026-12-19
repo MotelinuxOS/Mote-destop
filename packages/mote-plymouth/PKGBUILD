@@ -1,6 +1,6 @@
 pkgname=mote-plymouth
 pkgver=0.1.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Mote Grid Plymouth boot splash theme (lightweight script theme)"
 arch=('any')
 url="https://github.com/MotelinuxOS/mote-desktop"
@@ -47,7 +47,7 @@ sha256sums=(
     '39337146362989ad1d1824207b775f3bcdc31f4f2e2e8057d265f26a10c219c9'
     '46dffe78d6425704615ffa5a922504e5bd209020c65c35daf0719141ba5d4619'
     '441811d216084a5e1994899e45f660da61141ed4fc234960468a3f25457ee0ca'
-    '7e48ff98b52979c7d5a326d78808121bf13da67ccac7d808f3f1a58c6ebe7ef3'
+    'cc3e76a0681a3a74fd79dabf8fdc2365d2973a470fc7270366c879eb417b9aaa'
 )
 
 package() {

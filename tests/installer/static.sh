@@ -51,6 +51,8 @@ grep -q 'validate_mote_repo_conf' components/mote-installer/src/exec.rs || fail 
 grep -q 'fn initialize_target_keyring' components/mote-installer/src/exec.rs || fail "installer does not initialize target pacman keyring"
 grep -q '"--populate"' components/mote-installer/src/exec.rs || fail "installer does not populate archlinux keyring"
 grep -q 'fn enable_target_services' components/mote-installer/src/exec.rs || fail "installer uses chroot-bound systemctl enable"
+grep -q 'mkinitcpio_fallback_preset' components/mote-installer/src/exec.rs || fail "installer does not enable fallback initramfs in linux.preset"
+grep -q 'fn mkinitcpio_fallback_preset' components/mote-installer/src/boot.rs || fail "missing fallback initramfs preset helper"
 grep -q 'mote-keyring.asc' components/mote-installer/src/exec.rs || fail "installer does not import Mote repository keyring"
 grep -q 'mote-keyring.asc' scripts/build-iso.sh || fail "build-iso does not stage Mote repository keyring"
 grep -q 'MOTE_REPO_KEYRING' scripts/build-iso.sh || fail "build-iso ignores MOTE_REPO_KEYRING"
@@ -224,5 +226,7 @@ if command -v qemu-img >/dev/null; then
 fi
 bash -n packages/mote-installer/PKGBUILD
 bash -n packages/mote-plymouth/PKGBUILD
+
+tests/installer/upgrade-parity.sh
 
 echo "OK: installer static checks"

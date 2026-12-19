@@ -879,6 +879,17 @@ sh -c '. "$1"; post_upgrade' _ "$greetd_test/install.sh"
 cmp -s "$greetd_test/root/etc/greetd/config.toml" packages/mote-session/greetd.toml || fail "post_upgrade did not migrate the legacy Mote greeter config"
 [ -f "$greetd_test/root/etc/greetd/config.toml.mote-bak" ] || fail "post_upgrade did not back up the legacy greeter config"
 
+cat > "$greetd_test/root/etc/greetd/config.toml" <<'LEGACY_OLD'
+[terminal]
+vt = 1
+
+[default_session]
+command = "tuigreet --time --cmd /usr/bin/mote-session"
+user = "greeter"
+LEGACY_OLD
+sh -c '. "$1"; post_upgrade' _ "$greetd_test/install.sh"
+cmp -s "$greetd_test/root/etc/greetd/config.toml" packages/mote-session/greetd.toml || fail "post_upgrade did not migrate the oldest Mote greeter config"
+
 printf 'custom = true\n' > "$greetd_test/root/etc/greetd/config.toml"
 rm -f "$greetd_test/root/etc/greetd/config.toml.mote-bak"
 sh -c '. "$1"; post_upgrade' _ "$greetd_test/install.sh"
