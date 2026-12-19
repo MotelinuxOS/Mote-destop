@@ -94,6 +94,17 @@ __mote_terminal_should_defer() {
     if [[ ${MOTE_TERMINAL_FORCE:-0} == 1 ]]; then
         return 1
     fi
+    if [[ ${EUID:-1} -eq 0 ]]; then
+        return 0
+    fi
+    if [[ -n ${SSH_CONNECTION:-} || -n ${SSH_CLIENT:-} || -n ${SSH_TTY:-} ]]; then
+        if [[ ${MOTE_TERMINAL_ALLOW_REMOTE:-0} != 1 ]]; then
+            return 0
+        fi
+    fi
+    if [[ -e /run/archiso || -e /usr/local/share/mote-live ]]; then
+        return 0
+    fi
     if [[ -n ${STARSHIP_SHELL:-} ]]; then
         return 0
     fi

@@ -21,7 +21,7 @@ terminal/mote-terminal-preview --snippet
 ## 验收记录
 
 - 运行：`terminal/tests/bash-terminal`。
-- 覆盖：非交互 source 静默且不改 PATH/PS1/PROMPT_COMMAND/管道输出；交互 source 两次只保留一个 hook；`PROMPT_COMMAND` 字符串/数组既有 hook 保留；Starship 框架退让；失败状态 `[exit N]`；目录名含 `$()`、反引号、控制字符时无命令执行且提示符净化；`TERM=dumb` 无颜色转义；预览只读且不改写用户文件；输出含 `\u` 的占位示例已改为固定示例用户名。
-- 性能基线：`terminal/tests/bash-terminal-bench` 隔离伪终端配对 30 次，原始样本与结果见 [terminal-bash-baseline-2026-12-19](../docs/evidence/terminal-bash-baseline-2026-12-19/README.md)；本地主机配对中位差约 1.35–1.59 ms（挑战线 ≤20 ms，仅行为/局部基线，不是整机或 J1900 成绩）。
+- 覆盖：非交互 source 静默且不改 PATH/PS1/PROMPT_COMMAND/管道输出；远程 SSH 默认退让、`MOTE_TERMINAL_ALLOW_REMOTE=1` 可显式启用；root 条件检查；用户 `.bashrc`、`ZDOTDIR/.zshrc`、Fish 配置与 `STARSHIP_CONFIG` 文件摘要不变；伪 git/缺失 Starship 下提示符不调用外部命令；交互 source 两次只保留一个 hook；`PROMPT_COMMAND` 字符串/数组既有 hook 保留；Starship 框架退让；失败状态 `[exit N]`；目录名含 `$()`、反引号、控制字符时无命令执行且提示符净化；`TERM=dumb` 无颜色转义；预览只读且不改写用户文件。
+- 性能基线：`terminal/tests/bash-terminal-bench` 隔离伪终端配对 30 次，原始样本与结果见 [terminal-bash-baseline-2026-12-19](../docs/evidence/terminal-bash-baseline-2026-12-19/README.md)；本地主机配对中位差约 1.49–1.75 ms（p95 约 3.1–9.9 ms；挑战线 ≤20 ms，仅行为/局部基线，不是整机或 J1900 成绩）。
 - 未测/后续：Zsh/Fish/Starship/补全、登录 Shell 变更（T06）、J1900/Arch/Wayland 实机性能（T07 参考机）、额外进程逐项监控、Foot 模板迁移（T08，需单独评审）；不宣称整机收益或已上线。
 - 打包与接入：后续按终端设计作为可选配置包接入 `/usr/share/mote/terminal/`，先完成 Bash T01–T05 完整验收再进下一步；不得把原型路径写成正式 `/usr/share` 文件归属。

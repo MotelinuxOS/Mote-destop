@@ -135,9 +135,11 @@ def main(argv: list[str]) -> int:
             "HISTFILE": "/dev/null", "TERM": "xterm-256color", "NO_COLOR": "1",
             "BASH_ENV": "",
         })
-        for key in ("PROMPT_COMMAND", "STARSHIP_SHELL", "STARSHIP_SESSION_KEY", "MOTE_TERMINAL_FORCE",
-                    "MOTE_TERMINAL_PROMPT_STYLE", "MOTE_TERMINAL_COLOR"):
+        for key in ("PROMPT_COMMAND", "STARSHIP_SHELL", "STARSHIP_SESSION_KEY",
+                    "MOTE_TERMINAL_PROMPT_STYLE", "MOTE_TERMINAL_COLOR", "MOTE_TERMINAL_ALLOW_REMOTE",
+                    "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"):
             env.pop(key, None)
+        env["MOTE_TERMINAL_FORCE"] = "1"
         samples = []
         # Warm up both configurations on each directory.
         for _, cwd in dirs:

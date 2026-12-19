@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Isolated Bash terminal prototype tests (terminal.md T01-T05 subset for P1).
 set -euo pipefail
-unset STARSHIP_SHELL STARSHIP_SESSION_KEY MOTE_TERMINAL_FORCE MOTE_TERMINAL_PROMPT_STYLE MOTE_TERMINAL_COLOR NO_COLOR COLORTERM|| true
+unset STARSHIP_SHELL STARSHIP_SESSION_KEY MOTE_TERMINAL_FORCE MOTE_TERMINAL_PROMPT_STYLE MOTE_TERMINAL_COLOR MOTE_TERMINAL_ALLOW_REMOTE NO_COLOR COLORTERM SSH_CONNECTION SSH_CLIENT SSH_TTY || true
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
 prompt="$root/terminal/bash/mote-bash-prompt.bash"
@@ -44,6 +44,49 @@ state=$(env HOME="$home" bash --noprofile --norc -c '
 [ "$state" = STILL_OK ] || fail "non-interactive source changed shell state"
 pipe_out=$(printf 'payload\n' | env HOME="$home" bash --noprofile --norc -c 'source "$1"; cat' _ "$prompt")
 [ "$pipe_out" = payload ] || fail "non-interactive pipeline output changed"
+
+# T02/T03/T04: remote/rescue/root defaults, explicit remote opt-in, user configs stay untouched,
+# and missing tooling / a stub git must not be invoked by the prompt.
+ssh_env=$(env HOME="$home" SSH_CONNECTION="1 2 3 4" bash --noprofile --norc -i -c '
+    source "$1"
+    printf "PC=%s\n" "${PROMPT_COMMAND:-}"
+' _ "$prompt" 2>/dev/null)
+if [[ $ssh_env == *__mote_terminal_prompt_command* ]]; then fail "remote SSH session was styled without opt-in"; fi
+ssh_opt=$(env HOME="$home" SSH_CONNECTION="1 2 3 4" MOTE_TERMINAL_ALLOW_REMOTE=1 NO_COLOR=1 bash --noprofile --norc -i -c '
+    source "$1"
+    printf "PC=%s\n" "${PROMPT_COMMAND:-}"
+' _ "$prompt" 2>/dev/null)
+case "$ssh_opt" in *'PC=__mote_terminal_prompt_command'*) ;; *) fail "explicit remote opt-in did not install hook: $ssh_opt" ;; esac
+if [ "${EUID:-1}" -eq 0 ]; then
+    root_env=$(env HOME="$home" bash --noprofile --norc -i -c 'source "$1"; printf "PC=%s\n" "${PROMPT_COMMAND:-}"' _ "$prompt" 2>/dev/null)
+    if [[ $root_env == *__mote_terminal_prompt_command* ]]; then fail "root shell was styled by default"; fi
+fi
+# User files and explicit env-selected config paths must not change.
+mkdir -p "$home/zdot" "$home/.config/fish" "$work/starship"
+printf 'zdot-sentinel\n' > "$home/zdot/.zshrc"
+printf 'fish-sentinel\n' > "$home/.config/fish/config.fish"
+printf '[character]\n' > "$work/starship/customer.toml"
+for f in "$home/zdot/.zshrc" "$home/.config/fish/config.fish" "$work/starship/customer.toml" "$home/.bashrc"; do
+    cp "$f" "$f.before"
+done
+env HOME="$home" ZDOTDIR="$home/zdot" STARSHIP_CONFIG="$work/starship/customer.toml" NO_COLOR=1 bash --noprofile --norc -i -c '
+    source "$1"; __mote_terminal_prompt_command
+' _ "$prompt" 2>/dev/null >/dev/null
+for f in "$home/zdot/.zshrc" "$home/.config/fish/config.fish" "$work/starship/customer.toml" "$home/.bashrc"; do
+    cmp -s "$f" "$f.before" || fail "source modified user config: $f"
+done
+# A stub git/Starship must never be consulted by the prompt.
+stub="$work/stub-bin"
+mkdir -p "$stub"
+printf '#!/bin/sh\ntouch "%s/git-called"\nexit 0\n' "$work" > "$stub/git"
+chmod +x "$stub/git"
+tool_out=$(env HOME="$home" PATH="$stub:/usr/bin:/bin" TERM=xterm-256color NO_COLOR=1 bash --noprofile --norc -i -c '
+    source "$1"
+    __mote_terminal_prompt_command
+    printf "%s" "$PS1"
+' _ "$prompt" 2>/dev/null)
+[ ! -e "$work/git-called" ] || fail "prompt invoked git"
+case "$tool_out" in *'> '*) ;; *) fail "prompt failed with stubbed PATH: $tool_out" ;; esac
 
 # T01: interactive source twice keeps one hook, no duplicate PATH, sanitized failure prompt.
 out=$(env HOME="$home" TERM=xterm-256color NO_COLOR=1 bash --noprofile --norc -i -c '
