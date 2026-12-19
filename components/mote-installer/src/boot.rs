@@ -96,16 +96,20 @@ pub fn mkinitcpio_with_microcode(conf: &str) -> Result<String, String> {
                 .ok_or_else(|| "mkinitcpio.conf 的 HOOKS 行格式无法识别".to_string())?;
             let mut hooks: Vec<&str> = inside.split_whitespace().collect();
             if !hooks.contains(&"microcode") {
-                if let Some(pos) = hooks.iter().position(|h| *h == "udev") {
+                if let Some(pos) = hooks.iter().position(|h| *h == "autodetect") {
                     hooks.insert(pos + 1, "microcode");
-                } else if let Some(pos) = hooks.iter().position(|h| *h == "autodetect") {
-                    hooks.insert(pos, "microcode");
+                } else if let Some(pos) = hooks.iter().position(|h| *h == "udev") {
+                    hooks.insert(pos + 1, "microcode");
+                } else if let Some(pos) = hooks.iter().position(|h| *h == "systemd") {
+                    hooks.insert(pos + 1, "microcode");
                 } else {
                     hooks.insert(0, "microcode");
                 }
             }
             if !hooks.contains(&"plymouth") {
                 if let Some(pos) = hooks.iter().position(|h| *h == "microcode") {
+                    hooks.insert(pos + 1, "plymouth");
+                } else if let Some(pos) = hooks.iter().position(|h| *h == "autodetect") {
                     hooks.insert(pos + 1, "plymouth");
                 } else if let Some(pos) = hooks.iter().position(|h| *h == "systemd") {
                     hooks.insert(pos + 1, "plymouth");
@@ -128,6 +132,12 @@ pub fn mkinitcpio_with_microcode(conf: &str) -> Result<String, String> {
 }
 
 pub fn mkinitcpio_fallback_preset(preset: &str) -> Result<String, String> {
+    let keep_fallback_image = preset
+        .lines()
+        .any(|line| line.trim().starts_with("fallback_image="));
+    let keep_fallback_options = preset
+        .lines()
+        .any(|line| line.trim().starts_with("fallback_options="));
     let mut presets_found = false;
     let mut fallback_image_found = false;
     let mut fallback_options_found = false;
@@ -157,16 +167,28 @@ pub fn mkinitcpio_fallback_preset(preset: &str) -> Result<String, String> {
             out.push_str(&format!("PRESETS=({rendered})\n"));
         } else if trimmed.starts_with("fallback_image=") {
             fallback_image_found = true;
-            out.push_str("fallback_image=\"/boot/initramfs-linux-fallback.img\"\n");
+            out.push_str(line);
+            out.push('\n');
         } else if trimmed.starts_with("#fallback_image=") {
             fallback_image_found = true;
-            out.push_str("fallback_image=\"/boot/initramfs-linux-fallback.img\"\n");
+            if keep_fallback_image {
+                out.push_str(line);
+                out.push('\n');
+            } else {
+                out.push_str("fallback_image=\"/boot/initramfs-linux-fallback.img\"\n");
+            }
         } else if trimmed.starts_with("fallback_options=") {
             fallback_options_found = true;
-            out.push_str("fallback_options=\"-S autodetect\"\n");
+            out.push_str(line);
+            out.push('\n');
         } else if trimmed.starts_with("#fallback_options=") {
             fallback_options_found = true;
-            out.push_str("fallback_options=\"-S autodetect\"\n");
+            if keep_fallback_options {
+                out.push_str(line);
+                out.push('\n');
+            } else {
+                out.push_str("fallback_options=\"-S autodetect\"\n");
+            }
         } else {
             out.push_str(line);
             out.push('\n');
@@ -209,6 +231,19 @@ mod tests {
     }
 
     #[test]
+    fn fallback_preset_preserves_explicit_user_settings() {
+        let preset = "PRESETS=('default' 'fallback')\nfallback_image=\"/boot/custom-fallback.img\"\nfallback_options=\"-S autodetect -T custom\"\n";
+        let out = mkinitcpio_fallback_preset(preset).unwrap();
+        assert_eq!(out, preset);
+
+        let mixed = "PRESETS=('default')\n#fallback_image=\"/boot/initramfs-linux-fallback.img\"\nfallback_options=\"-S custom\"\n";
+        let out = mkinitcpio_fallback_preset(mixed).unwrap();
+        assert!(out.contains("PRESETS=('default' 'fallback')\n"));
+        assert!(out.contains("fallback_image=\"/boot/initramfs-linux-fallback.img\"\n"));
+        assert!(out.contains("fallback_options=\"-S custom\"\n"));
+    }
+
+    #[test]
     fn boot_entries_reference_root_uuid_and_initramfs() {
         let main = entry_linux("1234abcd-0000-0000-0000-0123456789ab", false).unwrap();
         assert!(main.contains("linux   /vmlinuz-linux"));
@@ -232,13 +267,13 @@ mod tests {
     }
 
     #[test]
-    fn microcode_and_plymouth_hooks_are_inserted_before_autodetect() {
+    fn microcode_and_plymouth_hooks_are_inserted_after_autodetect() {
         let conf = "MODULES=(ext4)\nHOOKS=(base udev autodetect modconf block filesystems fsck)\n";
         let out = mkinitcpio_with_microcode(conf).unwrap();
         assert!(out.contains(
-            "HOOKS=(base udev microcode plymouth autodetect modconf block filesystems fsck)"
+            "HOOKS=(base udev autodetect microcode plymouth modconf block filesystems fsck)"
         ));
-        let already = "HOOKS=(base udev microcode plymouth autodetect block)\n";
+        let already = "HOOKS=(base udev autodetect microcode plymouth block)\n";
         assert_eq!(mkinitcpio_with_microcode(already).unwrap(), already);
         assert!(mkinitcpio_with_microcode("MODULES=()\n").is_err());
     }

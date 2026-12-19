@@ -2,6 +2,41 @@ _mote_greetd_template=/usr/share/mote/config/greetd.toml
 _mote_greetd_target=/etc/greetd/config.toml
 _mote_boot_changed=0
 
+_mote_safe_replace() {
+    _mote_src=$1
+    _mote_dst=$2
+    _mote_bak="${_mote_dst}.mote-bak"
+    [ -s "$_mote_src" ] || return 1
+    [ -f "$_mote_dst" ] || return 1
+    if [ -d "$_mote_bak" ] || [ -L "$_mote_bak" ]; then
+        return 1
+    fi
+    cp -f "$_mote_dst" "$_mote_bak" 2>/dev/null || return 1
+    cmp -s "$_mote_dst" "$_mote_bak" || return 1
+    _mote_stage=$(mktemp "${_mote_dst}.mote-new.XXXXXX") || return 1
+    if ! cat "$_mote_src" > "$_mote_stage" 2>/dev/null; then
+        rm -f "$_mote_stage"
+        return 1
+    fi
+    _mote_mode=$(stat -c '%a' "$_mote_dst" 2>/dev/null || stat -f '%Lp' "$_mote_dst" 2>/dev/null || true)
+    if [ -n "$_mote_mode" ]; then
+        chmod "$_mote_mode" "$_mote_stage" 2>/dev/null || true
+    fi
+    if ! cmp -s "$_mote_src" "$_mote_stage"; then
+        rm -f "$_mote_stage"
+        return 1
+    fi
+    if ! mv -f "$_mote_stage" "$_mote_dst" 2>/dev/null; then
+        rm -f "$_mote_stage"
+        return 1
+    fi
+    if ! cmp -s "$_mote_src" "$_mote_dst"; then
+        cp -f "$_mote_bak" "$_mote_dst" 2>/dev/null || true
+        return 1
+    fi
+    return 0
+}
+
 _mote_install_greetd_config() {
     mkdir -p "${_mote_greetd_target%/*}" || return 0
     cp "$_mote_greetd_template" "$_mote_greetd_target" || return 0
@@ -47,9 +82,13 @@ _mote_migrate_mkinitcpio() {
     _mote_conf=/etc/mkinitcpio.conf
     [ -r "$_mote_conf" ] || return 0
     _mote_want_microcode=0
-    [ -f /usr/lib/initcpio/install/microcode ] && _mote_want_microcode=1
+    if [ -f /usr/lib/initcpio/install/microcode ]; then
+        _mote_want_microcode=1
+    fi
     _mote_want_plymouth=0
-    [ -f /usr/lib/initcpio/install/plymouth ] && _mote_want_plymouth=1
+    if [ -f /usr/lib/initcpio/install/plymouth ]; then
+        _mote_want_plymouth=1
+    fi
     _mote_tmp=$(mktemp) || return 0
     if ! awk -v want_microcode="$_mote_want_microcode" -v want_plymouth="$_mote_want_plymouth" -f - "$_mote_conf" > "$_mote_tmp" <<'AWK'
 /^[[:space:]]*HOOKS=/ {
@@ -63,14 +102,16 @@ _mote_migrate_mkinitcpio() {
         for (i=1; i<=m; i++) { if (hooks[i]=="microcode") has_m=1; if (hooks[i]=="plymouth") has_p=1 }
         if (want_microcode == 1 && !has_m) {
             pos=0
-            for (i=1; i<=m; i++) if (hooks[i]=="udev") { pos=i; break }
-            if (pos==0) for (i=1; i<=m; i++) if (hooks[i]=="autodetect") { pos=i-1; break }
+            for (i=1; i<=m; i++) if (hooks[i]=="autodetect") { pos=i; break }
+            if (pos==0) for (i=1; i<=m; i++) if (hooks[i]=="udev") { pos=i; break }
+            if (pos==0) for (i=1; i<=m; i++) if (hooks[i]=="systemd") { pos=i; break }
             for (i=m; i>pos; i--) hooks[i+1]=hooks[i]
             hooks[pos+1]="microcode"; m++
         }
         if (want_plymouth == 1 && !has_p) {
             pos=0
             for (i=1; i<=m; i++) if (hooks[i]=="microcode") { pos=i; break }
+            if (pos==0) for (i=1; i<=m; i++) if (hooks[i]=="autodetect") { pos=i; break }
             if (pos==0) for (i=1; i<=m; i++) if (hooks[i]=="systemd") { pos=i; break }
             if (pos==0) for (i=1; i<=m; i++) if (hooks[i]=="udev") { pos=i; break }
             for (i=m; i>pos; i--) hooks[i+1]=hooks[i]
@@ -90,9 +131,11 @@ AWK
         return 0
     fi
     if ! cmp -s "$_mote_conf" "$_mote_tmp"; then
-        cp -f "$_mote_conf" "$_mote_conf.mote-bak" 2>/dev/null || true
-        cat "$_mote_tmp" > "$_mote_conf" 2>/dev/null || true
-        _mote_boot_changed=1
+        if _mote_safe_replace "$_mote_tmp" "$_mote_conf"; then
+            _mote_boot_changed=1
+        else
+            printf 'Mote: failed to update %s; original left unchanged\n' "$_mote_conf" >&2
+        fi
     fi
     rm -f "$_mote_tmp"
 }
@@ -101,8 +144,16 @@ _mote_migrate_mkinitcpio_preset() {
     _mote_preset=/etc/mkinitcpio.d/linux.preset
     [ -r "$_mote_preset" ] || return 0
     grep -q '^[[:space:]]*PRESETS=' "$_mote_preset" || return 0
+    _mote_keep_img=0
+    if grep -Eq '^[[:space:]]*fallback_image=' "$_mote_preset"; then
+        _mote_keep_img=1
+    fi
+    _mote_keep_opt=0
+    if grep -Eq '^[[:space:]]*fallback_options=' "$_mote_preset"; then
+        _mote_keep_opt=1
+    fi
     _mote_tmp=$(mktemp) || return 0
-    if ! awk -f - "$_mote_preset" > "$_mote_tmp" <<'AWK'
+    if ! awk -v keep_img="$_mote_keep_img" -v keep_opt="$_mote_keep_opt" -f - "$_mote_preset" > "$_mote_tmp" <<'AWK'
 /^[[:space:]]*PRESETS=/ {
     line=$0
     if (match(line, /\(.*\)/)) {
@@ -126,14 +177,26 @@ _mote_migrate_mkinitcpio_preset() {
     print line
     next
 }
-/^[[:space:]]*#?fallback_image=/ {
-    print "fallback_image=\"/boot/initramfs-linux-fallback.img\""
+/^[[:space:]]*fallback_image=/ {
+    print
     found_img=1
     next
 }
-/^[[:space:]]*#?fallback_options=/ {
-    print "fallback_options=\"-S autodetect\""
+/^[[:space:]]*#fallback_image=/ {
+    found_img=1
+    if (keep_img == 1) print
+    else print "fallback_image=\"/boot/initramfs-linux-fallback.img\""
+    next
+}
+/^[[:space:]]*fallback_options=/ {
+    print
     found_opt=1
+    next
+}
+/^[[:space:]]*#fallback_options=/ {
+    found_opt=1
+    if (keep_opt == 1) print
+    else print "fallback_options=\"-S autodetect\""
     next
 }
 { print }
@@ -147,9 +210,11 @@ AWK
         return 0
     fi
     if ! cmp -s "$_mote_preset" "$_mote_tmp"; then
-        cp -f "$_mote_preset" "$_mote_preset.mote-bak" 2>/dev/null || true
-        cat "$_mote_tmp" > "$_mote_preset" 2>/dev/null || true
-        _mote_boot_changed=1
+        if _mote_safe_replace "$_mote_tmp" "$_mote_preset"; then
+            _mote_boot_changed=1
+        else
+            printf 'Mote: failed to update %s; original left unchanged\n' "$_mote_preset" >&2
+        fi
     fi
     rm -f "$_mote_tmp"
 }
@@ -163,9 +228,11 @@ _mote_migrate_boot_entries() {
             continue
         fi
         if ! cmp -s "$_mote_entry" "$_mote_tmp"; then
-            cp -f "$_mote_entry" "$_mote_entry.mote-bak" 2>/dev/null || true
-            cat "$_mote_tmp" > "$_mote_entry" 2>/dev/null || true
-            _mote_boot_changed=1
+            if _mote_safe_replace "$_mote_tmp" "$_mote_entry"; then
+                _mote_boot_changed=1
+            else
+                printf 'Mote: failed to update %s; original left unchanged\n' "$_mote_entry" >&2
+            fi
         fi
         rm -f "$_mote_tmp"
     done
@@ -180,9 +247,16 @@ _mote_migrate_boot_configs() {
 
 _mote_regenerate_initramfs() {
     [ "$_mote_boot_changed" = "1" ] || return 0
-    [ -x /usr/bin/mkinitcpio ] || return 0
-    [ -f /boot/vmlinuz-linux ] || return 0
-    /usr/bin/mkinitcpio -P >/dev/null 2>&1 || true
+    if [ ! -x /usr/bin/mkinitcpio ] || [ ! -f /boot/vmlinuz-linux ]; then
+        printf 'Mote: boot config changed but mkinitcpio or /boot/vmlinuz-linux is missing; initramfs was not regenerated\n' >&2
+        return 1
+    fi
+    _mote_log=/var/log/mote-mkinitcpio.log
+    if ! /usr/bin/mkinitcpio -P >"$_mote_log" 2>&1; then
+        printf 'Mote: mkinitcpio -P failed after boot config migration; see %s\n' "$_mote_log" >&2
+        return 1
+    fi
+    return 0
 }
 
 post_install() {

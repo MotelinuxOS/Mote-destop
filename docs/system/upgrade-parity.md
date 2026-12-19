@@ -11,6 +11,7 @@
 | `/usr/share/mote/**`、二进制、字体、主题、图标、壁纸等 | 各 Mote 包；版本号提升后由 `[mote]` 仓库 `pacman -Syu` 更新 | 随包更新；meta 包新增依赖会被拉取 |
 | `/etc/greetd/config.toml` | 模板由 `mote-session` 拥有；`mote-session.install` 的 `post_install`/`post_upgrade` 迁移已知旧 Mote 模板 | 已知旧模板自动迁移，自定义配置保留并写 `.mote-bak`；当前模板随包更新 |
 | `/usr/share/mote/mirror-candidates/arch.mirrorlist` | 由 `mote-session` 包拥有，`mote-system-config mirror select` 读取；安装器仅在该文件不存在时兜底写入 | 候选表随包更新；安装时排序结果仍在 `/etc/pacman.d/mirrorlist`，可显式重新选择 |
+| `yay` 与 `git`/`base-devel` | `packages/yay` 上游二进制包并由 `mote-desktop` meta 依赖 | 旧安装升级 meta 自动获得 yay 及 AUR 构建前置依赖 |
 | `flatpak` 与 `/etc/flatpak/remotes.d/flathub.flatpakrepo` | `mote-desktop` meta 包拥有 remote 配置并依赖 `flatpak`；`/etc` 文件覆盖 Arch 包自带的 `/usr/share/flatpak/remotes.d` | 随 meta 升级安装/更新；Flathub URL 指向 CERNET |
 | `/etc/pacman.conf` 的 `[mote]` 受管块 | `mote-settings` 的 `90-mote-repo.hook` 调用 `mote-system-config repo repair` | 安装后/仓库变更后自动校验修复；与 ADR 0009 一致 |
 | 仓库公钥与 keyring | `mote-keyring` 包拥有 `/usr/share/pacman/keyrings/mote-*`，`mote-keyring.install` 执行 `pacman-key --populate mote`；安装器负责初始 keyring 初始化与本地签名 | 通过 meta 依赖获得/更新 keyring 包；仍需签名的 `[mote]` 配置不变 |
@@ -19,8 +20,14 @@
 | `$XDG_CONFIG_HOME/mote/**`、用户应用配置、第三方 dotfiles | 用户；由 `mote-config`/`mote-session-control` 显式命令修改或恢复 | 永不随包升级覆盖；属于允许的差异，`mote-session-control recover` 可恢复 last-good |
 | `target-packages.x86_64` 中的 Mote 与桌面目标包 | 默认体验由 `mote-desktop` meta 的依赖闭包表达；纯系统基础包见静态审计允许表 | 新依赖随 meta 升级安装，避免 target 清单与依赖闭包漂移 |
 | `/etc/fstab`、主机名、时区/locale/用户、分区与 ESP 布局 | 安装时主机特定配置 | 不应由包升级覆盖；列入允许差异 |
-| `/etc/mkinitcpio.conf`、`/etc/mkinitcpio.d/linux.preset`、Mote 生成的 systemd-boot 条目 | `mote-session.install` 的 `post_install`/`post_upgrade` 迁移：补齐已安装 hook 文件对应的 `microcode`/`plymouth` hook、启用 fallback preset、为模板启动项补 `splash`；改动前写 `.mote-bak`，不覆盖用户自定义条目/其他选项，配置变化后 `post_upgrade` 尝试 `mkinitcpio -P` | 旧安装随 `mote-session` 升级获得迁移；用户自定义的 `HOOKS`/启动参数保留，非模板启动项不动；`/boot/loader/loader.conf` 默认未变化，仍由安装器负责，后续若默认值调整需补显式迁移 |
+| `/etc/mkinitcpio.conf`、`/etc/mkinitcpio.d/linux.preset`、Mote 生成的 systemd-boot 条目 | `mote-session.install` 的 `post_install`/`post_upgrade` 迁移：仅按已安装 hook 文件补齐 `microcode`/`plymouth` hook（顺序在 `autodetect` 之后，遵循 Arch 默认）、启用 fallback preset（显式用户 `fallback_image`/`fallback_options` 原样保留）、为精确匹配的旧模板启动项补 `splash`。修改前先成功备份 `.mote-bak`，使用同目录临时文件原子替换并做写后校验/回滚；失败保留原文件并输出警告。配置变化后 `post_upgrade` 运行 `mkinitcpio -P`，失败写入 `/var/log/mote-mkinitcpio.log` 并在 stderr 明确提示 | 旧安装随 `mote-session` 升级获得迁移；用户自定义 `HOOKS`、preset fallback 设置、启动参数与其他条目保留；非模板启动项不动；`mkinitcpio` 重新生成失败不再被静默吞掉；`/boot/loader/loader.conf` 默认未变化，仍由安装器负责，后续若默认值调整需补显式迁移 |
 | `mote-installer` 本身 | Live-only 包/ISO 组件 | 只影响新安装器，不进入已安装系统 |
+
+启动配置迁移的补充约束：
+
+- 备份必须成功且内容校验一致后才允许替换；替换使用同目录临时文件、原子 `mv`、写后内容校验，失败时恢复备份并保留原文件。
+- `linux.preset` 中已经显式生效的 `fallback_image=`、`fallback_options=` 属于用户配置，迁移不得覆盖；只启用被注释的默认值或补缺失项。
+- hook 插入顺序与 Arch 官方默认一致，放在 `autodetect` 之后；在 Arch 构建环境实测：无 plymouth 时新旧顺序生成的 initramfs 为 14,889,666 vs 14,889,675 字节，含 plymouth 时为 18,450,931 vs 18,450,936 字节（该主机差异可忽略；低配/不同硬件仍按 VM/实机验收测量）。
 
 ## 2. 发布纪律（必要但非充分）
 
