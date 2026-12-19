@@ -84,7 +84,7 @@
 ### 4.3 基于实测的优化候选（部分实施，待复测，不宣称收益）
 
 1. **重复的镜像摘要校验（已实施优化，待 VM 复测）**：原 preflight + 写前复核各读取整镜像一次，共占约 52 s（16.9%）。执行器现在在 preflight 仅校验清单、签名、绑定与镜像类型/大小（`verify_source_manifest_with`），用户确认 GO 后、首次分区写入前执行唯一一次执行器端整镜像 SHA-256（`verify_source_with`）；镜像摘要不匹配仍在任何写入前拒绝。SHA-256 读取缓冲从 64 KiB 提升到 256 KiB。GUI 第 2 步仍执行一次完整校验。下一步需在同条件 VM 记录前后阶段耗时，确认实际收益且不削弱损坏源零写入矩阵。
-2. **`mkinitcpio -P` 生成两个 initramfs（已实施多核并行，待 VM 复测）**：原占 152 s（49.7%），其中 fallback 是为恢复启动项所必需。执行器在检测到至少 2 个可用 CPU 时，会基于已迁移的 preset 生成两个临时单 preset 文件（完整保留 `ALL_config`、`ALL_kver`、镜像路径与 default/fallback options），在同一个 `arch-chroot` 内并行运行 `mkinitcpio -p mote-installer-default` 与 `mkinitcpio -p mote-installer-fallback`，无论成功失败都清理临时文件；单核仍回退 `mkinitcpio -P`。后续仍需在 KVM/真机同条件复测耗时与失败恢复。
+2. **`mkinitcpio -P` 生成两个 initramfs（并行受 CPU 与可用内存双门槛保护，待 2GB VM 复测）**：原占 152 s（49.7%），其中 fallback 是为恢复启动项所必需。只有同时满足至少 2 个可用 CPU 且 `/proc/meminfo` 的 `MemAvailable >= 2.5 GiB` 时才基于已迁移 preset 生成两个临时单 preset 文件，在同一个 `arch-chroot` 内并行运行 `mkinitcpio -p mote-installer-default` 与 `mkinitcpio -p mote-installer-fallback`，无论成败都清理临时文件；2GB VM 必然低于门槛，回退串行 `mkinitcpio -P`。在 2GB VM 做峰值内存实测前不宣称并行收益或允许低内存环境并行。
 3. **configure/keyring 阶段**：占 45 s（14.8%），尚未拆分 `pacman-key --init`、`--populate`、GPG 导入/签名、镜像探测各自耗时；应增加内部阶段计时后再优化。
 4. **deploy**：占 37.9 s（12.4%），需在真实磁盘/USB 上对比 `9b378af` 的改动，当前无法确认收益。
 

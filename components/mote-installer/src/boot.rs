@@ -231,6 +231,18 @@ pub fn preset_for_single(preset: &str, keep: &str) -> Result<String, String> {
     Ok(out)
 }
 
+/// Two mkinitcpio processes are only allowed when both CPU parallelism and
+/// available memory can absorb the peak. A 2 GiB VM reports MemTotal < 2 GiB,
+/// so it always stays on the serial `mkinitcpio -P` path until a 2 GiB peak
+/// memory measurement explicitly enables parallel generation.
+pub const PARALLEL_INITRAMFS_MIN_CORES: usize = 2;
+pub const PARALLEL_INITRAMFS_MIN_AVAILABLE_BYTES: u64 = 2 * 1024 * 1024 * 1024 + 512 * 1024 * 1024;
+
+pub fn parallel_initramfs_allowed(cores: usize, mem_available_bytes: u64) -> bool {
+    cores >= PARALLEL_INITRAMFS_MIN_CORES
+        && mem_available_bytes >= PARALLEL_INITRAMFS_MIN_AVAILABLE_BYTES
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -358,5 +370,15 @@ mod tests {
         assert!(fallback.contains("ALL_config=\"/etc/mkinitcpio.conf\"\n"));
         assert!(preset_for_single("ALL_kver=\"/boot/vmlinuz-linux\"\n", "default").is_err());
         assert!(preset_for_single(preset, "other").is_err());
+    }
+
+    #[test]
+    fn initramfs_parallel_requires_cores_and_memory_headroom() {
+        assert!(!parallel_initramfs_allowed(1, u64::MAX));
+        assert!(!parallel_initramfs_allowed(4, 1999 * 1024 * 1024));
+        assert!(!parallel_initramfs_allowed(4, 2 * 1024 * 1024 * 1024));
+        assert!(parallel_initramfs_allowed(2, PARALLEL_INITRAMFS_MIN_AVAILABLE_BYTES));
+        let gib4 = 4u64 * 1024 * 1024 * 1024 - 1024 * 1024 * 1024;
+        assert!(parallel_initramfs_allowed(4, gib4));
     }
 }

@@ -943,11 +943,21 @@ fn reverify_before_write(
     Ok(disk)
 }
 
+fn available_memory_bytes() -> Option<u64> {
+    let text = std::fs::read_to_string("/proc/meminfo").ok()?;
+    text.lines().find_map(|line| {
+        let rest = line.strip_prefix("MemAvailable:")?;
+        let kb = rest.split_whitespace().next()?.parse::<u64>().ok()?;
+        kb.checked_mul(1024)
+    })
+}
+
 fn generate_initramfs(mount_root: &Path, preset: &str) -> Result<(), WriteFailure> {
     let cores = std::thread::available_parallelism()
         .map(|value| value.get())
         .unwrap_or(1);
-    if cores < 2 {
+    let available_memory = available_memory_bytes().unwrap_or(0);
+    if !boot::parallel_initramfs_allowed(cores, available_memory) {
         run_chroot(mount_root, &["mkinitcpio".into(), "-P".into()])
             .map_err(|e| wf("initramfs", e))?;
         return Ok(());
