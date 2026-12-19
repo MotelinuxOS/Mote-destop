@@ -3,6 +3,6 @@ version = 1
 [[inputs]]
 name = "mote-catalog"
 repository = "MotelinuxOS/mote-catalog"
-ref = "87b5cd0f9fd183b68f9a2023a7080e0d05bbf585"
-tree_sha256 = "1972512c830c3e2c2cdfe0bd8a975288245bd87d141a83852cb45c88ca3af69e"
+ref = "9aa1a137a6d986d9b3760c5d52a3cf62b68d846c"
+tree_sha256 = "b0250c78d3322c8604b76136c99c2abe7962b6fee63329e103640fb1771ed91f"
 path = "../mote-catalog"
