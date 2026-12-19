@@ -54,6 +54,12 @@ grep -q 'candidate_path.exists()' components/mote-installer/src/exec.rs || fail 
 grep -q "'mirror-candidates'" packages/mote-session/PKGBUILD || fail "mirror-candidates missing from mote-session source"
 grep -q 'config/mirror-candidates/arch.mirrorlist' components/mote-settings/src/mirror.rs || fail "mirror CLI does not use package-owned candidate path"
 grep -q '_mote_cleanup_legacy_mirror_candidates' packages/mote-session/mote-session.install || fail "mote-session install lacks legacy mirror candidate cleanup"
+grep -q '_mote_cleanup_legacy_live_keyring' packages/mote-session/mote-session.install || fail "mote-session install lacks legacy live keyring cleanup"
+if grep -q 'offline-keyring.gpg' components/mote-installer/src/exec.rs; then
+    fail "installer still copies live-only offline keyring into target"
+fi
+grep -q 'mote-receipt.gpg' packages/mote-keyring/PKGBUILD || fail "mote-keyring does not package receipt verification keyring"
+grep -q '/usr/share/pacman/keyrings/mote-receipt.gpg' components/mote-settings/src/bin/mote-config.rs || fail "mote-config receipt verification does not use package-owned keyring"
 
 grep -q 'pacman-key --populate mote' packages/mote-keyring/mote-keyring.install || fail "mote-keyring install lacks keyring populate migration"
 grep -q 'mote-system-config repo repair' components/mote-settings/integration/90-mote-repo.hook || fail "repo repair hook missing"

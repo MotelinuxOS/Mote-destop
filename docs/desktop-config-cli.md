@@ -45,7 +45,7 @@ mote-config set <key>=<value>... [--dry-run] [--json]
 mote-config unset <key>... [--dry-run] [--json]   # 回到默认（删除该键/启动器文件）
 mote-config validate                      # 校验现有文件；不修改
 mote-config diff                          # 当前值 vs 默认值
-mote-config build-receipt [--json]        # 读取 /usr/share/mote/build-receipt.json，用离线公钥环验签并展示构建来源
+mote-config build-receipt [--json]        # 读取 /usr/share/mote/build-receipt.json，用包公钥环 /usr/share/pacman/keyrings/mote-receipt.gpg 验签并展示构建来源
 ```
 
 `--reload` 自动重启组件尚未实现；`set`/`unset` 只返回 `reload: relogin|next-launch|reboot|wallpaper|none` 提示。`wallpaper.*` 修改后由 `mote-wallpaper apply` 显式切换当前会话（无守护进程）。`bar.provider` 写入 `$XDG_CONFIG_HOME/mote/bar`，默认 `mote-shell`（缺失/崩溃自动回退 Ironbar），也可显式设为 `ironbar`；设置 `mote-shell` 需要它在 PATH 中；`mote-session-control apply` 重启 `mote-bar.service` 时生效。`screensaver.*` 由 `mote-idle` 在下次登录启动 `swayidle` 时读取；关闭屏保不会关闭 `swaylock` 空闲锁屏。`validate` 目前只校验本地文件，不接受任意路径参数。

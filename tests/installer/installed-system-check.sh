@@ -99,7 +99,7 @@ root_uuid=$(findmnt -no UUID /)
 grep -q "root=UUID=$root_uuid" /boot/loader/entries/mote-linux.conf || fail "boot root UUID mismatch"
 
 grep -q 'tuigreet' /etc/greetd/config.toml || fail "greetd is not configured for tuigreet"
-grep -q '--cmd /usr/bin/mote-session' /etc/greetd/config.toml || fail "greetd does not launch Mote session"
+grep -q -- '--cmd /usr/bin/mote-session' /etc/greetd/config.toml || fail "greetd does not launch Mote session"
 grep -q -- "--custom-title 'Mote Linux'" /etc/greetd/config.toml || fail "greetd lacks Mote login title"
 grep -q -- "--theme 'border=lightblue;text=white;time=gray;title=lightcyan;greet=lightcyan;prompt=lightcyan;input=white;action=gray;button=lightblue;container=black'" /etc/greetd/config.toml || fail "greetd lacks Mote Grid theme"
 grep -q -- '--remember' /etc/greetd/config.toml || fail "greetd does not remember the last username"

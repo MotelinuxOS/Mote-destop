@@ -491,11 +491,26 @@ _mote_cleanup_legacy_mirror_candidates() {
     return 0
 }
 
+_mote_cleanup_legacy_live_keyring() {
+    _mote_legacy=/usr/share/mote/offline-keyring.gpg
+    [ -e "$_mote_legacy" ] || return 0
+    if [ -L "$_mote_legacy" ] || [ ! -f "$_mote_legacy" ]; then
+        printf 'Mote: %s is not a regular file; refusing to remove legacy live-only keyring. Remove it manually.\n' "$_mote_legacy" >&2
+        return 1
+    fi
+    if ! rm -f "$_mote_legacy"; then
+        printf 'Mote: failed to remove legacy live-only keyring %s; remove it manually so the target matches a fresh install.\n' "$_mote_legacy" >&2
+        return 1
+    fi
+    return 0
+}
+
 post_install() {
     _mote_post_rc=0
     _mote_init_greetd_config || _mote_post_rc=1
     _mote_migrate_boot_configs || _mote_post_rc=1
     _mote_cleanup_legacy_mirror_candidates
+    _mote_cleanup_legacy_live_keyring || _mote_post_rc=1
     return "$_mote_post_rc"
 }
 
@@ -505,5 +520,6 @@ post_upgrade() {
     _mote_migrate_boot_configs || _mote_post_rc=1
     _mote_regenerate_initramfs || _mote_post_rc=1
     _mote_cleanup_legacy_mirror_candidates
+    _mote_cleanup_legacy_live_keyring || _mote_post_rc=1
     return "$_mote_post_rc"
 }

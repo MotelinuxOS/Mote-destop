@@ -14,7 +14,7 @@
 | `yay` 与 `git`/`base-devel` | `packages/yay` 上游二进制包并由 `mote-desktop` meta 依赖 | 旧安装升级 meta 自动获得 yay 及 AUR 构建前置依赖 |
 | `flatpak` 与 `/etc/flatpak/remotes.d/flathub.flatpakrepo` | `mote-desktop` meta 包拥有 remote 配置并依赖 `flatpak`；`/etc` 文件覆盖 Arch 包自带的 `/usr/share/flatpak/remotes.d` | 随 meta 升级安装/更新；Flathub URL 指向 CERNET |
 | `/etc/pacman.conf` 的 `[mote]` 受管块 | `mote-settings` 的 `90-mote-repo.hook` 调用 `mote-system-config repo repair` | 安装后/仓库变更后自动校验修复；与 ADR 0009 一致 |
-| 仓库公钥与 keyring | `mote-keyring` 包拥有 `/usr/share/pacman/keyrings/mote-*`，`mote-keyring.install` 执行 `pacman-key --populate mote`；安装器负责初始 keyring 初始化与本地签名 | 通过 meta 依赖获得/更新 keyring 包；仍需签名的 `[mote]` 配置不变 |
+| 仓库公钥与 keyring | `mote-keyring` 包拥有 `/usr/share/pacman/keyrings/mote-*`（含回执验签用二进制环 `mote-receipt.gpg`），`mote-keyring.install` 执行 `pacman-key --populate mote`；安装器负责初始 keyring 初始化与本地签名 | 通过 meta 依赖获得/更新 keyring 包；旧版安装器写入目标根 `/usr/share/mote/offline-keyring.gpg` 的 Live-only 离线公钥环由 `mote-session.install` 升级清理，回执验签改用包拥有的 `mote-receipt.gpg`，与全新安装一致；仍需签名的 `[mote]` 配置不变 |
 | `/etc/xdg/labwc/{rc.xml,menu.xml}` | `mote-session` 包；列入 `backup=` | 升级生成 `.pacnew`，**不静默覆盖**；按需合并 |
 | `/etc/fastfetch/config.jsonc` | `mote-branding` 包；列入 `backup=` | 同上，保留用户修改并用 `.pacnew` 提示 |
 | `$XDG_CONFIG_HOME/mote/**`、用户应用配置、第三方 dotfiles | 用户；由 `mote-config`/`mote-session-control` 显式命令修改或恢复 | 永不随包升级覆盖；属于允许的差异，`mote-session-control recover` 可恢复 last-good |

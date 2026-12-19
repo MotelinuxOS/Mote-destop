@@ -1101,18 +1101,6 @@ fn install_payload(
                 fs::set_permissions(&to, fs::Permissions::from_mode(0o644))
                     .map_err(|e| wf("deploy", format!("无法设置 {name} 权限：{e}")))?;
             }
-            let live_keyring = at_root(root, source::LIVE_TRUSTED_KEYRING);
-            if live_keyring.is_file() {
-                let dest = at_root(mount_root, "/usr/share/mote/offline-keyring.gpg");
-                if let Some(parent) = dest.parent() {
-                    fs::create_dir_all(parent)
-                        .map_err(|e| wf("deploy", format!("无法创建离线公钥目录：{e}")))?;
-                }
-                fs::copy(&live_keyring, &dest)
-                    .map_err(|e| wf("deploy", format!("无法复制离线公钥环：{e}")))?;
-                fs::set_permissions(&dest, fs::Permissions::from_mode(0o644))
-                    .map_err(|e| wf("deploy", format!("无法设置离线公钥环权限：{e}")))?;
-            }
             let staged_boot = mount_root.join(".mote-boot-stage");
             let image_boot = mount_root.join("boot");
             if !image_boot.is_dir() {

@@ -1142,7 +1142,7 @@ fn receipt_path() -> std::path::PathBuf {
 fn receipt_keyring() -> std::path::PathBuf {
     env::var_os("MOTE_BUILD_KEYRING")
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from("/usr/share/mote/offline-keyring.gpg"))
+        .unwrap_or_else(|| std::path::PathBuf::from("/usr/share/pacman/keyrings/mote-receipt.gpg"))
 }
 
 fn verify_receipt_signature(path: &std::path::Path) -> (bool, String) {
