@@ -29,6 +29,14 @@ pub struct Partition {
     pub mountpoints: Vec<String>,
     pub swap: bool,
     pub boot_medium: bool,
+    #[serde(default)]
+    pub start_lba: Option<u64>,
+    #[serde(default)]
+    pub end_lba: Option<u64>,
+    #[serde(default)]
+    pub type_code: Option<String>,
+    #[serde(default)]
+    pub partuuid: Option<String>,
 }
 
 fn default_sector_size() -> u32 {
@@ -252,6 +260,36 @@ pub fn probe_with(root: &Path, arch: &str, uefi: bool) -> ProbeResult {
             disk_swap |= pswap;
             disk_mounts.extend(pmounts.iter().cloned());
             let _ = pdir;
+            let logical = u64::from(logical_sector_size.max(512));
+            let entry_512 = |key: &str| {
+                pudev
+                    .as_ref()
+                    .and_then(|u| u.get(key))
+                    .and_then(|v| v.parse::<u64>().ok())
+            };
+            let start_bytes = entry_512("ID_PART_ENTRY_OFFSET")
+                .map(|sectors| sectors.saturating_mul(512));
+            let size_bytes = entry_512("ID_PART_ENTRY_SIZE")
+                .map(|sectors| sectors.saturating_mul(512))
+                .unwrap_or(psize);
+            let start_lba = start_bytes
+                .filter(|_| start_bytes.is_some_and(|b| b % logical == 0))
+                .map(|b| b / logical);
+            let end_lba = start_lba.and_then(|start| {
+                let sectors = size_bytes / logical;
+                (size_bytes % logical == 0 && sectors > 0)
+                    .then(|| start.saturating_add(sectors - 1))
+            });
+            let type_code = pudev
+                .as_ref()
+                .and_then(|u| u.get("ID_PART_ENTRY_TYPE").cloned())
+                .map(|s| clean_text(&s))
+                .filter(|s| !s.is_empty());
+            let partuuid = pudev
+                .as_ref()
+                .and_then(|u| u.get("ID_PART_ENTRY_UUID").cloned())
+                .map(|s| clean_text(&s))
+                .filter(|s| !s.is_empty());
             partitions.push(Partition {
                 name: pname.clone(),
                 path: format!("/dev/{pname}"),
@@ -262,6 +300,10 @@ pub fn probe_with(root: &Path, arch: &str, uefi: bool) -> ProbeResult {
                 mountpoints: pmounts,
                 swap: pswap,
                 boot_medium: pboot,
+                start_lba,
+                end_lba,
+                type_code,
+                partuuid,
             });
         }
         disk_mounts.sort();
@@ -687,6 +729,10 @@ pub fn preview_probe() -> ProbeResult {
                     mountpoints: Vec::new(),
                     swap: false,
                     boot_medium: false,
+                    start_lba: None,
+                    end_lba: None,
+                    type_code: None,
+                    partuuid: None,
                 }],
                 Some("ext4"),
                 Some("gpt"),
@@ -805,6 +851,28 @@ mod tests {
         assert_eq!(d.identity.path, "/dev/vda");
         assert_eq!(d.identity.serial.as_deref(), Some("abc123"));
         assert_eq!(d.identity.size_bytes, 128 * 1024 * 1024 * 1024);
+    }
+
+    #[test]
+    fn partition_observation_fields_come_from_udev_and_geometry() {
+        let f = Fixture::new();
+        f.add_disk("vda", "254:0", 128, "E:ID_SERIAL=abc\n");
+        f.add_partition(
+            "vda",
+            "vda1",
+            "254:1",
+            1,
+            "E:ID_PART_ENTRY_OFFSET=2048\nE:ID_PART_ENTRY_SIZE=1048576\nE:ID_PART_ENTRY_TYPE=ef00\nE:ID_PART_ENTRY_UUID=11111111-1111-1111-1111-111111111111\n",
+        );
+        let r = f.probe();
+        let p = &r.disks[0].partitions[0];
+        assert_eq!(p.start_lba, Some(2048));
+        assert_eq!(p.end_lba, Some(2048 + 1048576 - 1));
+        assert_eq!(p.type_code.as_deref(), Some("ef00"));
+        assert_eq!(
+            p.partuuid.as_deref(),
+            Some("11111111-1111-1111-1111-111111111111")
+        );
     }
 
     #[test]

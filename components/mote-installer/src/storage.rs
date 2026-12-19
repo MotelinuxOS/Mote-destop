@@ -319,6 +319,43 @@ pub struct ObservedLayout {
     pub partitions: Vec<ObservedPartition>,
 }
 
+pub fn observed_layout_from_probe(
+    disk: &crate::probe::Disk,
+) -> Result<ObservedLayout, String> {
+    let mut partitions = Vec::new();
+    for part in &disk.partitions {
+        let start_lba = part
+            .start_lba
+            .ok_or_else(|| format!("分区 {} 缺少起始 LBA", part.name))?;
+        let end_lba = part
+            .end_lba
+            .ok_or_else(|| format!("分区 {} 缺少结束 LBA", part.name))?;
+        let type_code = part
+            .type_code
+            .clone()
+            .ok_or_else(|| format!("分区 {} 缺少类型码", part.name))?;
+        let partuuid = part
+            .partuuid
+            .clone()
+            .ok_or_else(|| format!("分区 {} 缺少 PARTUUID", part.name))?;
+        partitions.push(ObservedPartition {
+            path: part.path.clone(),
+            parent_path: disk.identity.path.clone(),
+            number: part.number,
+            start_lba,
+            end_lba,
+            type_code,
+            partuuid: Some(partuuid),
+            filesystem: part.filesystem.clone(),
+            mounted: !part.mountpoints.is_empty(),
+        });
+    }
+    Ok(ObservedLayout {
+        disk_path: disk.identity.path.clone(),
+        partitions,
+    })
+}
+
 pub fn valid_partuuid(value: &str) -> bool {
     let groups: Vec<&str> = value.split('-').collect();
     groups.len() == 5
