@@ -12,6 +12,7 @@ Commands:
   mote-lock plan
   mote-lock update <name> --dir DIR [--repository OWNER/REPO] [--path REL] [--lock FILE]
   mote-lock hash <dir> [ref]
+  mote-lock shadow [--map FILE]
 
 The tree digest is SHA-256 over sorted `mode type object path` lines from
 `git ls-tree -r --full-tree <ref>`, independent of checkout time.
@@ -423,6 +424,404 @@ def command_hash(args: argparse.Namespace) -> int:
     return 0
 
 
+
+# --- ADR 0012 P2: v2 dual-read and shadow planning (read-only, not production write) ---
+APPROVED_NAME_REPOSITORIES = {
+    "mote-catalog": "MotelinuxOS/mote-catalog",
+    "mote-branding": "MotelinuxOS/mote-branding",
+    "mote-cursors": "MotelinuxOS/mote-cursors",
+    "mote-design": "MotelinuxOS/mote-design",
+    "mote-ci": "MotelinuxOS/mote-ci",
+    "mote-site": "MotelinuxOS/mote-site",
+}
+V2_TOP_KEYS = {"version", "inputs"}
+V2_INPUT_KEYS = {"name", "repository", "ref", "tree_sha256", "group"}
+DEFAULT_MAPPING = {
+    "version": 1,
+    "rules": [
+        {"repository": "MotelinuxOS/mote-catalog", "pattern": r"^(Cargo\.toml|catalog\.toml|src/)",
+         "consumers": ["mote-installer", "mote-software"],
+         "tests": ["tests/mote-lock", "tests/source-capsule"]},
+        {"repository": "MotelinuxOS/mote-catalog", "pattern": r"^(software/|packages/mote-software/)",
+         "consumers": ["mote-software"], "tests": ["cargo test --locked (catalog/software)"]},
+        {"repository": "MotelinuxOS/mote-catalog", "pattern": r"^(docs/|\.github/|README|LICENSE|\.gitignore)",
+         "consumers": [], "tests": []},
+        {"repository": "MotelinuxOS/mote-branding", "pattern": r"^branding/",
+         "consumers": ["mote-branding"], "tests": ["tests/branding", "tests/branding-arch"]},
+        {"repository": "MotelinuxOS/mote-branding", "pattern": r"^(README|LICENSE|\.github/|\.gitignore)",
+         "consumers": [], "tests": []},
+        {"repository": "MotelinuxOS/mote-cursors", "pattern": r"^(build/|.*\.(svg|png|cape|tar\.gz)$)",
+         "consumers": ["mote-cursors"], "tests": ["tests/installer/static.sh"]},
+        {"repository": "MotelinuxOS/mote-cursors", "pattern": r"^(README|LICENSE|\.github/|\.gitignore)",
+         "consumers": [], "tests": []},
+        {"repository": "MotelinuxOS/mote-design", "pattern": r"^(assets/|build/next/)",
+         "consumers": ["mote-branding", "mote-session", "mote-plymouth", "mote-cursors"],
+         "tests": ["tests/packages/asset-inventory.py"]},
+        {"repository": "MotelinuxOS/mote-design", "pattern": r"^(README|LICENSE|\.github/|\.gitignore|licenses/)",
+         "consumers": [], "tests": []},
+        {"repository": "MotelinuxOS/mote-ci", "pattern": r"^\.github/",
+         "consumers": ["release-workflows"], "tests": []},
+        {"repository": "MotelinuxOS/mote-ci", "pattern": r"^(README|LICENSE|\.gitignore)",
+         "consumers": [], "tests": []},
+    ],
+}
+
+
+def parse_github_repository(remote: str) -> str | None:
+    m = re.search(r"github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?$", remote.strip())
+    if not m:
+        return None
+    return f"{m.group(1)}/{m.group(2)}"
+
+
+def root_git_info(lock_path: Path) -> dict | None:
+    try:
+        top = Path(run_git(lock_path.parent, ["rev-parse", "--show-toplevel"]).strip()).resolve()
+        commit = head_commit(top)
+        dirty = worktree_dirty(top)
+    except (RuntimeError, OSError):
+        return None
+    repository = None
+    try:
+        repository = parse_github_repository(run_git(top, ["remote", "get-url", "origin"]))
+    except RuntimeError:
+        pass
+    rel = lock_path.resolve().relative_to(top).as_posix()
+    committed = None
+    try:
+        committed = run_git(top, ["show", f"{commit}:{rel}"])
+    except RuntimeError:
+        pass
+    return {
+        "repository": repository,
+        "commit": commit,
+        "dirty": dirty,
+        "lock_committed": committed == lock_path.read_text(encoding="utf-8"),
+    }
+
+
+def load_lock_v2(path: Path) -> dict:
+    if tomllib is None:
+        fail("python3 >= 3.11 (tomllib) is required")
+    if not path.is_file():
+        fail(f"lock file not found: {path}")
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        fail(f"invalid v2 lock file {path}: {exc}")
+    if not isinstance(data, dict):
+        fail("v2 lock must be a TOML table")
+    unknown_top = sorted(set(data) - V2_TOP_KEYS)
+    if unknown_top:
+        fail(f"v2 lock has unknown top-level fields: {', '.join(unknown_top)}")
+    if data.get("version") != 2:
+        fail(f"unsupported v2 lock version: {data.get('version')!r}")
+    inputs = data.get("inputs")
+    if not isinstance(inputs, list) or not inputs:
+        fail("v2 lock must contain at least one [[inputs]] entry")
+    seen_names = set()
+    seen_repositories = set()
+    normalized = []
+    for entry in inputs:
+        if not isinstance(entry, dict):
+            fail("v2 input must be a table")
+        unknown = sorted(set(entry) - V2_INPUT_KEYS)
+        if unknown:
+            fail(f"v2 input has unknown fields: {', '.join(unknown)}")
+        for key in ("name", "repository", "ref", "tree_sha256"):
+            if not isinstance(entry.get(key), str) or not entry[key].strip():
+                fail(f"v2 input missing {key}: {entry!r}")
+        name = entry["name"]
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name) or name in (".", ".."):
+            fail(f"invalid v2 input name: {name!r}")
+        folded = name.casefold()
+        if folded in seen_names:
+            fail(f"duplicate v2 input name (casefold): {name}")
+        seen_names.add(folded)
+        approved = APPROVED_NAME_REPOSITORIES.get(folded)
+        if approved is None:
+            fail(f"unapproved v2 input name: {name!r}")
+        if entry["repository"] != approved:
+            fail(f"unapproved v2 repository mapping for {name}: {entry['repository']!r}")
+        if folded in seen_repositories:
+            fail(f"duplicate v2 source repository: {entry['repository']}")
+        seen_repositories.add(folded)
+        if not re.fullmatch(r"[0-9a-f]{40}", entry["ref"]):
+            fail(f"v2 ref must be a 40-char lowercase commit SHA: {entry['ref']!r}")
+        if not re.fullmatch(r"[0-9a-f]{64}", entry["tree_sha256"]):
+            fail(f"v2 tree_sha256 must be 64-char lowercase SHA-256: {entry['tree_sha256']!r}")
+        group = entry.get("group")
+        if "group" in entry and (not isinstance(group, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", group)):
+            fail(f"invalid v2 group for {name}: {group!r}")
+        derived = f"../{name}"
+        raw_sibling = path.parent / ".." / name
+        if raw_sibling.is_symlink():
+            fail(f"v2 input path is a symlink alias: {raw_sibling}")
+        item = {
+            "name": name,
+            "repository": entry["repository"],
+            "ref": entry["ref"],
+            "tree_sha256": entry["tree_sha256"],
+            "path": derived,
+        }
+        if group is not None:
+            item["group"] = group
+        normalized.append(item)
+    return {"version": 2, "inputs": normalized, "raw_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+
+
+def load_shadow_mapping(args: argparse.Namespace) -> dict:
+    import json as _json
+    if getattr(args, "map", None):
+        map_path = Path(args.map)
+        if not map_path.is_file():
+            fail(f"mapping file not found: {map_path}")
+        try:
+            mapping = _json.loads(map_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            fail(f"invalid mapping file {map_path}: {exc}")
+    else:
+        mapping = DEFAULT_MAPPING
+    if not isinstance(mapping, dict) or mapping.get("version") != 1 or not isinstance(mapping.get("rules"), list):
+        fail("mapping must contain version=1 and a rules list")
+    for rule in mapping["rules"]:
+        if not isinstance(rule, dict) or not isinstance(rule.get("repository"), str) or not isinstance(rule.get("pattern"), str):
+            fail(f"invalid mapping rule: {rule!r}")
+        if not isinstance(rule.get("consumers"), list) or not isinstance(rule.get("tests"), list):
+            fail(f"mapping rule needs consumers/tests lists: {rule!r}")
+        try:
+            re.compile(rule["pattern"])
+        except re.error as exc:
+            fail(f"invalid mapping pattern {rule['pattern']!r}: {exc}")
+    return mapping
+
+
+def find_mapping_cycle(inputs: list[dict], mapping: dict) -> list[str] | None:
+    graph: dict[str, list[str]] = {}
+    for entry in inputs:
+        edges = []
+        for rule in mapping["rules"]:
+            if rule["repository"] == entry["repository"]:
+                edges.extend(rule["consumers"])
+        graph.setdefault(entry["name"], []).extend(edges)
+    state: dict[str, int] = {}
+    path: list[str] = []
+
+    def visit(node: str) -> list[str] | None:
+        state[node] = 1
+        path.append(node)
+        for nxt in graph.get(node, []):
+            if nxt == node:
+                continue  # a package built from its own source repo is not an input cycle
+            if state.get(nxt) == 1:
+                return path[path.index(nxt):] + [nxt]
+            if state.get(nxt, 0) == 0:
+                cycle = visit(nxt)
+                if cycle:
+                    return cycle
+        path.pop()
+        state[node] = 2
+        return None
+
+    for node in sorted(graph):
+        if state.get(node, 0) == 0:
+            cycle = visit(node)
+            if cycle:
+                return cycle
+    return None
+
+
+def pointer_violations(directory: Path, ref: str) -> list[str]:
+    violations = []
+    try:
+        listing = run_git(directory, ["ls-tree", "-r", "--full-tree", ref])
+    except RuntimeError:
+        return ["tree-listing-failed"]
+    for line in listing.splitlines():
+        if not line.strip():
+            continue
+        meta, _, path = line.partition("\t")
+        mode, kind, _obj = meta.split(" ", 2)
+        if kind == "commit" or mode == "160000":
+            violations.append(f"submodule:{path}")
+        if path.endswith(".gitattributes"):
+            try:
+                content = run_git(directory, ["show", f"{ref}:{path}"])
+            except RuntimeError:
+                content = ""
+            if re.search(r"(?:filter|diff|merge)\s*=\s*lfs|lfs", content):
+                violations.append(f"lfs-attributes:{path}")
+    try:
+        lfs = run_git(directory, ["grep", "-I", "-l", "https://git-lfs.github.com/spec/v1", ref])
+        for line in lfs.splitlines():
+            if line.strip():
+                violations.append(f"lfs-pointer:{line}")
+    except RuntimeError:
+        pass
+    return sorted(set(violations))
+
+
+def classify_changed_paths(repository: str, paths: list[str], mapping: dict) -> tuple[list[str], list[str], list[str], list[dict]]:
+    consumers, tests, review, impacts = set(), set(), [], []
+    for path in sorted(paths):
+        matched = False
+        p_consumers, p_tests = set(), set()
+        for rule in mapping["rules"]:
+            if rule["repository"] == repository and re.search(rule["pattern"], path):
+                matched = True
+                p_consumers.update(rule["consumers"])
+                p_tests.update(rule["tests"])
+        if matched:
+            consumers.update(p_consumers)
+            tests.update(p_tests)
+            impacts.append({"path": path, "consumers": sorted(p_consumers), "tests": sorted(p_tests), "review": False})
+        else:
+            review.append(path)
+            impacts.append({"path": path, "consumers": [], "tests": [], "review": True})
+    return sorted(consumers), sorted(tests), review, impacts
+
+
+def shadow_input(lock_path: Path, entry: dict, mapping: dict) -> dict:
+    directory = sibling_directory(lock_path, entry)
+    item = {
+        "name": entry["name"],
+        "repository": entry["repository"],
+        "path": str(directory),
+        "pinned_ref": entry["ref"],
+        "pinned_tree_sha256": entry["tree_sha256"],
+        "actual_ref": None,
+        "actual_tree_sha256": None,
+        "dirty": None,
+        "status": "missing",
+        "changed": [],
+        "consumers": [],
+        "tests": [],
+        "manual_review": [],
+        "impacts": [],
+        "decision": "blocked",
+        "keep_reason": None,
+    }
+    if not directory.is_dir():
+        item["error"] = "sibling directory missing"
+        return item
+    try:
+        actual_ref = head_commit(directory)
+        actual_tree = tree_digest(directory, actual_ref)
+        dirty = worktree_dirty(directory)
+        pinned_exists = rev_parse(directory, entry["ref"]) is not None
+        pinned_tree = tree_digest(directory, entry["ref"]) if pinned_exists else ""
+        violations = pointer_violations(directory, entry["ref"]) if pinned_exists else []
+        item.update({
+            "actual_ref": actual_ref,
+            "actual_tree_sha256": actual_tree,
+            "dirty": dirty,
+            "pinned_commit_available": pinned_exists,
+            "pinned_tree_matches_record": pinned_exists and pinned_tree == entry["tree_sha256"],
+            "head_matches_pinned": actual_ref == entry["ref"],
+            "tree_matches_pinned": actual_tree == entry["tree_sha256"],
+        })
+        if violations:
+            item["status"] = "unsupported_pointer"
+            item["pointer_violations"] = violations
+        elif not pinned_exists:
+            item["status"] = "missing_pinned_commit"
+        elif pinned_tree != entry["tree_sha256"]:
+            item["status"] = "lock_tree_mismatch"
+        elif actual_ref != entry["ref"]:
+            item["status"] = "drift"
+        elif actual_tree != entry["tree_sha256"]:
+            item["status"] = "head_tree_mismatch"
+        elif dirty:
+            item["status"] = "dirty"
+        else:
+            item["status"] = "ok"
+        if pinned_exists:
+            if actual_ref == entry["ref"]:
+                changes = []
+            else:
+                raw = run_git(directory, ["diff", "--no-renames", "--name-only", "-z", entry["ref"], actual_ref, "--"])
+                changes = sorted(x for x in raw.split("\x00") if x)
+            item["changed"] = changes
+            consumers, tests, review, impacts = classify_changed_paths(entry["repository"], changes, mapping)
+            item["consumers"] = consumers
+            item["tests"] = tests
+            item["manual_review"] = review
+            item["impacts"] = impacts
+            if item["status"] in {"missing_pinned_commit", "lock_tree_mismatch", "head_tree_mismatch", "unsupported_pointer"}:
+                item["decision"] = "blocked"
+            elif dirty:
+                item["decision"] = "blocked-dirty"
+            elif review:
+                item["decision"] = "manual-review"
+            elif consumers:
+                item["decision"] = "test-before-bump"
+            else:
+                item["decision"] = "keep"
+                item["keep_reason"] = "locked-ref-unchanged" if not changes else "known-no-consumer-change"
+    except Exception as exc:
+        item["status"] = "error"
+        item["error"] = str(exc)
+        item["decision"] = "blocked"
+    return item
+
+
+def command_shadow(args: argparse.Namespace) -> int:
+    """Read-only v2 shadow report; keeps v1 production lock/writers unchanged."""
+    lock_path = Path(args.lock).resolve()
+    lock = load_lock_v2(lock_path)
+    mapping = load_shadow_mapping(args)
+    root = root_git_info(lock_path)
+    if root and root.get("repository"):
+        for entry in lock["inputs"]:
+            if entry["repository"].casefold() == root["repository"].casefold():
+                fail(f"v2 root self-reference rejected: {entry['name']} -> {entry['repository']}")
+    cycle = find_mapping_cycle(lock["inputs"], mapping)
+    if cycle:
+        fail("v2 mapping cycle: " + " -> ".join(cycle))
+    results = [shadow_input(lock_path, entry, mapping) for entry in sorted(lock["inputs"], key=lambda e: e["name"].casefold())]
+    structural_bad = any(item["status"] in {"missing", "error", "missing_pinned_commit", "lock_tree_mismatch", "head_tree_mismatch", "unsupported_pointer"} for item in results)
+    dirty_bad = any(item["status"] == "dirty" for item in results)
+    root_bad = bool(root and (root.get("dirty") or not root.get("lock_committed")))
+    decisions = [item["decision"] for item in results]
+    if structural_bad or dirty_bad or root_bad:
+        overall = "blocked"
+    elif "manual-review" in decisions:
+        overall = "manual-review"
+    elif "test-before-bump" in decisions:
+        overall = "test-before-bump"
+    else:
+        overall = "keep"
+    source_id = None
+    if root and root.get("repository") and root.get("commit"):
+        payload = {
+            "source_version": 2,
+            "root_repository": root["repository"],
+            "root_commit": root["commit"],
+            "lock_sha256": lock["raw_sha256"],
+        }
+        source_id = hashlib.sha256(
+            json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+    report = {
+        "schema": 1,
+        "mode": "v2-shadow-read-only",
+        "lock_version": 2,
+        "lock_sha256": lock["raw_sha256"],
+        "source_id": source_id,
+        "root": root,
+        "mapping_version": mapping.get("version"),
+        "overall_decision": overall,
+        "ok": overall != "blocked",
+        "inputs": results,
+        "notes": [
+            "Shadow report only; production writers and v1 verification remain unchanged.",
+            "No source paths in the lock; names derive isolated sibling paths.",
+        ],
+    }
+    print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
+    return 0 if report["ok"] else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="mote-lock", description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -460,6 +859,9 @@ def build_parser() -> argparse.ArgumentParser:
     hash_cmd.add_argument("dir")
     hash_cmd.add_argument("ref", nargs="?")
     hash_cmd.set_defaults(func=command_hash)
+    shadow = sub.add_parser("shadow", help="read-only mote.lock v2 shadow report and impact plan")
+    shadow.add_argument("--map", help="optional JSON mapping fixture (default: built-in reviewed rules)")
+    shadow.set_defaults(func=command_shadow)
     return parser
 
 

@@ -1,0 +1,36 @@
+# mote.lock v2 双读与影子报告夹具（ADR 0012 P2 · 2026-12-19）
+
+性质：**P2 shadow 切片**。依据 [源锁 v2 设计](../../system/source-lock-v2.md) 的“先双读与夹具测试，再生成影子报告”顺序。**不切换生产写入、不修改现用 `mote.lock`、不建仓/迁仓/改签名。**
+
+## 交付
+
+- `scripts/mote-lock` 新增只读子命令：
+  ```sh
+  scripts/mote-lock --lock <v2.lock> shadow [--map FILE]
+  ```
+  - v1 `load_lock`、`verify`、`resolve`、`update`、`plan` 路径保持不变；现有 v1 测试不变并通过。
+  - v2 解析：`version = 2`、必需 `name/repository/ref/tree_sha256`、可选 `group`；拒绝未知字段、`path` 字段、大小写折叠重名、重复来源、未审仓库映射、根自引用、符号链接别名、非法 SHA；路径仅由 name 派生 `../<name>`。
+  - 影子报告：按输入排序的 pinned/actual ref 与树摘要、dirty、状态（ok/drift/dirty/missing_pinned_commit/lock_tree_mismatch/head_tree_mismatch/unsupported_pointer）、changed 路径、消费者/测试/人工评审影响、逐输入 decision、overall decision、lock 摘要、root 信息、`source_id`（影子候选，未发布测试向量/未用于签名）。
+  - 内置受审映射表（Catalog 根/软件中心、Branding、Cursors、Design、CI 文档/工作流）；未知路径进入 `manual-review`；`--map` 仅用于夹具评审；映射输入间循环会阻断并列出链路。
+  - 影子模式自身要求根 checkout 干净且 lock 已提交；任何结构错误/脏输入/符号链接/子模块或 LFS 指针返回非零。子模块/LFS 只做拒绝检测，尚无独立锁定/离线取回策略。
+- 回归测试：`tests/mote-lock-v2`（已接入 `tests/mote-lock`，`bash tests/mote-lock` 通过）。
+
+## 夹具覆盖（L01–L07）
+
+| 用例 | 本次覆盖 |
+| --- | --- |
+| L01 v1 旧锁/候选算法/旧路径 | 现有 `tests/mote-lock` v1 全部保留并通过；v2 双读新增命令，不重写旧锁 |
+| L02 v2 两个输入、枚举顺序变化 | 报告输入排序一致、决策一致；原始锁字节变化产生不同 `lock_sha256`/`source_id` |
+| L03 缺提交、摘要不符、脏树、仓库身份错误、根自引用 | 均返回非零并指出具体输入/状态；非法仓库映射拒绝 |
+| L04 更新 T 保留 C | T 标 `test-before-bump`，C 保持 `keep` + `locked-ref-unchanged` |
+| L05 两仓同时改 API | **NOT_RUN**：需真实兼容/不兼容组合与构建测试；本切片映射仅分类影响 |
+| L06 未知路径、重命名、映射环 | 未知路径 `manual-review`；rename 通过 `--no-renames` 同时覆盖旧/新路径两端；夹具环被阻断并输出 `mote-x -> mote-y -> mote-x` |
+| L07 主分支在任务间移动 | 输入 HEAD 移动后 `pinned_ref` 保持锁定值，`actual_ref`/status 报告 drift；不混入候选 |
+| L08 源相同但工具链/包不同 | **NOT_RUN**：`build_id`/构建条件/缓存摘要尚未实现 |
+| L09 胶囊缺仓库/还原 | **NOT_RUN**：源胶囊仍走现有 v1 路径；v2 多仓还原待后续 |
+| L10 根仓移交与回退 | **NOT_RUN**：不授权根迁移；当前 root 信息为 Desktop 仓 |
+
+## 限制与下一步
+
+- 本切片只读 shadow，不提供 v2 写入/更新、不接 CI 发布、不替代 v1 冻结验证；`source_id` 仅影子字段，未发布跨工具测试向量前不得用于签名或放行。
+- 下一步需按源锁 v2 顺序：固定测试向量 → 核对冻结检出/回执/胶囊 → 再考虑生产写入切换；首次切换不得与根迁仓、密钥轮换或改用户包名同批。

@@ -1,0 +1,219 @@
+#!/usr/bin/env bash
+# ADR 0012 P2: v2 dual-read + shadow report fixtures (L01-L07 subset; no production v2 write).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+tool="$root/scripts/mote-lock"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/mote-lock-v2-test.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+fail() { echo "mote-lock-v2-test: FAIL: $*" >&2; exit 1; }
+
+v2="$tmp/v2"
+mkdir -p "$v2/app" "$v2/mote-catalog/src" "$v2/mote-catalog/software" \
+    "$v2/mote-branding/branding/icons"
+git -C "$v2/mote-catalog" init -q
+git -C "$v2/mote-catalog" config user.email test@example.invalid
+git -C "$v2/mote-catalog" config user.name test
+printf '[package]\nname="mote-catalog"\n' > "$v2/mote-catalog/Cargo.toml"
+printf 'catalog = 1\n' > "$v2/mote-catalog/catalog.toml"
+printf 'pub fn catalog() {}\n' > "$v2/mote-catalog/src/lib.rs"
+printf 'fn software() {}\n' > "$v2/mote-catalog/software/app.rs"
+printf 'docs\n' > "$v2/mote-catalog/README"
+git -C "$v2/mote-catalog" add . && git -C "$v2/mote-catalog" commit -qm init
+catalog_ref=$(git -C "$v2/mote-catalog" rev-parse HEAD)
+catalog_tree=$("$tool" hash "$v2/mote-catalog" "$catalog_ref" | sed -n 's/^tree_sha256: //p')
+
+git -C "$v2/mote-branding" init -q
+git -C "$v2/mote-branding" config user.email test@example.invalid
+git -C "$v2/mote-branding" config user.name test
+printf '<svg>logo</svg>\n' > "$v2/mote-branding/branding/icons/logo.svg"
+printf 'readme\n' > "$v2/mote-branding/README"
+git -C "$v2/mote-branding" add . && git -C "$v2/mote-branding" commit -qm init
+branding_ref=$(git -C "$v2/mote-branding" rev-parse HEAD)
+branding_tree=$("$tool" hash "$v2/mote-branding" "$branding_ref" | sed -n 's/^tree_sha256: //p')
+
+git -C "$v2/app" init -q
+git -C "$v2/app" config user.email test@example.invalid
+git -C "$v2/app" config user.name test
+git -C "$v2/app" remote add origin https://github.com/MotelinuxOS/mote-desktop.git
+
+commit_lock() {
+    cp "$1" "$v2/app/mote.lock"
+    git -C "$v2/app" add mote.lock
+    if ! git -C "$v2/app" diff --cached --quiet; then
+        git -C "$v2/app" commit -qm "$2"
+    fi
+}
+lock_base="$v2/lock-base"
+cat > "$lock_base" <<EOF
+version = 2
+
+[[inputs]]
+name = "mote-catalog"
+repository = "MotelinuxOS/mote-catalog"
+ref = "$catalog_ref"
+tree_sha256 = "$catalog_tree"
+group = "catalog"
+
+[[inputs]]
+name = "mote-branding"
+repository = "MotelinuxOS/mote-branding"
+ref = "$branding_ref"
+tree_sha256 = "$branding_tree"
+group = "branding"
+EOF
+commit_lock "$lock_base" base
+
+shadow() { "$tool" --lock "$v2/app/mote.lock" shadow "$@"; }
+
+# L01: v1 existing parser still works alongside v2 dual-read.
+shadow > "$tmp/shadow1.json"
+shadow > "$tmp/shadow2.json"
+cmp "$tmp/shadow1.json" "$tmp/shadow2.json" || fail "shadow output is not deterministic"
+python3 - "$tmp/shadow1.json" "$catalog_ref" "$branding_ref" <<'PY'
+import hashlib, json, sys
+r = json.load(open(sys.argv[1]))
+assert r["lock_version"] == 2 and r["mode"] == "v2-shadow-read-only"
+assert r["root"]["repository"] == "MotelinuxOS/mote-desktop"
+assert r["root"]["lock_committed"] and r["root"]["dirty"] is False
+assert r["overall_decision"] == "keep" and r["ok"] is True
+assert len(r["source_id"]) == 64
+assert [i["name"] for i in r["inputs"]] == ["mote-branding", "mote-catalog"]
+for item in r["inputs"]:
+    assert item["status"] == "ok" and item["decision"] == "keep" and item["changed"] == [], item
+assert r["inputs"][0]["pinned_ref"] in (sys.argv[2], sys.argv[3])
+print("ok")
+PY
+
+# L02: different input enumeration order yields same plan; raw lock bytes change source_id.
+cat > "$v2/order.lock" <<EOF
+version = 2
+
+[[inputs]]
+name = "mote-branding"
+repository = "MotelinuxOS/mote-branding"
+ref = "$branding_ref"
+tree_sha256 = "$branding_tree"
+group = "branding"
+
+[[inputs]]
+name = "mote-catalog"
+repository = "MotelinuxOS/mote-catalog"
+ref = "$catalog_ref"
+tree_sha256 = "$catalog_tree"
+group = "catalog"
+EOF
+commit_lock "$v2/order.lock" reorder
+order_out=$(shadow)
+python3 - "$tmp/shadow1.json" "$order_out" <<'PY'
+import json, sys
+a = json.load(open(sys.argv[1])); b = json.loads(sys.argv[2])
+assert a["inputs"] == b["inputs"]
+assert a["overall_decision"] == b["overall_decision"]
+assert a["lock_sha256"] != b["lock_sha256"]
+assert a["source_id"] != b["source_id"]
+print("ok")
+PY
+commit_lock "$lock_base" restore-base
+
+# L03: missing commit/tree mismatch/dirty/identity/root self-reference are blocked.
+sed "s/$branding_ref/0000000000000000000000000000000000000000/" "$lock_base" > "$v2/bad-ref.lock"
+commit_lock "$v2/bad-ref.lock" bad-ref
+if shadow > "$tmp/bad-ref.json" 2>/dev/null; then fail "shadow accepted missing pinned commit"; fi
+grep -q '"status": "missing_pinned_commit"' "$tmp/bad-ref.json" || fail "missing pinned status absent"
+
+sed "s/$branding_tree/$(printf 'f%.0s' $(seq 1 64))/" "$lock_base" > "$v2/bad-tree.lock"
+commit_lock "$v2/bad-tree.lock" bad-tree
+if shadow > "$tmp/bad-tree.json" 2>/dev/null; then fail "shadow accepted wrong tree digest"; fi
+grep -q '"status": "lock_tree_mismatch"' "$tmp/bad-tree.json" || fail "tree mismatch status absent"
+
+commit_lock "$lock_base" restore-again
+touch "$v2/mote-branding/untracked"
+if shadow >/dev/null 2>&1; then fail "shadow accepted dirty input worktree"; fi
+rm "$v2/mote-branding/untracked"
+
+sed 's|MotelinuxOS/mote-branding|MotelinuxOS/evil-buyer|' "$lock_base" > "$v2/bad-repo.lock"
+commit_lock "$v2/bad-repo.lock" bad-repo
+if shadow >/dev/null 2>&1; then fail "shadow accepted unapproved repository"; fi
+
+commit_lock "$lock_base" restore-3
+git -C "$v2/app" remote set-url origin https://github.com/MotelinuxOS/mote-catalog.git
+if shadow >/dev/null 2>&1; then fail "shadow accepted root self-reference"; fi
+git -C "$v2/app" remote set-url origin https://github.com/MotelinuxOS/mote-desktop.git
+
+# L04: changing one input keeps unchanged input decision keep and records its reason.
+printf '<svg>new</svg>\n' > "$v2/mote-branding/branding/icons/new.svg"
+git -C "$v2/mote-branding" add . && git -C "$v2/mote-branding" commit -qm 'add icon'
+adv_out=$(shadow)
+python3 - "$adv_out" <<'PY'
+import json, sys
+r = json.loads(sys.argv[1])
+by = {i["name"]: i for i in r["inputs"]}
+assert by["mote-catalog"]["decision"] == "keep" and by["mote-catalog"]["changed"] == []
+assert by["mote-catalog"]["keep_reason"] == "locked-ref-unchanged"
+b = by["mote-branding"]
+assert b["decision"] == "test-before-bump" and b["changed"] == ["branding/icons/new.svg"]
+assert b["consumers"] == ["mote-branding"] and b["tests"]
+assert r["overall_decision"] == "test-before-bump" and r["ok"] is True
+print("ok")
+PY
+git -C "$v2/mote-branding" reset -q --hard "$branding_ref"
+
+# L06: unknown path manual-review, rename covers both ends, mapping cycle blocks.
+printf 'mystery\n' > "$v2/mote-catalog/mystery.txt"
+git -C "$v2/mote-catalog" add . && git -C "$v2/mote-catalog" commit -qm unknown
+unknown_out=$(shadow)
+python3 - "$unknown_out" <<'PY'
+import json, sys
+r = json.loads(sys.argv[1])
+c = next(i for i in r["inputs"] if i["name"] == "mote-catalog")
+assert c["decision"] == "manual-review" and "mystery.txt" in c["manual_review"]
+assert r["overall_decision"] == "manual-review"
+print("ok")
+PY
+git -C "$v2/mote-catalog" reset -q --hard "$catalog_ref"
+git -C "$v2/mote-catalog" mv src/lib.rs src/lib2.rs
+git -C "$v2/mote-catalog" commit -qm rename
+rename_out=$(shadow)
+python3 - "$rename_out" <<'PY'
+import json, sys
+r = json.loads(sys.argv[1])
+c = next(i for i in r["inputs"] if i["name"] == "mote-catalog")
+assert "src/lib.rs" in c["changed"] and "src/lib2.rs" in c["changed"], c["changed"]
+assert c["consumers"] == ["mote-installer", "mote-software"], c["consumers"]
+assert c["tests"] == ["tests/mote-lock", "tests/source-capsule"]
+print("ok")
+PY
+cat > "$v2/cycle-map.json" <<'EOF'
+{
+  "version": 1,
+  "rules": [
+    {"repository": "MotelinuxOS/mote-catalog", "pattern": "^src/", "consumers": ["mote-branding"], "tests": []},
+    {"repository": "MotelinuxOS/mote-branding", "pattern": "^branding/", "consumers": ["mote-catalog"], "tests": []},
+    {"repository": "MotelinuxOS/mote-catalog", "pattern": "^docs/", "consumers": [], "tests": []}
+  ]
+}
+EOF
+if shadow --map "$v2/cycle-map.json" >"$tmp/cycle.out" 2>"$tmp/cycle.err"; then
+    fail "shadow accepted mapping cycle"
+fi
+grep -q 'mapping cycle:.*mote-branding -> mote-catalog -> mote-branding' "$tmp/cycle.err" || fail "cycle chain not reported: $(cat "$tmp/cycle.err")"
+
+# L07: moving main changes actual_ref but pinned_ref in the shadow lock report stays fixed.
+git -C "$v2/mote-catalog" checkout -q "$catalog_ref"
+printf 'pub fn catalog_v2() {}\n' > "$v2/mote-catalog/src/lib.rs"
+git -C "$v2/mote-catalog" commit -qam v2
+moved_out=$(shadow)
+python3 - "$moved_out" "$catalog_ref" <<'PY'
+import json, sys
+r = json.loads(sys.argv[1])
+c = next(i for i in r["inputs"] if i["name"] == "mote-catalog")
+assert c["pinned_ref"] == sys.argv[2], (c["pinned_ref"], sys.argv[2])
+assert c["actual_ref"] != sys.argv[2]
+assert c["status"] == "drift"
+assert "src/lib.rs" in c["changed"]
+print("ok")
+PY
+
+# L08/L09/L10 remain deferred: build_id/toolchain, capsule restore, root migration are not in this shadow slice.
+echo "OK: mote-lock v2 shadow fixtures (L01-L07 subset)"

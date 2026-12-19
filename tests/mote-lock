@@ -166,4 +166,6 @@ git -C "$tmp/catalog" commit -qm rename
 plan manual-review mote-software
 cmp "$lock" "$tmp/before" || fail "plan changed the lock"
 
+bash "$root/tests/mote-lock-v2"
+
 echo "OK: mote-lock tests"
