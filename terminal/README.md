@@ -22,5 +22,6 @@ terminal/mote-terminal-preview --snippet
 
 - 运行：`terminal/tests/bash-terminal`。
 - 覆盖：非交互 source 静默且不改 PATH/PS1/PROMPT_COMMAND/管道输出；交互 source 两次只保留一个 hook；`PROMPT_COMMAND` 字符串/数组既有 hook 保留；Starship 框架退让；失败状态 `[exit N]`；目录名含 `$()`、反引号、控制字符时无命令执行且提示符净化；`TERM=dumb` 无颜色转义；预览只读且不改写用户文件；输出含 `\u` 的占位示例已改为固定示例用户名。
-- 未测/后续：Zsh/Fish/Starship/补全、登录 Shell 变更（T06）、性能基准（T07，J1900/psuedo-TTY 首帧差值未测）、Foot 模板迁移（T08，需单独评审）；不宣称整机收益或已上线。
+- 性能基线：`terminal/tests/bash-terminal-bench` 隔离伪终端配对 30 次，原始样本与结果见 [terminal-bash-baseline-2026-12-19](../docs/evidence/terminal-bash-baseline-2026-12-19/README.md)；本地主机配对中位差约 1.35–1.59 ms（挑战线 ≤20 ms，仅行为/局部基线，不是整机或 J1900 成绩）。
+- 未测/后续：Zsh/Fish/Starship/补全、登录 Shell 变更（T06）、J1900/Arch/Wayland 实机性能（T07 参考机）、额外进程逐项监控、Foot 模板迁移（T08，需单独评审）；不宣称整机收益或已上线。
 - 打包与接入：后续按终端设计作为可选配置包接入 `/usr/share/mote/terminal/`，先完成 Bash T01–T05 完整验收再进下一步；不得把原型路径写成正式 `/usr/share` 文件归属。

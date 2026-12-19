@@ -1,0 +1,47 @@
+{
+  "all_failures": 0,
+  "bash": "bash",
+  "conditions": [
+    {
+      "baseline_median_ms": 9.207,
+      "baseline_n": 30,
+      "baseline_p95_ms": 10.832,
+      "dir": "empty",
+      "mote_median_ms": 10.52,
+      "mote_n": 30,
+      "mote_p95_ms": 11.837,
+      "paired_diff_median_ms": 1.444,
+      "paired_diff_p95_ms": 2.91,
+      "paired_failures": 0
+    },
+    {
+      "baseline_median_ms": 9.076,
+      "baseline_n": 30,
+      "baseline_p95_ms": 9.548,
+      "dir": "small-git",
+      "mote_median_ms": 10.483,
+      "mote_n": 30,
+      "mote_p95_ms": 11.311,
+      "paired_diff_median_ms": 1.498,
+      "paired_diff_p95_ms": 2.099,
+      "paired_failures": 0
+    },
+    {
+      "baseline_median_ms": 9.224,
+      "baseline_n": 30,
+      "baseline_p95_ms": 10.231,
+      "dir": "large-dir",
+      "mote_median_ms": 10.546,
+      "mote_n": 30,
+      "mote_p95_ms": 12.596,
+      "paired_diff_median_ms": 1.478,
+      "paired_diff_p95_ms": 2.538,
+      "paired_failures": 0
+    }
+  ],
+  "method": "PTY spawn to first '> ' prompt; paired alternating order",
+  "runs": 30,
+  "schema": 1,
+  "target": "terminal/bash/mote-bash-prompt.bash",
+  "warmup": 3
+}

@@ -124,4 +124,12 @@ case "$colored" in *1b5b*) ;; *) fail "preview --color did not emit ANSI escapes
 after_rc=$(hash_file "$home/.bashrc")
 [ "$before_rc" = "$after_rc" ] || fail "user .bashrc was modified"
 [ ! -e "$config/mote" ] || fail "user XDG config was created"
-echo "OK: terminal Bash prototype checks (T01-T05 subset; no home writes)"
+
+# T07 harness smoke: isolated paired PTY benchmark, no user paths in summary.
+python3 -m py_compile terminal/tests/bash-terminal-bench || fail "benchmark script syntax error"
+bench_out="$work/bench-smoke"
+terminal/tests/bash-terminal-bench --runs 1 --warmup 0 --out "$bench_out" >/dev/null || fail "benchmark smoke failed"
+[ -f "$bench_out/samples.tsv" ] || fail "benchmark samples missing"
+[ -f "$bench_out/summary.json" ] || fail "benchmark summary missing"
+if grep -q '/Users/' "$bench_out/summary.json"; then fail "benchmark summary leaked a personal path"; fi
+echo "OK: terminal Bash prototype checks (T01-T05 subset + T07 harness smoke; no home writes)"
