@@ -78,5 +78,6 @@ if "$tool" --out "$tmp/out3.tar.gz" --version 1.2.3 --repo-root "$tmp/app" \
     fail "capsule accepted missing locked commit"
 fi
 bash "$root/tests/source-capsule-v2"
+bash "$root/tests/source-capsule-restore"
 
 echo "OK: source-capsule tests"

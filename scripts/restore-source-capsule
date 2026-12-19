@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""Verify and optionally restore a Mote source capsule (ADR 0012 P2 L09).
+
+Checks sidecar/archive content, CAPSULE/INFO metadata against a v1 or v2
+mote.lock, required repository presence, and safe archive members before
+extracting atomically into an empty/nonexistent destination. Never downloads
+anything and refuses to overwrite existing files.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import re
+import shutil
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # pragma: no cover
+    tomllib = None
+
+ALLOWED_META = {"format_version", "lock_version", "version", "source_date_epoch", "lock_sha256"}
+
+
+def fail(message: str) -> "NoReturn":  # type: ignore[name-defined]
+    print(f"restore-source-capsule: {message}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def load_lock(path: Path) -> tuple[int, str, dict[str, dict]]:
+    if tomllib is None:
+        fail("python3 >= 3.11 (tomllib) is required")
+    if not path.is_file():
+        fail(f"lock file not found: {path}")
+    raw = path.read_bytes()
+    try:
+        data = tomllib.loads(raw.decode("utf-8"))
+    except Exception as exc:
+        fail(f"invalid lock file {path}: {exc}")
+    version = data.get("version")
+    if version not in (1, 2):
+        fail(f"unsupported lock version: {version!r}")
+    inputs = data.get("inputs")
+    if not isinstance(inputs, list) or not inputs:
+        fail("lock has no inputs")
+    entries = {}
+    for entry in inputs:
+        if not isinstance(entry, dict):
+            fail("lock input must be a table")
+        for key in ("name", "repository", "ref", "tree_sha256"):
+            if not isinstance(entry.get(key), str) or not entry[key].strip():
+                fail(f"lock input missing {key}")
+        name = entry["name"]
+        if name in entries:
+            fail(f"duplicate lock input: {name}")
+        entries[name] = {
+            "ref": entry["ref"],
+            "tree_sha256": entry["tree_sha256"],
+            "repository": entry["repository"],
+        }
+    return version, hashlib.sha256(raw).hexdigest(), entries
+
+
+def verify_sidecar(capsule: Path) -> None:
+    sidecar = capsule.with_name(capsule.name + ".sha256")
+    if not sidecar.is_file():
+        return
+    lines = [line for line in sidecar.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if len(lines) != 1:
+        fail(f"checksum sidecar must have one line: {sidecar}")
+    m = re.fullmatch(r"([0-9a-f]{64})  (.+)", lines[0].strip())
+    if not m or m.group(2) != capsule.name:
+        fail(f"checksum sidecar malformed: {sidecar}")
+    if sha256_file(capsule) != m.group(1):
+        fail("capsule checksum does not match sidecar")
+
+
+def parse_info(text: str) -> tuple[dict[str, str], dict[str, dict]]:
+    meta: dict[str, str] = {}
+    repos: dict[str, dict] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith(("Repositories", "Notes:", "-")):
+            continue
+        m = re.fullmatch(r"([A-Za-z0-9._-]+) ([0-9a-f]{40}) tree_sha256=([0-9a-f]{64})(?: repository=(\S+))?", line)
+        if m:
+            name, commit, tree, repository = m.groups()
+            if name in repos:
+                fail(f"duplicate repository in CAPSULE/INFO.txt: {name}")
+            repos[name] = {"commit": commit, "tree_sha256": tree, "repository": repository or ""}
+            continue
+        if "=" in line:
+            key, _, value = line.partition("=")
+            if key in ALLOWED_META:
+                meta[key] = value
+                continue
+        # Human-readable notes/labels are allowed only if not pretending to be metadata.
+    return meta, repos
+
+
+def validate_capsule(capsule: Path, lock_path: Path) -> tuple[list[tarfile.TarInfo], dict[str, dict], dict[str, str], dict[str, dict]]:
+    if not capsule.is_file():
+        fail(f"capsule not found: {capsule}")
+    verify_sidecar(capsule)
+    lock_version, lock_sha, lock_inputs = load_lock(lock_path)
+    required = set(lock_inputs) | {"mote-desktop"}
+    try:
+        tar = tarfile.open(capsule, "r:gz")
+    except Exception as exc:
+        fail(f"cannot open capsule archive: {exc}")
+    with tar:
+        members = tar.getmembers()
+        seen = set()
+        info_member = None
+        for m in members:
+            name = m.name
+            if name.startswith("/") or "\\" in name or any(part in ("", ".", "..") for part in Path(name).parts):
+                fail(f"unsafe archive member path: {name}")
+            if name in seen:
+                fail(f"duplicate archive member: {name}")
+            seen.add(name)
+            if not (m.isreg() or m.isdir()):
+                fail(f"unsupported archive member type (links/devices rejected): {name}")
+            if m.isreg() and m.mode & 0o6000:
+                fail(f"setuid/setgid member rejected: {name}")
+            if name == "CAPSULE/INFO.txt" and m.isreg():
+                info_member = m
+        if info_member is None:
+            fail("capsule missing CAPSULE/INFO.txt")
+        info_bytes = tar.extractfile(info_member).read() if info_member else b""
+        meta, info_repos = parse_info(info_bytes.decode("utf-8", errors="replace"))
+        if meta.get("format_version") != "1":
+            fail(f"unsupported capsule format_version: {meta.get('format_version')!r}")
+        if meta.get("lock_version") != str(lock_version):
+            fail(f"capsule lock_version {meta.get('lock_version')!r} != lock {lock_version}")
+        if meta.get("lock_sha256") != lock_sha:
+            fail("CAPSULE/INFO.txt lock_sha256 does not match lock file")
+        for name in required:
+            if name not in info_repos:
+                fail(f"capsule missing required repository metadata: {name}")
+        for name, entry in lock_inputs.items():
+            info = info_repos[name]
+            if info["commit"] != entry["ref"]:
+                fail(f"capsule commit mismatch for {name}")
+            if info["tree_sha256"] != entry["tree_sha256"]:
+                fail(f"capsule tree mismatch for {name}")
+            if info["repository"] and info["repository"] != entry["repository"]:
+                fail(f"capsule repository mismatch for {name}")
+        declared = set(info_repos) | {"CAPSULE"}
+        allowed = set(info_repos) | {"CAPSULE"}
+        for m in members:
+            top = Path(m.name).parts[0] if Path(m.name).parts else ""
+            if top not in allowed:
+                fail(f"undeclared top-level archive path: {m.name}")
+        for name in required:
+            prefix = name + "/"
+            if not any(m.isreg() and m.name.startswith(prefix) for m in members):
+                fail(f"capsule has no files for required repository: {name}")
+        # Keep file-like members for extraction; directories are recreated.
+        file_members = [m for m in members if m.isreg()]
+    return file_members, info_repos, meta, lock_inputs
+
+
+def extract_safely(capsule: Path, file_members: list[tarfile.TarInfo], dest: Path) -> int:
+    if dest.exists() or dest.is_symlink():
+        if dest.is_symlink() or not dest.is_dir() or any(dest.iterdir()):
+            fail(f"destination exists and is not empty: {dest}")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmpdir = Path(tempfile.mkdtemp(prefix=".mote-capsule-restore.", dir=str(dest.parent)))
+    try:
+        with tarfile.open(capsule, "r:gz") as tar:
+            for m in file_members:
+                target = tmpdir / m.name
+                if not target.resolve().is_relative_to(tmpdir.resolve()):
+                    fail(f"archive path escapes destination: {m.name}")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                src = tar.extractfile(m)
+                if src is None:
+                    fail(f"cannot read archive member: {m.name}")
+                with target.open("xb") as out:
+                    shutil.copyfileobj(src, out, length=1024 * 1024)
+                mode = m.mode & 0o777
+                os.chmod(target, mode if mode else 0o644)
+                os.utime(target, (m.mtime, m.mtime))
+        if dest.exists():
+            dest.rmdir()
+        os.replace(tmpdir, dest)
+        tmpdir = None
+        return len(file_members)
+    finally:
+        if tmpdir is not None and tmpdir.exists():
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="restore-source-capsule")
+    parser.add_argument("--capsule", required=True)
+    parser.add_argument("--lock", required=True)
+    parser.add_argument("--dest", help="extract into this nonexistent/empty directory")
+    parser.add_argument("--verify-only", action="store_true")
+    args = parser.parse_args(argv[1:])
+    capsule = Path(args.capsule).resolve()
+    lock = Path(args.lock).resolve()
+    members, repos, meta, _ = validate_capsule(capsule, lock)
+    if args.verify_only or not args.dest:
+        print(f"OK: capsule verified ({len(members)} files, {len(repos)} repositories, lock_version={meta.get('lock_version')})")
+        return 0
+    count = extract_safely(capsule, members, Path(args.dest).resolve())
+    print(f"OK: capsule restored ({count} files, {len(repos)} repositories) to {Path(args.dest).resolve()}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# ADR 0012 P2 L09: restore gate for source capsules (isolated fixture, no network).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+build="$root/scripts/build-source-capsule"
+restore="$root/scripts/restore-source-capsule"
+locktool="$root/scripts/mote-lock"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/mote-capsule-restore.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+fail() { echo "source-capsule-restore-test: FAIL: $*" >&2; exit 1; }
+
+ws="$tmp/ws"
+mkdir -p "$ws/app" "$ws/mote-catalog/src" "$ws/mote-branding/branding"
+for repo in app mote-catalog mote-branding; do
+    git -C "$ws/$repo" init -q
+    git -C "$ws/$repo" config user.email test@example.invalid
+    git -C "$ws/$repo" config user.name test
+done
+printf 'desktop\n' > "$ws/app/README"
+printf 'catalog\n' > "$ws/mote-catalog/README"
+printf 'src\n' > "$ws/mote-catalog/src/lib.rs"
+printf 'brand\n' > "$ws/mote-branding/README"
+printf '<svg>brand</svg>\n' > "$ws/mote-branding/branding/icon.svg"
+git -C "$ws/app" add . && git -C "$ws/app" commit -qm init
+git -C "$ws/mote-catalog" add . && git -C "$ws/mote-catalog" commit -qm init
+git -C "$ws/mote-branding" add . && git -C "$ws/mote-branding" commit -qm init
+cat_ref=$(git -C "$ws/mote-catalog" rev-parse HEAD)
+brand_ref=$(git -C "$ws/mote-branding" rev-parse HEAD)
+cat_tree=$("$locktool" hash "$ws/mote-catalog" "$cat_ref" | sed -n 's/^tree_sha256: //p')
+brand_tree=$("$locktool" hash "$ws/mote-branding" "$brand_ref" | sed -n 's/^tree_sha256: //p')
+cat > "$ws/app/mote.lock" <<EOF
+version = 2
+
+[[inputs]]
+name = "mote-catalog"
+repository = "MotelinuxOS/mote-catalog"
+ref = "$cat_ref"
+tree_sha256 = "$cat_tree"
+group = "catalog"
+
+[[inputs]]
+name = "mote-branding"
+repository = "MotelinuxOS/mote-branding"
+ref = "$brand_ref"
+tree_sha256 = "$brand_tree"
+group = "branding"
+EOF
+git -C "$ws/app" add mote.lock && git -C "$ws/app" commit -qm lock
+
+"$build" --out "$tmp/capsule.tar.gz" --version 2.0.0 --repo-root "$ws/app" --source-date-epoch 1797600000 >/dev/null
+"$restore" --capsule "$tmp/capsule.tar.gz" --lock "$ws/app/mote.lock" --verify-only | grep -q '^OK: capsule verified (.*lock_version=2)' || fail "verify-only failed"
+[ ! -e "$tmp/verified-only" ] || fail "verify-only created destination"
+
+"$restore" --capsule "$tmp/capsule.tar.gz" --lock "$ws/app/mote.lock" --dest "$tmp/restored" >/dev/null
+[ "$(cat "$tmp/restored/mote-catalog/src/lib.rs")" = src ] || fail "restored catalog content wrong"
+[ "$(cat "$tmp/restored/mote-branding/branding/icon.svg")" = '<svg>brand</svg>' ] || fail "restored branding content wrong"
+[ "$(cat "$tmp/restored/mote-desktop/README")" = desktop ] || fail "restored desktop content wrong"
+[ ! -L "$tmp/restored/mote-catalog/README" ] || fail "restore created symlink"
+
+# Existing non-empty destination must not be overwritten.
+mkdir -p "$tmp/nonempty"
+printf 'keep\n' > "$tmp/nonempty/keep"
+if "$restore" --capsule "$tmp/capsule.tar.gz" --lock "$ws/app/mote.lock" --dest "$tmp/nonempty" >/dev/null 2>&1; then
+    fail "restore overwrote non-empty destination"
+fi
+[ "$(cat "$tmp/nonempty/keep")" = keep ] || fail "non-empty destination changed on refusal"
+
+# Bad sidecar checksum fails before extraction.
+cp "$tmp/capsule.tar.gz" "$tmp/badsum.tar.gz"
+if command -v sha256sum >/dev/null 2>&1; then bad=$(sha256sum "$tmp/badsum.tar.gz" | awk '{print $1}'); else bad=$(shasum -a 256 "$tmp/badsum.tar.gz" | awk '{print $1}'); fi
+printf '0%.0s' $(seq 1 64) > "$tmp/badsum.tar.gz.sha256"
+printf '  badsum.tar.gz\n' >> "$tmp/badsum.tar.gz.sha256"
+if "$restore" --capsule "$tmp/badsum.tar.gz" --lock "$ws/app/mote.lock" --verify-only >/dev/null 2>&1; then
+    fail "restore accepted bad sidecar checksum"
+fi
+
+# Missing required repository files fails.
+python3 - "$tmp/capsule.tar.gz" "$tmp/missing-repo.tar.gz" <<'PY'
+import sys, tarfile
+src, dst = sys.argv[1], sys.argv[2]
+with tarfile.open(src, "r:gz") as tin, tarfile.open(dst, "w:gz") as tout:
+    for member in tin.getmembers():
+        if member.name.startswith("mote-catalog/"):
+            continue
+        data = tin.extractfile(member) if member.isfile() else None
+        tout.addfile(member, data)
+PY
+if "$restore" --capsule "$tmp/missing-repo.tar.gz" --lock "$ws/app/mote.lock" --verify-only >/dev/null 2>&1; then
+    fail "restore accepted missing required repository"
+fi
+
+# Unsafe archive path rejected before writing outside destination.
+python3 - "$tmp/capsule.tar.gz" "$tmp/unsafe.tar.gz" <<'PY'
+import io, sys, tarfile
+src, dst = sys.argv[1], sys.argv[2]
+with tarfile.open(src, "r:gz") as tin, tarfile.open(dst, "w:gz") as tout:
+    for member in tin.getmembers():
+        data = tin.extractfile(member) if member.isfile() else None
+        tout.addfile(member, data)
+    info = tarfile.TarInfo("../escape.txt")
+    payload = b"escape\n"
+    info.size = len(payload)
+    info.mode = 0o644
+    tout.addfile(info, io.BytesIO(payload))
+PY
+if "$restore" --capsule "$tmp/unsafe.tar.gz" --lock "$ws/app/mote.lock" --dest "$tmp/unsafe-dest" >/dev/null 2>&1; then
+    fail "restore accepted path escape"
+fi
+[ ! -e "$tmp/escape.txt" ] || fail "path escape wrote outside destination"
+
+echo "OK: source capsule restore fixtures (L09 partial: verify/restore gate)"
