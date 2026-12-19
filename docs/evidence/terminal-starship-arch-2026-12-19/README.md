@@ -1,3 +1,5 @@
+> **后续更新**：`mote-terminal` 已升为 0.1.0-3 并增加非特权 `mote-terminal-config` 启用/退出事务，五包复测与事务验证见 [terminal-config-arch-2026-12-19](../terminal-config-arch-2026-12-19/README.md)。
+
 # 终端五包与 Starship 模板 Arch 验证（ADR 0012 P1 · 2026-12-19）
 
 性质：一次性 Arch 构建机上的 P1 可选包验证（未签名本地开发包，未发布）；不改变默认 meta/target/ISO 或用户 home、`starship.toml`、Shell init。

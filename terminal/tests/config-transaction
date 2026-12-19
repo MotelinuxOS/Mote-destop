@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# Isolated tests for the non-privileged Mote Terminal opt-in transaction.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+root=$PWD
+tool="$root/terminal/mote-terminal-config"
+fail() { echo "config-transaction: FAIL: $*" >&2; exit 1; }
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+home="$work/home"
+xdg="$work/xdg"
+zdot="$work/zdot"
+mkdir -p "$home" "$xdg" "$zdot"
+run_tool() { env HOME="$home" XDG_CONFIG_HOME="$xdg" ZDOTDIR="$zdot" "$tool" "$@"; }
+bash -n "$tool" || fail "mote-terminal-config syntax error"
+grep -q 'run as the regular user, not root' "$tool" || fail "root execution guard missing"
+grep -q 'managed v1' "$tool" || fail "managed block marker missing"
+
+rc="$home/.bashrc"
+printf 'export USER_SETTING=1\n' > "$rc"
+chmod 600 "$rc"
+cp -p "$rc" "$work/bashrc.orig"
+mode_of() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
+
+out=$(run_tool status --shell bash)
+case "$out" in *'state=absent'*) ;; *) fail "initial status not absent: $out" ;; esac
+out=$(run_tool preview --shell bash)
+case "$out" in *'# >>> Mote Terminal (managed v1)'*mote-bash-prompt.bash*) ;; *) fail "preview diff missing block: $out" ;; esac
+cmp -s "$rc" "$work/bashrc.orig" || fail "preview modified .bashrc"
+[ ! -e "$rc.mote-bak" ] || fail "preview created backup"
+out=$(run_tool enable --shell bash)
+cmp -s "$rc" "$work/bashrc.orig" || fail "enable without --confirm modified .bashrc"
+[ ! -e "$rc.mote-bak" ] || fail "enable without --confirm created backup"
+
+run_tool enable --shell bash --confirm >/dev/null 2>&1
+grep -Fq '# >>> Mote Terminal (managed v1)' "$rc" || fail "managed block not appended"
+grep -Fq 'mote-bash-prompt.bash' "$rc" || fail "managed block missing prompt path"
+[ "$(grep -cFx -- '# >>> Mote Terminal (managed v1)' "$rc")" = 1 ] || fail "duplicate managed block"
+[ -f "$rc.mote-bak" ] || fail "backup not created"
+cmp -s "$rc.mote-bak" "$work/bashrc.orig" || fail "backup does not match original"
+[ "$(mode_of "$rc")" = 600 ] || fail ".bashrc mode not preserved"
+[ "$(mode_of "$rc.mote-bak")" = 600 ] || fail "backup mode not preserved"
+bash -n "$rc" || fail "enabled .bashrc syntax error"
+out=$(run_tool status --shell bash)
+case "$out" in *'state=enabled'*) ;; *) fail "status not enabled: $out" ;; esac
+out=$(run_tool enable --shell bash --confirm 2>&1)
+case "$out" in *'already enabled'*) ;; *) fail "repeat enable not idempotent: $out" ;; esac
+[ "$(grep -cFx -- '# >>> Mote Terminal (managed v1)' "$rc")" = 1 ] || fail "repeat enable duplicated block"
+
+out=$(run_tool disable --shell bash)
+cmp -s "$rc" "$work/bashrc.orig" || true
+grep -Fq '# >>> Mote Terminal (managed v1)' "$rc" || fail "disable without confirm removed block"
+run_tool disable --shell bash --confirm >/dev/null 2>&1
+grep -Fq '# >>> Mote Terminal (managed v1)' "$rc" && fail "disable did not remove block"
+grep -Fqx 'export USER_SETTING=1' "$rc" || fail "disable lost user content"
+cmp -s "$rc.mote-bak" "$work/bashrc.orig" || fail "existing backup overwritten on disable"
+[ -f "$rc.mote-bak.1" ] || fail "disable did not rotate backup"
+bash -n "$rc" || fail "disabled .bashrc syntax error"
+
+# Modified managed block must be refused and preserved.
+run_tool enable --shell bash --confirm >/dev/null 2>&1
+sed -i.bak '/# <<< Mote Terminal/i # user edit inside block' "$rc" 2>/dev/null || \
+    python3 - "$rc" <<'PYEDIT'
+import sys
+p=sys.argv[1]; s=open(p).read(); s=s.replace('# <<< Mote Terminal', '# user edit inside block\n# <<< Mote Terminal')
+open(p,'w').write(s)
+PYEDIT
+cp -p "$rc" "$work/modified"
+if run_tool disable --shell bash --confirm >/dev/null 2>&1; then
+    fail "disable accepted a modified managed block"
+fi
+cmp -s "$rc" "$work/modified" || fail "modified block was altered on refusal"
+out=$(run_tool status --shell bash)
+case "$out" in *'state=modified'*) ;; *) fail "modified status missing: $out" ;; esac
+
+# Duplicate markers are refused without writing.
+cp -p "$work/bashrc.orig" "$rc"
+block_copy=$(sed -n '/# >>> Mote Terminal (managed v1)/,/# <<< Mote Terminal/p' "$rc" 2>/dev/null || true)
+printf 'export USER_SETTING=1\n# >>> Mote Terminal (managed v1)\n# <<< Mote Terminal\n# >>> Mote Terminal (managed v1)\n# <<< Mote Terminal\n' > "$rc"
+cp -p "$rc" "$work/dup"
+if run_tool disable --shell bash --confirm >/dev/null 2>&1; then fail "disable accepted duplicate markers"; fi
+cmp -s "$rc" "$work/dup" || fail "duplicate markers altered on refusal"
+
+# Symlink config must be refused without touching target.
+rm -f "$rc"
+printf 'export TARGET=1\n' > "$work/target.bashrc"
+ln -s "$work/target.bashrc" "$rc"
+if run_tool enable --shell bash --confirm >/dev/null 2>&1; then fail "enable followed symlink config"; fi
+cmp -s "$work/target.bashrc" <(printf 'export TARGET=1\n') || fail "symlink target changed"
+rm -f "$rc"
+
+# Zsh uses ZDOTDIR.
+zshrc="$zdot/.zshrc"
+printf 'export ZSH_USER=1\n' > "$zshrc"
+cp -p "$zshrc" "$work/zshrc.orig"
+if command -v zsh >/dev/null 2>&1; then
+    run_tool enable --shell zsh --confirm >/dev/null 2>&1
+    grep -Fq 'mote-zsh-prompt.zsh' "$zshrc" || fail "zsh managed block missing"
+    zsh -n "$zshrc" || fail "enabled zshrc syntax error"
+    run_tool disable --shell zsh --confirm >/dev/null 2>&1
+    grep -Fq 'export ZSH_USER=1' "$zshrc" || fail "zsh disable lost content"
+    grep -Fq '# >>> Mote Terminal' "$zshrc" && fail "zsh block remained after disable"
+fi
+
+# Fish config path uses XDG_CONFIG_HOME and is tested when fish is installed.
+if command -v fish >/dev/null 2>&1; then
+    fishrc="$xdg/fish/config.fish"
+    mkdir -p "$xdg/fish"
+    printf 'set -g FISH_USER 1\n' > "$fishrc"
+    cp -p "$fishrc" "$work/fishrc.orig"
+    run_tool enable --shell fish --confirm >/dev/null 2>&1
+    grep -Fq 'mote-fish-prompt.fish' "$fishrc" || fail "fish managed block missing"
+    fish -n "$fishrc" || fail "enabled fish config syntax error"
+    run_tool disable --shell fish --confirm >/dev/null 2>&1
+    grep -Fq 'set -g FISH_USER 1' "$fishrc" || fail "fish disable lost content"
+    grep -Fq '# >>> Mote Terminal' "$fishrc" && fail "fish block remained after disable"
+fi
+
+# Validation failure restores the previous config (only when it is still our write).
+badhome="$work/badhome"
+mkdir -p "$badhome"
+printf 'if true; then\n' > "$badhome/.bashrc"
+cp -p "$badhome/.bashrc" "$work/badbashrc.orig"
+if env HOME="$badhome" XDG_CONFIG_HOME="$xdg" ZDOTDIR="$zdot" "$tool" enable --shell bash --confirm >/dev/null 2>&1; then
+    fail "invalid shell syntax was accepted"
+fi
+cmp -s "$badhome/.bashrc" "$work/badbashrc.orig" || fail "validation failure did not restore original .bashrc"
+[ -f "$badhome/.bashrc.mote-bak" ] || fail "validation failure did not retain backup"
+
+# New config file is created and can be removed without touching home sentinel.
+home2="$work/home2"
+mkdir -p "$home2"
+printf 'sentinel\n' > "$home2/.keep"
+env HOME="$home2" XDG_CONFIG_HOME="$xdg" ZDOTDIR="$zdot" "$tool" enable --shell bash --confirm >/dev/null 2>&1
+[ -f "$home2/.bashrc" ] || fail "new .bashrc was not created"
+env HOME="$home2" XDG_CONFIG_HOME="$xdg" ZDOTDIR="$zdot" "$tool" disable --shell bash --confirm >/dev/null 2>&1
+grep -Fq '# >>> Mote Terminal' "$home2/.bashrc" && fail "new config block remained"
+[ "$(cat "$home2/.keep")" = sentinel ] || fail "home sentinel changed"
+echo "OK: terminal config transaction checks (preview/confirm/backup/atomic/rollback guards/targets)"

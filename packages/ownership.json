@@ -69,7 +69,8 @@
         "packages/mote-terminal",
         "terminal/common/colors.sh",
         "terminal/common/colors.fish",
-        "terminal/mote-terminal-preview"
+        "terminal/mote-terminal-preview",
+        "terminal/mote-terminal-config"
       ],
       "release_owner": "mote-desktop terminal maintainers (P1 optional package trial; common palettes + read-only preview only)",
       "product_scope": "optional-component",
@@ -78,6 +79,7 @@
       ],
       "generated_files": [
         "/usr/bin/mote-terminal-preview",
+        "/usr/bin/mote-terminal-config",
         "/usr/share/mote/terminal/common/colors.sh",
         "/usr/share/mote/terminal/common/colors.fish",
         "/usr/share/licenses/mote-terminal/MOTE-LICENSE.txt"
@@ -87,7 +89,8 @@
       ],
       "tests": [
         "terminal/tests/bash-terminal",
-        "terminal/tests/zsh-terminal"
+        "terminal/tests/config-transaction",
+        "terminal/tests/starship-terminal"
       ],
       "rollback_candidate": "previous signed mote-terminal retained in [mote]; removing package leaves no home files or login-shell changes",
       "upgrade_action": "optional package only; never auto-installed by meta/default target; user installs explicitly with pacman"

@@ -1,0 +1,362 @@
+#!/usr/bin/env bash
+# Mote Terminal · user-level opt-in transaction for Bash/Zsh/Fish managed blocks.
+# Never run as root; never overwrites user rc outside exact managed blocks.
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+usage: mote-terminal-config status [--shell bash|zsh|fish]
+       mote-terminal-config preview --shell SHELL
+       mote-terminal-config enable --shell SHELL [--confirm] [--dry-run]
+       mote-terminal-config disable --shell SHELL [--confirm] [--dry-run]
+
+Non-privileged transaction for the Mote Terminal managed rc block:
+  status   report managed-block state without writing
+  preview  show exact unified diff only (read-only)
+  enable   append managed block; requires --confirm to write (diff first)
+  disable  remove only the exact managed block; requires --confirm
+EOF
+}
+
+die() { printf 'mote-terminal-config: %s\n' "$*" >&2; exit 1; }
+action=${1:-}
+if [ -z "$action" ] || [ "$action" = -h ] || [ "$action" = --help ]; then
+    usage
+    [ -n "$action" ] && exit 0 || exit 2
+fi
+shift
+case "$action" in status|preview|enable|disable) ;; *) die "unknown action: $action";; esac
+shell=
+confirm=0
+dry_run=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --shell) [ $# -ge 2 ] || die "--shell needs bash, zsh or fish"; shell=$2; shift 2 ;;
+        --shell=*) shell=${1#--shell=}; shift ;;
+        --confirm) confirm=1; shift ;;
+        --dry-run) dry_run=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) die "unknown option: $1" ;;
+    esac
+done
+case "$shell" in bash|zsh|fish) ;; *) die "--shell must be bash, zsh or fish";; esac
+if [ "${EUID:-$(id -u)}" -eq 0 ] && [ "$action" != status ]; then
+    die "run as the regular user, not root; do not execute user rc files via privileged tools"
+fi
+
+config_path=
+package_path=
+case "$shell" in
+    bash)
+        [ -n "${HOME:-}" ] || die "HOME is required"
+        config_path="${HOME}/.bashrc"
+        package_path=/usr/share/mote/terminal/bash/mote-bash-prompt.bash
+        ;;
+    zsh)
+        [ -n "${HOME:-}" ] || die "HOME is required"
+        config_path="${ZDOTDIR:-$HOME}/.zshrc"
+        package_path=/usr/share/mote/terminal/zsh/mote-zsh-prompt.zsh
+        ;;
+    fish)
+        [ -n "${HOME:-}" ] || die "HOME is required"
+        config_path="${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish"
+        package_path=/usr/share/mote/terminal/fish/mote-fish-prompt.fish
+        ;;
+esac
+begin_marker='# >>> Mote Terminal (managed v1)'
+end_marker='# <<< Mote Terminal'
+
+block_for_shell() {
+    case "$shell" in
+        bash)
+            printf '%s\n' "$begin_marker" \
+                "if [[ \$- == *i* ]] && [[ -r $package_path ]]; then" \
+                "    source $package_path" \
+                "fi" "$end_marker"
+            ;;
+        zsh)
+            printf '%s\n' "$begin_marker" \
+                "if [[ -o interactive ]] && [[ -r $package_path ]]; then" \
+                "    source $package_path" \
+                "fi" "$end_marker"
+            ;;
+        fish)
+            printf '%s\n' "$begin_marker" \
+                "if status is-interactive" \
+                "    if test -r $package_path" \
+                "        source $package_path" \
+                "    end" \
+                "end" "$end_marker"
+            ;;
+    esac
+}
+expected_block=$(block_for_shell)
+
+work=$(mktemp -d) || die "cannot create temporary directory"
+target_stage=
+cleanup() {
+    rm -rf -- "$work"
+    [ -n "$target_stage" ] && rm -f -- "$target_stage" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+state_for() {
+    state=absent
+    state_reason=
+    if [ -L "$config_path" ]; then
+        state=invalid
+        state_reason=symlink
+        return
+    fi
+    if [ -e "$config_path" ] && [ ! -f "$config_path" ]; then
+        state=invalid
+        state_reason=not-regular-file
+        return
+    fi
+    [ -e "$config_path" ] || { state=absent; return; }
+    begin_count=$(grep -cFx -- "$begin_marker" "$config_path" 2>/dev/null || true)
+    end_count=$(grep -cFx -- "$end_marker" "$config_path" 2>/dev/null || true)
+    begin_count=${begin_count:-0}
+    end_count=${end_count:-0}
+    if [ "$begin_count" = 0 ] && [ "$end_count" = 0 ]; then
+        state=absent
+    elif [ "$begin_count" = 1 ] && [ "$end_count" = 1 ]; then
+        begin_line=$(grep -nFx -- "$begin_marker" "$config_path" | cut -d: -f1)
+        end_line=$(grep -nFx -- "$end_marker" "$config_path" | cut -d: -f1)
+        if [ "$end_line" -le "$begin_line" ]; then
+            state=invalid
+            state_reason=marker-order
+        else
+            actual=$(sed -n "${begin_line},${end_line}p" "$config_path")
+            if [ "$actual" = "$expected_block" ]; then
+                state=enabled
+            else
+                state=modified
+            fi
+        fi
+    else
+        state=invalid
+        state_reason=duplicate-or-unmatched-markers
+    fi
+}
+
+show_status() {
+    state_for
+    local backup=no
+    if [ -e "${config_path}.mote-bak" ] || [ -L "${config_path}.mote-bak" ]; then backup=yes; fi
+    printf 'shell=%s\npath=%s\nstate=%s\nbackup=%s\n' "$shell" "$config_path" "$state" "$backup"
+    [ -n "$state_reason" ] && printf 'reason=%s\n' "$state_reason"
+    return 0
+}
+
+validate_rc() {
+    local tmp_home tmp_conf tmp_rc rc_bin
+    rc_bin=$(command -v "$shell" 2>/dev/null || true)
+    [ -n "$rc_bin" ] || die "$shell executable not found; install the shell before enabling"
+    case "$shell" in
+        bash)
+            "$rc_bin" -n "$config_path" || return 1
+            tmp_home=$(mktemp -d) || return 1
+            if command -v timeout >/dev/null 2>&1; then
+                timeout 5 env -i HOME="$tmp_home" PATH="$PATH" TERM=dumb "$rc_bin" --noprofile --rcfile "$config_path" -i -c 'exit 0' </dev/null >/dev/null 2>&1 || { rm -rf "$tmp_home"; return 1; }
+            else
+                env -i HOME="$tmp_home" PATH="$PATH" TERM=dumb "$rc_bin" --noprofile --rcfile "$config_path" -i -c 'exit 0' </dev/null >/dev/null 2>&1 || { rm -rf "$tmp_home"; return 1; }
+            fi
+            rm -rf "$tmp_home"
+            ;;
+        zsh)
+            "$rc_bin" -n "$config_path" || return 1
+            tmp_home=$(mktemp -d) || return 1
+            tmp_conf=$(mktemp -d) || { rm -rf "$tmp_home"; return 1; }
+            cp -p "$config_path" "$tmp_conf/.zshrc" || { rm -rf "$tmp_home" "$tmp_conf"; return 1; }
+            if command -v timeout >/dev/null 2>&1; then
+                timeout 5 env -i HOME="$tmp_home" ZDOTDIR="$tmp_conf" PATH="$PATH" TERM=dumb "$rc_bin" -i -c 'exit 0' </dev/null >/dev/null 2>&1 || { rm -rf "$tmp_home" "$tmp_conf"; return 1; }
+            else
+                env -i HOME="$tmp_home" ZDOTDIR="$tmp_conf" PATH="$PATH" TERM=dumb "$rc_bin" -i -c 'exit 0' </dev/null >/dev/null 2>&1 || { rm -rf "$tmp_home" "$tmp_conf"; return 1; }
+            fi
+            rm -rf "$tmp_home" "$tmp_conf"
+            ;;
+        fish)
+            "$rc_bin" -n "$config_path" || return 1
+            tmp_home=$(mktemp -d) || return 1
+            if command -v timeout >/dev/null 2>&1; then
+                timeout 5 env -i HOME="$tmp_home" PATH="$PATH" TERM=dumb MOTE_ISOLATED_RC="$config_path" "$rc_bin" --no-config -c 'source $MOTE_ISOLATED_RC' </dev/null >/dev/null 2>&1 || { rm -rf "$tmp_home"; return 1; }
+            else
+                env -i HOME="$tmp_home" PATH="$PATH" TERM=dumb MOTE_ISOLATED_RC="$config_path" "$rc_bin" --no-config -c 'source $MOTE_ISOLATED_RC' </dev/null >/dev/null 2>&1 || { rm -rf "$tmp_home"; return 1; }
+            fi
+            rm -rf "$tmp_home"
+            ;;
+    esac
+    return 0
+}
+
+next_backup_path() {
+    local path=$1 candidate="${1}.mote-bak" i=0
+    while [ -e "$candidate" ] || [ -L "$candidate" ]; do
+        i=$((i + 1))
+        [ "$i" -le 99 ] || return 1
+        candidate="${path}.mote-bak.${i}"
+    done
+    printf '%s\n' "$candidate"
+}
+
+file_mode() {
+    stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1" 2>/dev/null || true
+}
+
+print_diff() {
+    local old=$1 new=$2
+    diff -u "$old" "$new" || true
+}
+
+commit_candidate() {
+    local old_tmp=$1 new_tmp=$2 action_name=$3
+    local parent existed expected bak stage mode current_ok=0
+    parent=${config_path%/*}
+    [ "$parent" = "$config_path" ] && parent=.
+    if [ -L "$config_path" ]; then
+        die "refusing to modify symlink config: $config_path"
+    fi
+    if [ -L "$parent" ]; then
+        die "refusing to modify config through symlink directory: $parent"
+    fi
+    [ -d "$parent" ] || mkdir -p -- "$parent" || die "cannot create config directory: $parent"
+    existed=0
+    expected="$work/expected"
+    if [ -e "$config_path" ]; then
+        [ -f "$config_path" ] || die "config is not a regular file: $config_path"
+        cp -p "$config_path" "$expected" || die "cannot snapshot $config_path"
+        cmp -s "$config_path" "$old_tmp" || die "config changed during preview; re-run preview"
+        existed=1
+    else
+        : > "$expected"
+        [ ! -e "$config_path" ] || die "config appeared during preview; re-run preview"
+    fi
+    bak=
+    if [ "$existed" -eq 1 ]; then
+        bak=$(next_backup_path "$config_path") || die "no free backup path for $config_path"
+        cp -p "$config_path" "$bak" || die "backup failed: $bak"
+        cmp -s "$config_path" "$bak" || die "backup verification failed: $bak"
+        mode=$(file_mode "$config_path")
+    fi
+    target_stage=$(mktemp "${config_path}.mote-new.XXXXXX") || die "cannot create staging file"
+    cat "$new_tmp" > "$target_stage" || die "cannot stage config content"
+    if [ "$existed" -eq 1 ] && [ -n "${mode:-}" ]; then
+        chmod "$mode" "$target_stage" 2>/dev/null || true
+    fi
+    cmp -s "$new_tmp" "$target_stage" || die "staged content verification failed"
+    if [ "$existed" -eq 1 ]; then
+        cmp -s "$config_path" "$expected" || die "config changed before commit; no write performed"
+    else
+        [ ! -e "$config_path" ] || die "config appeared before commit; no write performed"
+    fi
+    mv -f "$target_stage" "$config_path" || die "atomic replace failed"
+    target_stage=
+    cmp -s "$new_tmp" "$config_path" || die "post-write verification failed; backup: ${bak:-none}"
+    if validate_rc; then
+        current_ok=1
+    fi
+    if [ "$current_ok" -ne 1 ]; then
+        if cmp -s "$config_path" "$new_tmp"; then
+            if [ "$existed" -eq 1 ]; then
+                local restore
+                restore=$(mktemp "${config_path}.mote-restore.XXXXXX") || die "validation failed and restore staging failed; backup: $bak"
+                cp -p "$bak" "$restore" || die "validation failed and restore copy failed; backup: $bak"
+                mv -f "$restore" "$config_path" || die "validation failed and restore replace failed; backup: $bak"
+                printf 'mote-terminal-config: validation failed; restored previous config from %s\n' "$bak" >&2
+            else
+                rm -f -- "$config_path"
+                printf 'mote-terminal-config: validation failed; removed newly created %s\n' "$config_path" >&2
+            fi
+        else
+            printf 'mote-terminal-config: validation failed and config changed concurrently; restore manually from %s\n' "${bak:-backup not created}" >&2
+        fi
+        exit 1
+    fi
+    if [ -n "$bak" ]; then
+        printf 'mote-terminal-config: %s %s (%s); backup=%s\n' "$action_name" "$config_path" "$shell" "$bak"
+    else
+        printf 'mote-terminal-config: %s %s (%s)\n' "$action_name" "$config_path" "$shell"
+    fi
+}
+
+case "$action" in
+    status)
+        show_status
+        exit 0
+        ;;
+esac
+
+state_for
+old_tmp="$work/old"
+new_tmp="$work/new"
+: > "$old_tmp"
+: > "$new_tmp"
+
+if [ "$action" = preview ] || [ "$action" = enable ]; then
+    case "$state" in
+        enabled)
+            printf 'mote-terminal-config: already enabled for %s at %s\n' "$shell" "$config_path"
+            exit 0
+            ;;
+        modified)
+            die "managed block was modified by user; refusing to overwrite. Inspect $config_path manually."
+            ;;
+        invalid)
+            die "refusing to edit config (${state_reason:-invalid}): $config_path"
+            ;;
+        absent) ;;
+    esac
+    if [ -e "$config_path" ]; then
+        cp -p "$config_path" "$old_tmp"
+        cp -p "$config_path" "$new_tmp"
+        if [ -s "$new_tmp" ] && [ -n "$(tail -c 1 "$new_tmp" || true)" ]; then
+            printf '\n' >> "$new_tmp"
+        fi
+        printf '%s\n' "$expected_block" >> "$new_tmp"
+    else
+        printf '%s\n' "$expected_block" > "$new_tmp"
+    fi
+    print_diff "$old_tmp" "$new_tmp"
+    if [ "$dry_run" -eq 1 ] || [ "$action" = preview ]; then
+        exit 0
+    fi
+    if [ "$confirm" -ne 1 ]; then
+        printf 'mote-terminal-config: preview only; re-run with --confirm to apply\n' >&2
+        exit 0
+    fi
+    command -v "$shell" >/dev/null 2>&1 || die "$shell executable not found; install the shell before enabling"
+    commit_candidate "$old_tmp" "$new_tmp" enabled
+    exit 0
+fi
+
+if [ "$action" = disable ]; then
+    case "$state" in
+        absent)
+            printf 'mote-terminal-config: no managed Mote block in %s\n' "$config_path"
+            exit 0
+            ;;
+        enabled) ;;
+        modified)
+            die "managed block was modified by user; refusing to remove it. Inspect $config_path manually."
+            ;;
+        invalid)
+            die "refusing to edit config (${state_reason:-invalid}): $config_path"
+            ;;
+    esac
+    begin_line=$(grep -nFx -- "$begin_marker" "$config_path" | cut -d: -f1)
+    end_line=$(grep -nFx -- "$end_marker" "$config_path" | cut -d: -f1)
+    cp -p "$config_path" "$old_tmp"
+    awk -v s="$begin_line" -v e="$end_line" 'NR < s || NR > e' "$config_path" > "$new_tmp"
+    print_diff "$old_tmp" "$new_tmp"
+    if [ "$dry_run" -eq 1 ]; then
+        exit 0
+    fi
+    if [ "$confirm" -ne 1 ]; then
+        printf 'mote-terminal-config: preview only; re-run with --confirm to apply\n' >&2
+        exit 0
+    fi
+    command -v "$shell" >/dev/null 2>&1 || die "$shell executable not found; cannot validate config before removing"
+    commit_candidate "$old_tmp" "$new_tmp" disabled
+    exit 0
+fi

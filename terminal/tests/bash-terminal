@@ -189,15 +189,17 @@ stage_package() {
     local name=$1 src="$work/stage-src-$1" root="$work/stage-root-$1"
     mkdir -p "$src/terminal" "$root"
     cp "packages/$name/PKGBUILD" "packages/$name/MOTE-LICENSE.txt" "$src/"
-    cp -a terminal/common terminal/bash terminal/zsh terminal/fish terminal/starship terminal/mote-terminal-preview "$src/terminal/"
+    cp -a terminal/common terminal/bash terminal/zsh terminal/fish terminal/starship terminal/mote-terminal-preview terminal/mote-terminal-config "$src/terminal/"
     bash -c 'set -e; pkgdir=$1; startdir=$2; source "$startdir/PKGBUILD"; package' _ "$root" "$src"
 }
 stage_package mote-terminal
 term_root="$work/stage-root-mote-terminal"
-for f in "$term_root/usr/bin/mote-terminal-preview" "$term_root/usr/share/mote/terminal/common/colors.sh" "$term_root/usr/share/mote/terminal/common/colors.fish" "$term_root/usr/share/licenses/mote-terminal/MOTE-LICENSE.txt"; do
+for f in "$term_root/usr/bin/mote-terminal-preview" "$term_root/usr/bin/mote-terminal-config" "$term_root/usr/share/mote/terminal/common/colors.sh" "$term_root/usr/share/mote/terminal/common/colors.fish" "$term_root/usr/share/licenses/mote-terminal/MOTE-LICENSE.txt"; do
     [ -f "$f" ] || fail "staged mote-terminal missing $f"
 done
 [ -x "$term_root/usr/bin/mote-terminal-preview" ] || fail "staged preview not executable"
+[ -x "$term_root/usr/bin/mote-terminal-config" ] || fail "staged config CLI not executable"
+bash -n "$term_root/usr/bin/mote-terminal-config" || fail "staged config CLI syntax error"
 [ ! -e "$term_root/usr/share/mote/terminal/bash/mote-bash-prompt.bash" ] || fail "mote-terminal owns bash prompt"
 staged=$(env HOME="$home" NO_COLOR=1 "$term_root/usr/bin/mote-terminal-preview" --plain)
 case "$staged" in *'Mote Terminal'*'只读'*) ;; *) fail "installed-layout preview failed: $staged" ;; esac

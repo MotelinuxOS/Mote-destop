@@ -1,6 +1,6 @@
 pkgname=mote-terminal
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Mote Terminal optional common palette and read-only preview entry"
 arch=('any')
 url="https://github.com/MotelinuxOS/mote-desktop"
@@ -17,6 +17,8 @@ package() {
         "$pkgdir/usr/share/mote/terminal/common/colors.fish"
     install -m755 "$startdir/terminal/mote-terminal-preview" \
         "$pkgdir/usr/bin/mote-terminal-preview"
+    install -m755 "$startdir/terminal/mote-terminal-config" \
+        "$pkgdir/usr/bin/mote-terminal-config"
     install -m644 "$startdir/MOTE-LICENSE.txt" \
         "$pkgdir/usr/share/licenses/$pkgname/MOTE-LICENSE.txt"
 }
