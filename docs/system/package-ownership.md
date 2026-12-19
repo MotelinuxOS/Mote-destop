@@ -40,10 +40,10 @@
 
 | ID | 类型 | 对象 | 状态 / 处理 |
 | --- | --- | --- | --- |
-| C1 `branding-duplicate-recipe` | 重复发行配方 | Desktop `packages/mote-branding/PKGBUILD` vs sibling `../mote-branding/packages/mote-branding/PKGBUILD` | **reviewed，freeze 仍待 P4**。对比证据见 [branding-recipes-2026-12-19](../evidence/branding-recipes-2026-12-19/README.md)：Desktop 配方是功能超集和当前唯一发布路径，sibling 缺字体/图标主题/GTK 设置/光标依赖且不得发布；sibling 独有的母版/生成器文件仍需在 P4 决策归属，不能删除。 |
+| C1 `branding-duplicate-recipe` | 重复发行配方 | Desktop `packages/mote-branding/PKGBUILD` vs sibling `../mote-branding/packages/mote-branding/PKGBUILD` | **decided-p4**。决策见 [asset-master-decisions](asset-master-decisions.md)：Desktop 是唯一发布路径，sibling 在 P4 冻结/替换；P4 前保留文件，禁止双发布/历史重写。 |
 | C2 `software-cross-repo-recipe` | 跨仓配方边界 | Catalog `packages/mote-software/PKGBUILD` 与 Desktop `scripts/build-packages.sh` 复制步骤 | 已记录边界。不要把配方复制到 Desktop；跨仓变更按 `mote.lock` 固定 Catalog 提交，先交付兼容组合。 |
 | C3 `flea-packaging-out-of-scope` | 外部团队包 | `components/flea/packaging/` | 排除在 P0 Mote 包所有权登记外；保留其许可/依赖，不据此路由 Mote 发布。 |
-| C4 `branding-resource-masters` | 资源母版/许可决策 | Design / Branding / Desktop 图标、字体、壁纸 | **inventory-recorded**。只读哈希清点见 [asset-inventory-2026-12-19](../evidence/asset-inventory-2026-12-19/README.md)；母版/导出责任人和逐文件许可决定仍 open。迁移前保持现有路径，禁止仅凭同名或相同哈希删除旧资源。 |
+| C4 `branding-resource-masters` | 资源母版/许可决策 | Design / Branding / Desktop 图标、字体、壁纸 | **decided-p4**。决策见 [asset-master-decisions](asset-master-decisions.md) 与 [asset-inventory-2026-12-19](../evidence/asset-inventory-2026-12-19/README.md)：Design 为可编辑图标/壁纸/字体母版，Branding 集成导出，光标生成器唯一性待 P4 哈希核对，历史壁纸仅归档；许可按版本保留，P4 前不删除旧路径。 |
 
 ## 4. 下一步（不越过提案边界）
 
