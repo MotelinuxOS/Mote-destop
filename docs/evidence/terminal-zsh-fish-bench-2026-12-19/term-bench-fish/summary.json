@@ -1,0 +1,48 @@
+{
+  "all_failures": 0,
+  "binary": "fish",
+  "conditions": [
+    {
+      "baseline_median_ms": 111.027,
+      "baseline_n": 30,
+      "baseline_p95_ms": 121.313,
+      "dir": "empty",
+      "mote_median_ms": 119.984,
+      "mote_n": 30,
+      "mote_p95_ms": 124.008,
+      "paired_diff_median_ms": 8.393,
+      "paired_diff_p95_ms": 15.538,
+      "paired_failures": 0
+    },
+    {
+      "baseline_median_ms": 110.893,
+      "baseline_n": 30,
+      "baseline_p95_ms": 126.256,
+      "dir": "small-git",
+      "mote_median_ms": 119.013,
+      "mote_n": 30,
+      "mote_p95_ms": 130.758,
+      "paired_diff_median_ms": 7.998,
+      "paired_diff_p95_ms": 18.854,
+      "paired_failures": 0
+    },
+    {
+      "baseline_median_ms": 110.382,
+      "baseline_n": 30,
+      "baseline_p95_ms": 123.738,
+      "dir": "large-dir",
+      "mote_median_ms": 119.056,
+      "mote_n": 30,
+      "mote_p95_ms": 125.69,
+      "paired_diff_median_ms": 8.463,
+      "paired_diff_p95_ms": 15.169,
+      "paired_failures": 0
+    }
+  ],
+  "method": "PTY spawn to first '> ' prompt; paired alternating order; isolated temp HOME/XDG/ZDOTDIR",
+  "runs": 30,
+  "schema": 1,
+  "shell": "fish",
+  "target": "terminal/fish/mote-fish-prompt.fish",
+  "warmup": 3
+}

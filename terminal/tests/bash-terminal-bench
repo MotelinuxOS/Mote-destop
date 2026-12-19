@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Paired PTY benchmark for the P1 Bash terminal prompt prototype (T07).
+"""Paired PTY benchmark for the P1 Bash/Zsh/Fish prompt prototypes (T07).
 
-Measures creation-to-first-interactive-prompt latency for a baseline Bash
-rcfile vs sourcing terminal/bash/mote-bash-prompt.bash. Uses only temporary
-HOME/XDG/ZDOTDIR/HISTFILE; no personal history, network or GUI is touched.
+Measures creation-to-first-interactive-prompt latency for a baseline shell
+rc/config vs sourcing the Mote prompt. Uses only temporary
+HOME/XDG/ZDOTDIR/XDG_DATA_HOME; no personal history, network or GUI is touched.
 """
 from __future__ import annotations
 
@@ -25,6 +25,11 @@ from pathlib import Path
 
 TIMEOUT_S = 5.0
 MARKER = b"> "
+TARGETS = {
+    "bash": "terminal/bash/mote-bash-prompt.bash",
+    "zsh": "terminal/zsh/mote-zsh-prompt.zsh",
+    "fish": "terminal/fish/mote-fish-prompt.fish",
+}
 
 
 def make_dirs(base: Path) -> list[tuple[str, Path]]:
@@ -42,15 +47,22 @@ def make_dirs(base: Path) -> list[tuple[str, Path]]:
     return [("empty", empty), ("small-git", small), ("large-dir", large)]
 
 
-def run_once(bash: str, rcfile: Path, cwd: Path, env: dict[str, str]) -> tuple[bool, float]:
+def _controlling_tty() -> None:
+    os.setsid()
+    try:
+        fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+    except OSError:
+        pass
+
+
+def run_once(argv: list[str], cwd: Path, env: dict[str, str]) -> tuple[bool, float]:
     master, slave = os.openpty()
     try:
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
         start = time.perf_counter_ns()
         proc = subprocess.Popen(
-            [bash, "--noprofile", "--rcfile", str(rcfile), "-i"],
-            stdin=slave, stdout=slave, stderr=slave, cwd=str(cwd), env=env,
-            close_fds=True, start_new_session=True,
+            argv, stdin=slave, stdout=slave, stderr=slave, cwd=str(cwd), env=env,
+            close_fds=True, preexec_fn=_controlling_tty,
         )
         os.close(slave)
         slave = -1
@@ -98,78 +110,142 @@ def p95(values: list[float]) -> float:
     return ordered[pos]
 
 
+def build_configs(shell: str, target: Path, work: Path, base_env: dict[str, str]) -> dict:
+    home = work / "home"
+    xdg = work / "config"
+    zdot_base = work / "zdot-base"
+    zdot_mote = work / "zdot-mote"
+    xdg_base = work / "xdg-base"
+    xdg_mote = work / "xdg-mote"
+    data = work / "data"
+    for p in (home, xdg, zdot_base, zdot_mote, xdg_base, xdg_mote, data):
+        p.mkdir(parents=True, exist_ok=True)
+
+    common = dict(base_env)
+    common.update({
+        "HOME": str(home), "XDG_CONFIG_HOME": str(xdg), "HISTFILE": "/dev/null",
+        "XDG_DATA_HOME": str(data),
+        # Fish queries terminal capabilities on startup; the bare PTY has no
+        # terminal emulator to answer, so use the same dumb-terminal baseline
+        # for both Fish arms (NO_COLOR already disables prompt color).
+        "TERM": "dumb" if shell == "fish" else "xterm-256color", "NO_COLOR": "1",
+        "BASH_ENV": "",
+    })
+    for key in ("PROMPT_COMMAND", "STARSHIP_SHELL", "STARSHIP_SESSION_KEY",
+                "MOTE_TERMINAL_PROMPT_STYLE", "MOTE_TERMINAL_COLOR", "MOTE_TERMINAL_ALLOW_REMOTE",
+                "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"):
+        common.pop(key, None)
+    common["MOTE_TERMINAL_FORCE"] = "1"
+
+    if shell == "bash":
+        base_rc = work / "baseline.rc"
+        base_rc.write_text("PS1='> '\nHISTFILE=/dev/null\n", encoding="utf-8")
+        mote_rc = work / "mote.rc"
+        mote_rc.write_text(f"source {target}\nHISTFILE=/dev/null\n", encoding="utf-8")
+        return {
+            "argvs": {
+                "baseline": ["bash-alias", "--noprofile", "--rcfile", str(base_rc), "-i"],
+                "mote": ["bash-alias", "--noprofile", "--rcfile", str(mote_rc), "-i"],
+            },
+            "envs": {"baseline": common, "mote": common},
+        }
+    if shell == "zsh":
+        (zdot_base / ".zshrc").write_text("PROMPT='> '\nHISTFILE=/dev/null\n", encoding="utf-8")
+        (zdot_mote / ".zshrc").write_text(f"source {target}\nHISTFILE=/dev/null\n", encoding="utf-8")
+        env_base = dict(common, ZDOTDIR=str(zdot_base))
+        env_mote = dict(common, ZDOTDIR=str(zdot_mote))
+        return {
+            "argvs": {"baseline": ["zsh-alias", "-d", "-i"], "mote": ["zsh-alias", "-d", "-i"]},
+            "envs": {"baseline": env_base, "mote": env_mote},
+        }
+    if shell == "fish":
+        for xdg_dir, body in (
+            (xdg_base, "function fish_prompt; printf '> '; end\nset -g fish_greeting ''\n"),
+            (xdg_mote, f"source {target}\nset -g fish_greeting ''\n"),
+        ):
+            fish_dir = xdg_dir / "fish"
+            fish_dir.mkdir(parents=True, exist_ok=True)
+            (fish_dir / "config.fish").write_text(body, encoding="utf-8")
+        env_base = dict(common, XDG_CONFIG_HOME=str(xdg_base))
+        env_mote = dict(common, XDG_CONFIG_HOME=str(xdg_mote))
+        return {
+            "argvs": {"baseline": ["fish-alias", "-i"], "mote": ["fish-alias", "-i"]},
+            "envs": {"baseline": env_base, "mote": env_mote},
+        }
+    raise ValueError(shell)
+
+
+def resolve_bin(shell: str, explicit: str | None) -> str:
+    value = explicit or shutil.which(shell)
+    if not value:
+        raise SystemExit(f"prompt-bench: shell binary not found for {shell}")
+    if not Path(value).is_file():
+        raise SystemExit(f"prompt-bench: binary not found: {value}")
+    return str(Path(value))
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="bash-terminal-bench")
     parser.add_argument("--runs", type=int, default=30)
     parser.add_argument("--warmup", type=int, default=3)
     parser.add_argument("--out", required=True, help="output directory (must not exist or be empty)")
-    parser.add_argument("--target", default=str(Path(__file__).resolve().parents[1] / "bash/mote-bash-prompt.bash"))
-    parser.add_argument("--bash", default=shutil.which("bash") or "/bin/bash")
+    parser.add_argument("--shell", choices=sorted(TARGETS), default="bash")
+    parser.add_argument("--target", default=None)
+    parser.add_argument("--bin", default=None)
     args = parser.parse_args(argv[1:])
     if args.runs < 1 or args.warmup < 0:
-        print("bash-terminal-bench: invalid runs/warmup", file=sys.stderr)
+        print("prompt-bench: invalid runs/warmup", file=sys.stderr)
         return 2
-    target = Path(args.target).resolve()
+    repo_root = Path(__file__).resolve().parents[2]
+    target = Path(args.target).resolve() if args.target else (repo_root / TARGETS[args.shell]).resolve()
+    if not target.is_file():
+        print(f"prompt-bench: target not found: {target}", file=sys.stderr)
+        return 2
+    binary = resolve_bin(args.shell, args.bin)
     out = Path(args.out).resolve()
     if out.exists() and any(out.iterdir()):
-        print(f"bash-terminal-bench: output directory is not empty: {out}", file=sys.stderr)
+        print(f"prompt-bench: output directory is not empty: {out}", file=sys.stderr)
         return 2
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="mote-terminal-bench.") as td:
         work = Path(td)
-        home = work / "home"
-        xdg = work / "config"
-        zdot = work / "zdot"
-        for p in (home, xdg, zdot):
-            p.mkdir()
         dirs = make_dirs(work / "cwd")
-        base_rc = work / "baseline.rc"
-        base_rc.write_text("PS1='> '\nHISTFILE=/dev/null\n", encoding="utf-8")
-        mote_rc = work / "mote.rc"
-        mote_rc.write_text(
-            f"source {target}\nHISTFILE=/dev/null\n", encoding="utf-8"
-        )
-        env = os.environ.copy()
-        env.update({
-            "HOME": str(home), "XDG_CONFIG_HOME": str(xdg), "ZDOTDIR": str(zdot),
-            "HISTFILE": "/dev/null", "TERM": "xterm-256color", "NO_COLOR": "1",
-            "BASH_ENV": "",
-        })
-        for key in ("PROMPT_COMMAND", "STARSHIP_SHELL", "STARSHIP_SESSION_KEY",
-                    "MOTE_TERMINAL_PROMPT_STYLE", "MOTE_TERMINAL_COLOR", "MOTE_TERMINAL_ALLOW_REMOTE",
-                    "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"):
-            env.pop(key, None)
-        env["MOTE_TERMINAL_FORCE"] = "1"
+        config = build_configs(args.shell, target, work, dict(os.environ))
+        argvs = {name: [binary] + argv[1:] for name, argv in config["argvs"].items()}
+        envs = config["envs"]
         samples = []
-        # Warm up both configurations on each directory.
         for _, cwd in dirs:
-            for config, rc in (("baseline", base_rc), ("mote", mote_rc)):
+            for name in ("baseline", "mote"):
                 for _ in range(args.warmup):
-                    run_once(args.bash, rc, cwd, env)
+                    run_once(argvs[name], cwd, envs[name])
         for run in range(1, args.runs + 1):
             for dir_name, cwd in dirs:
-                order = [("baseline", base_rc), ("mote", mote_rc)]
+                order = ["baseline", "mote"]
                 if run % 2 == 0:
                     order.reverse()
-                for config, rc in order:
-                    ok, elapsed = run_once(args.bash, rc, cwd, env)
+                for config_name in order:
+                    ok, elapsed = run_once(argvs[config_name], cwd, envs[config_name])
                     samples.append({
-                        "run": run, "dir": dir_name, "config": config,
-                        "order": "baseline-first" if order[0][0] == "baseline" else "mote-first",
+                        "run": run, "dir": dir_name, "config": config_name,
+                        "order": "baseline-first" if order[0] == "baseline" else "mote-first",
                         "ok": ok, "elapsed_ms": round(elapsed, 3),
                     })
+        # Ensure shell prompt files are not left behind in real HOME; all paths are temp.
     tsv = out / "samples.tsv"
     with tsv.open("w", encoding="utf-8") as f:
         f.write("run\tdir\tconfig\torder\tok\telapsed_ms\n")
         for s in samples:
             f.write(f"{s['run']}\t{s['dir']}\t{s['config']}\t{s['order']}\t{int(s['ok'])}\t{s['elapsed_ms']:.3f}\n")
-    repo_root = Path(__file__).resolve().parents[2]
     try:
         target_display = target.relative_to(repo_root.resolve()).as_posix()
     except ValueError:
         target_display = target.name
-    summary = {"schema": 1, "bash": Path(args.bash).name, "target": target_display, "runs": args.runs,
-               "warmup": args.warmup, "conditions": [], "method": "PTY spawn to first '> ' prompt; paired alternating order"}
+    summary = {
+        "schema": 1, "shell": args.shell, "binary": Path(binary).name,
+        "target": target_display, "runs": args.runs, "warmup": args.warmup,
+        "conditions": [],
+        "method": "PTY spawn to first '> ' prompt; paired alternating order; isolated temp HOME/XDG/ZDOTDIR",
+    }
     for dir_name, _ in dirs:
         base = [s["elapsed_ms"] for s in samples if s["dir"] == dir_name and s["config"] == "baseline" and s["ok"]]
         mote = [s["elapsed_ms"] for s in samples if s["dir"] == dir_name and s["config"] == "mote" and s["ok"]]

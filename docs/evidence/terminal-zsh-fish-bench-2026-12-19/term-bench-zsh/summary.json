@@ -1,0 +1,48 @@
+{
+  "all_failures": 0,
+  "binary": "zsh",
+  "conditions": [
+    {
+      "baseline_median_ms": 22.804,
+      "baseline_n": 30,
+      "baseline_p95_ms": 24.728,
+      "dir": "empty",
+      "mote_median_ms": 27.707,
+      "mote_n": 30,
+      "mote_p95_ms": 29.867,
+      "paired_diff_median_ms": 4.822,
+      "paired_diff_p95_ms": 6.95,
+      "paired_failures": 0
+    },
+    {
+      "baseline_median_ms": 22.918,
+      "baseline_n": 30,
+      "baseline_p95_ms": 23.714,
+      "dir": "small-git",
+      "mote_median_ms": 27.989,
+      "mote_n": 30,
+      "mote_p95_ms": 29.5,
+      "paired_diff_median_ms": 5.416,
+      "paired_diff_p95_ms": 6.644,
+      "paired_failures": 0
+    },
+    {
+      "baseline_median_ms": 23.008,
+      "baseline_n": 30,
+      "baseline_p95_ms": 27.374,
+      "dir": "large-dir",
+      "mote_median_ms": 27.8,
+      "mote_n": 30,
+      "mote_p95_ms": 29.502,
+      "paired_diff_median_ms": 4.621,
+      "paired_diff_p95_ms": 6.642,
+      "paired_failures": 0
+    }
+  ],
+  "method": "PTY spawn to first '> ' prompt; paired alternating order; isolated temp HOME/XDG/ZDOTDIR",
+  "runs": 30,
+  "schema": 1,
+  "shell": "zsh",
+  "target": "terminal/zsh/mote-zsh-prompt.zsh",
+  "warmup": 3
+}

@@ -30,6 +30,6 @@ terminal/mote-terminal-preview --snippet
 
 - 运行：`terminal/tests/bash-terminal`。
 - 覆盖：非交互 source 静默且不改 PATH/PS1/PROMPT_COMMAND/管道输出；远程 SSH 默认退让、`MOTE_TERMINAL_ALLOW_REMOTE=1` 可显式启用；root 条件检查；用户 `.bashrc`、`ZDOTDIR/.zshrc`、Fish 配置与 `STARSHIP_CONFIG` 文件摘要不变；伪 git/缺失 Starship 下提示符不调用外部命令；交互 source 两次只保留一个 hook；`PROMPT_COMMAND` 字符串/数组既有 hook 保留；Starship 框架退让；失败状态 `[exit N]`；目录名含 `$()`、反引号、控制字符时无命令执行且提示符净化；`TERM=dumb` 无颜色转义；预览只读且不改写用户文件。
-- 性能基线：`terminal/tests/bash-terminal-bench` 隔离伪终端配对 30 次，原始样本与结果见 [terminal-bash-baseline-2026-12-19](../docs/evidence/terminal-bash-baseline-2026-12-19/README.md)；本地主机配对中位差约 1.49–1.75 ms（p95 约 3.1–9.9 ms；挑战线 ≤20 ms，仅行为/局部基线，不是整机或 J1900 成绩）。
+- 性能基线：`terminal/tests/bash-terminal-bench` 支持 `--shell bash|zsh|fish`，隔离伪终端配对 30 次；Bash 原始样本见 [terminal-bash-baseline-2026-12-19](../docs/evidence/terminal-bash-baseline-2026-12-19/README.md)（本机配对中位差约 1.49–1.75 ms），Zsh/Fish Arch 构建机样本见 [terminal-zsh-fish-bench-2026-12-19](../docs/evidence/terminal-zsh-fish-bench-2026-12-19/README.md)（Zsh 约 4.6–5.4 ms、Fish dumb 终端条件约 8.0–8.5 ms；挑战线 ≤20 ms，均仅为局部基线，不是整机或 J1900 成绩）。
 - 可选包生命周期：本地 staging/安装文件/移除检查通过（T05 模拟）；真实 Arch 包构建、`pacman -S`/`-R` 升级/卸载/重装（T05）、Zsh/Fish/Starship/补全、登录 Shell 变更（T06）、J1900/Arch/Wayland 实机性能（T07 参考机）、额外进程逐项监控、Foot 模板迁移（T08，需单独评审）仍 **NOT_RUN**；不宣称整机收益或已上线。
 - 打包与接入：后续按终端设计作为可选配置包接入 `/usr/share/mote/terminal/`，先完成 Bash T01–T05 完整验收再进下一步；不得把原型路径写成正式 `/usr/share` 文件归属。
