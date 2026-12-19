@@ -64,7 +64,9 @@ tests/installer/upgrade-parity.sh
 
 **2026-12-19 默认组实测：** 候选 Desktop `667d871` / Catalog `87b5cd0`，签名仓库 run `50471252496`、最终 ISO run `50471255642`。A 侧从官方旧 ISO `dcbb7f9` 全新安装旧基线后执行一次 `pacman -Syu` 到该候选并重启；B 侧用同候选最终 ISO 全新安装并冷启动登录。两边 `installed-system-check.sh` 均 `CHECK_RC=0`，`upgrade-parity-snapshot.sh compare` 输出 `OK: upgrade parity snapshot matches`，包集合、`mote-*` 版本、受管配置、核心单元与 `[mote]` 仓库块一致。证据见 [docs/evidence/upgrade-parity-2026-12-19](../evidence/upgrade-parity-2026-12-19/README.md)。
 
-**仍未执行（NOT_RUN）：** U5 变体组（用户修改配置、主动卸载/替换提供者、旧模板重复迁移与备份轮转、迁移失败恢复、fallback 启动入口逐项确认）；旧默认包退役机制；目标根 initramfs 省略、loader timeout、userdirs 等性能与精简收益的同条件 VM 对照。以上在补齐前不得宣称全量等价。
+**已执行的变体（2026-12-19，VM 内同版本重装触发 post_upgrade）：** 旧 greetd 模板迁移、已有备份保留与轮转、重复迁移无新增备份、用户修改的 `rc.xml` 保留、自定义 greetd 配置不覆盖、符号链接拒绝且目标未改；证据见 [U5-variants](../evidence/upgrade-parity-2026-12-19/U5-variants/README.md)。
+
+**仍未执行（NOT_RUN）：** V02 新账户共存、V03 卸载/关闭服务/换提供者、fallback 启动入口逐项确认、旧默认包退役机制；目标根 initramfs 省略、loader timeout、userdirs 等性能与精简收益的同条件 VM 对照（V06）。以上在补齐前不得宣称全量等价。
 
 ## 4. 后续工作
 

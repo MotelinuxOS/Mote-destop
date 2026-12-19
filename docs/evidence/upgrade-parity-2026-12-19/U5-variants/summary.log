@@ -1,0 +1,20 @@
+== fixture legacy greetd ==
+== reinstall 1 ==
+reinstall1_rc=0
+greetd_migrated=0
+original_backup_preserved=0
+rotated_backup_matches=0
+user_rc_preserved=0
+rc_pacnew_present=1
+== reinstall 2 (repeat, no changes) ==
+reinstall2_rc=0
+repeat_backups_unchanged=0
+== reinstall 3 (custom config preserved) ==
+reinstall3_rc=0
+custom_config_preserved=0
+== reinstall 4 (symlink failure recovery) ==
+reinstall4_rc=0
+symlink_refusal_reported=0
+symlink_intact=0
+symlink_target_untouched=0
+VARIANT_DONE

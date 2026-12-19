@@ -33,6 +33,10 @@
 - `packages.list` / `mote.versions`: identical.
 - Final comparison result: `OK: upgrade parity snapshot matches`.
 
+## U5 variant checks
+
+See [U5-variants/README.md](U5-variants/README.md): repeated migration/backup rotation, user config preservation, custom config preservation and symlink failure recovery passed in the final-candidate VM. V02 new-account coexistence, V03 uninstall/provider replacement, fallback entry selection and V06 performance remain NOT_RUN.
+
 ## Failure found and fixed during this round
 
 The first rebuilt ISO (candidate `8aa7c6a`) failed fresh install at preflight: `gpgv: keyblock resource '/usr/share/mote/offline-keyring.gpg': No such file or directory`. Root cause: the legacy live-keyring cleanup ran during Live package installation and deleted the staged Live keyring. Fixed in `mote-session 0.1.0-12` by skipping cleanup when `/usr/local/share/mote-live` exists; regression tests in `tests/desktop/session-scripts` and `tests/installer/upgrade-parity.sh`. The final ISO contains the Live keyring and the fresh B install passed.
