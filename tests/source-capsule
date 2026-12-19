@@ -77,4 +77,6 @@ if "$tool" --out "$tmp/out3.tar.gz" --version 1.2.3 --repo-root "$tmp/app" \
     --source-date-epoch 1797600000 >/dev/null 2>&1; then
     fail "capsule accepted missing locked commit"
 fi
+bash "$root/tests/source-capsule-v2"
+
 echo "OK: source-capsule tests"

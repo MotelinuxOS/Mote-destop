@@ -63,6 +63,92 @@ def tree_digest(directory: Path, ref: str) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
+APPROVED_NAME_REPOSITORIES = {
+    "mote-catalog": "MotelinuxOS/mote-catalog",
+    "mote-branding": "MotelinuxOS/mote-branding",
+    "mote-cursors": "MotelinuxOS/mote-cursors",
+    "mote-design": "MotelinuxOS/mote-design",
+    "mote-ci": "MotelinuxOS/mote-ci",
+    "mote-site": "MotelinuxOS/mote-site",
+}
+
+
+def load_lock_inputs(lock_path: Path, lock: dict) -> tuple[int, list[dict]]:
+    """Dual-read v1 and v2 lock inputs for capsule building (read-only)."""
+    version = lock.get("version")
+    inputs = lock.get("inputs")
+    if not isinstance(inputs, list) or not inputs:
+        raise ValueError("mote.lock has no inputs")
+    if version == 1:
+        return 1, inputs
+    if version != 2:
+        raise ValueError(f"unsupported lock version: {version!r}")
+    unknown_top = set(lock) - {"version", "inputs"}
+    if unknown_top:
+        raise ValueError("v2 lock has unknown top-level fields: " + ", ".join(sorted(unknown_top)))
+    seen_names, seen_repos, normalized = set(), set(), []
+    for entry in inputs:
+        if not isinstance(entry, dict):
+            raise ValueError("v2 lock input must be a table")
+        unknown = set(entry) - {"name", "repository", "ref", "tree_sha256", "group"}
+        if unknown:
+            raise ValueError("v2 lock input has unknown fields: " + ", ".join(sorted(unknown)))
+        for key in ("name", "repository", "ref", "tree_sha256"):
+            if not isinstance(entry.get(key), str) or not entry[key].strip():
+                raise ValueError(f"v2 lock input missing {key}")
+        name = entry["name"]
+        if name in (".", "..") or not __import__("re").fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
+            raise ValueError(f"invalid v2 input name: {name!r}")
+        folded = name.casefold()
+        if folded in seen_names:
+            raise ValueError(f"duplicate v2 input name (casefold): {name}")
+        if folded in seen_repos:
+            raise ValueError(f"duplicate v2 repository: {entry['repository']}")
+        seen_names.add(folded)
+        seen_repos.add(folded)
+        approved = APPROVED_NAME_REPOSITORIES.get(folded)
+        if approved is None or entry["repository"] != approved:
+            raise ValueError(f"unapproved v2 repository mapping: {name!r} -> {entry['repository']!r}")
+        if not __import__("re").fullmatch(r"[0-9a-f]{40}", entry["ref"]):
+            raise ValueError(f"v2 ref must be 40 lowercase hex: {entry['ref']!r}")
+        if not __import__("re").fullmatch(r"[0-9a-f]{64}", entry["tree_sha256"]):
+            raise ValueError(f"v2 tree_sha256 must be 64 lowercase hex: {entry['tree_sha256']!r}")
+        if "group" in entry and (not isinstance(entry["group"], str) or not __import__("re").fullmatch(r"[A-Za-z0-9._-]+", entry["group"])):
+            raise ValueError(f"invalid v2 group: {entry['group']!r}")
+        raw_sibling = lock_path.parent / ".." / name
+        if raw_sibling.is_symlink():
+            raise ValueError(f"v2 input path is a symlink alias: {raw_sibling}")
+        item = dict(entry)
+        item["path"] = f"../{name}"
+        normalized.append(item)
+    normalized.sort(key=lambda item: item["name"].casefold())
+    return 2, normalized
+
+
+def v2_pointer_violations(directory: Path, ref: str) -> list[str]:
+    violations = []
+    listing = run_git(directory, ["ls-tree", "-r", "--full-tree", ref])
+    for line in listing.splitlines():
+        if not line.strip():
+            continue
+        meta, _, path = line.partition("\t")
+        mode, kind, _obj = meta.split(" ", 2)
+        if kind == "commit" or mode == "160000":
+            violations.append(f"submodule:{path}")
+        if path.endswith(".gitattributes"):
+            content = run_git(directory, ["show", f"{ref}:{path}"])
+            if "filter=lfs" in content or "diff=lfs" in content or "merge=lfs" in content or "lfs" in content:
+                violations.append(f"lfs-attributes:{path}")
+    try:
+        lfs = run_git(directory, ["grep", "-I", "-l", "https://git-lfs.github.com/spec/v1", ref])
+        for line in lfs.splitlines():
+            if line.strip():
+                violations.append(f"lfs-pointer:{line}")
+    except RuntimeError:
+        pass
+    return sorted(set(violations))
+
+
 def git_archive(directory: Path, ref: str, prefix: str, dest: Path) -> None:
     proc = subprocess.run(
         ["git", "-C", str(directory), "archive", "--format=tar", f"--prefix={prefix}/", ref],
@@ -131,9 +217,10 @@ def main(argv: list[str]) -> int:
     except Exception as exc:
         print(f"build-source-capsule: invalid lock {lock_path}: {exc}", file=sys.stderr)
         return 1
-    inputs = lock.get("inputs")
-    if not isinstance(inputs, list) or not inputs:
-        print("build-source-capsule: mote.lock has no inputs", file=sys.stderr)
+    try:
+        lock_version, inputs = load_lock_inputs(lock_path.resolve(), lock)
+    except ValueError as exc:
+        print(f"build-source-capsule: {exc}", file=sys.stderr)
         return 1
 
     repos: list[tuple[str, Path, str, str, str]] = []
@@ -155,15 +242,24 @@ def main(argv: list[str]) -> int:
             if not directory.is_dir():
                 raise RuntimeError(f"sibling repository missing: {directory}")
             commit = rev_parse(directory, ref)
+            actual_tree = tree_digest(directory, commit)
+            if lock_version == 2:
+                if actual_tree != entry["tree_sha256"]:
+                    raise RuntimeError(f"locked tree mismatch for {name}: {entry['tree_sha256']} != {actual_tree}")
+                violations = v2_pointer_violations(directory, commit)
+                if violations:
+                    raise RuntimeError(f"unsupported v2 pointer input in {name}: {', '.join(violations)}")
             repos.append(
                 (
                     name,
                     directory,
                     commit,
-                    tree_digest(directory, commit),
+                    actual_tree,
                     entry.get("repository", ""),
                 )
             )
+        if lock_version == 2:
+            repos.sort(key=lambda item: item[0])
     except Exception as exc:
         print(f"build-source-capsule: {exc}", file=sys.stderr)
         return 1
@@ -171,6 +267,7 @@ def main(argv: list[str]) -> int:
     info_lines = [
         "Mote source capsule",
         "format_version=1",
+        f"lock_version={lock_version}",
         f"version={args.version}",
         f"source_date_epoch={args.source_date_epoch}",
         f"lock_sha256={hashlib.sha256(lock_path.read_bytes()).hexdigest()}",

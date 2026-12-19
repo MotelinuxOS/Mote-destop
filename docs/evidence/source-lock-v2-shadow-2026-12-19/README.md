@@ -14,7 +14,7 @@
   - 跨工具测试向量：`tests/vectors/source-lock-v2-identity.json`；均由 `tests/mote-lock-v2` 重新计算校验。
   - 内置受审映射表（Catalog 根/软件中心、Branding、Cursors、Design、CI 文档/工作流）；未知路径进入 `manual-review`；`--map` 仅用于夹具评审；映射输入间循环会阻断并列出链路。
   - 影子模式自身要求根 checkout 干净且 lock 已提交；任何结构错误/脏输入/符号链接/子模块或 LFS 指针返回非零。子模块/LFS 只做拒绝检测，尚无独立锁定/离线取回策略。
-- 回归测试：`tests/mote-lock-v2`（已接入 `tests/mote-lock`，`bash tests/mote-lock` 通过）；身份向量见 `tests/vectors/source-lock-v2-identity.json`。
+- 回归测试：`tests/mote-lock-v2`（已接入 `tests/mote-lock`，`bash tests/mote-lock` 通过）；`tests/source-capsule-v2`（已接入 `tests/source-capsule`，`bash tests/source-capsule` 通过）；身份向量见 `tests/vectors/source-lock-v2-identity.json`。
 
 ## 夹具覆盖（L01–L07）
 
@@ -28,7 +28,7 @@
 | L06 未知路径、重命名、映射环 | 未知路径 `manual-review`；rename 通过 `--no-renames` 同时覆盖旧/新路径两端；夹具环被阻断并输出 `mote-x -> mote-y -> mote-x` |
 | L07 主分支在任务间移动 | 输入 HEAD 移动后 `pinned_ref` 保持锁定值，`actual_ref`/status 报告 drift；不混入候选；干净 `--frozen` 通过，drift 时 `--frozen` 失败 |
 | L08 源相同但工具链/包不同 | **部分覆盖**：`source_id`/`build_id`/`artifact_digest` 规范化算法与固定向量已发布并通过；真实工具链/包摘要接入构建与缓存仍为 **NOT_RUN** |
-| L09 胶囊缺仓库/还原 | **NOT_RUN**：源胶囊仍走现有 v1 路径；v2 多仓还原待后续 |
+| L09 胶囊缺仓库/还原 | **部分覆盖（还原门禁 NOT_RUN）**：`build-source-capsule` v2 双读/多输入、树摘要核对、缺失 sibling/非法字段/未审仓库/LFS 指针拒绝与确定性输出由 `tests/source-capsule-v2` 验证；实际离线还原门禁尚未实现 |
 | L10 根仓移交与回退 | **NOT_RUN**：不授权根迁移；当前 root 信息为 Desktop 仓 |
 
 ## 限制与下一步

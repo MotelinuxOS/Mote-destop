@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# ADR 0012 P2 L09: v2 dual-read/multi-input source capsule fixtures (read-only gates).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+tool="$root/scripts/build-source-capsule"
+locktool="$root/scripts/mote-lock"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/mote-capsule-v2.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+fail() { echo "source-capsule-v2-test: FAIL: $*" >&2; exit 1; }
+
+base="$tmp/ws"
+mkdir -p "$base/app" "$base/mote-catalog/src" "$base/mote-branding/branding"
+for repo in app mote-catalog mote-branding; do
+    git -C "$base/$repo" init -q
+    git -C "$base/$repo" config user.email test@example.invalid
+    git -C "$base/$repo" config user.name test
+done
+printf 'desktop\n' > "$base/app/README"
+printf 'catalog\n' > "$base/mote-catalog/README"
+printf 'src\n' > "$base/mote-catalog/src/lib.rs"
+printf '<svg>brand</svg>\n' > "$base/mote-branding/branding/icon.svg"
+printf 'brand\n' > "$base/mote-branding/README"
+git -C "$base/app" add . && git -C "$base/app" commit -qm init
+git -C "$base/mote-catalog" add . && git -C "$base/mote-catalog" commit -qm init
+git -C "$base/mote-branding" add . && git -C "$base/mote-branding" commit -qm init
+cat_ref=$(git -C "$base/mote-catalog" rev-parse HEAD)
+brand_ref=$(git -C "$base/mote-branding" rev-parse HEAD)
+cat_tree=$("$locktool" hash "$base/mote-catalog" "$cat_ref" | sed -n 's/^tree_sha256: //p')
+brand_tree=$("$locktool" hash "$base/mote-branding" "$brand_ref" | sed -n 's/^tree_sha256: //p')
+
+write_lock() {
+    cat > "$1" <<EOF
+version = 2
+
+[[inputs]]
+name = "mote-branding"
+repository = "MotelinuxOS/mote-branding"
+ref = "$brand_ref"
+tree_sha256 = "$brand_tree"
+group = "branding"
+
+[[inputs]]
+name = "mote-catalog"
+repository = "MotelinuxOS/mote-catalog"
+ref = "$cat_ref"
+tree_sha256 = "$cat_tree"
+group = "catalog"
+EOF
+}
+write_lock "$base/app/mote.lock"
+git -C "$base/app" add mote.lock && git -C "$base/app" commit -qm lock
+
+# Uncommitted edits must never enter a capsule.
+printf 'dirty\n' >> "$base/mote-catalog/README"
+
+"$tool" --out "$tmp/out1.tar.gz" --version 2.0.0 --repo-root "$base/app" --source-date-epoch 1797600000 >/dev/null
+"$tool" --out "$tmp/out2.tar.gz" --version 2.0.0 --repo-root "$base/app" --source-date-epoch 1797600000 >/dev/null
+cmp -s "$tmp/out1.tar.gz" "$tmp/out2.tar.gz" || fail "v2 capsule output not deterministic"
+sha=$("$tool" --out "$tmp/out3.tar.gz" --version 2.0.0 --repo-root "$base/app" --source-date-epoch 1797600000 >/dev/null; shasum -a 256 "$tmp/out3.tar.gz" 2>/dev/null | awk '{print $1}' || sha256sum "$tmp/out3.tar.gz" | awk '{print $1}')
+[ -f "$tmp/out3.tar.gz.sha256" ] || fail "v2 capsule checksum missing"
+grep -q "^$sha  out3.tar.gz$" "$tmp/out3.tar.gz.sha256" || fail "v2 capsule checksum mismatch"
+python3 - "$tmp/out1.tar.gz" "$cat_ref" "$brand_ref" <<'PY'
+import sys, tarfile
+with tarfile.open(sys.argv[1], "r:gz") as tar:
+    names = set(tar.getnames())
+    for expected in ("CAPSULE/INFO.txt", "mote-desktop/README", "mote-catalog/README",
+                     "mote-catalog/src/lib.rs", "mote-branding/branding/icon.svg", "mote-branding/README"):
+        assert expected in names, (expected, sorted(names)[:20])
+    info = tar.extractfile("CAPSULE/INFO.txt").read().decode()
+    assert "lock_version=2" in info, info
+    assert "mote-catalog " + sys.argv[2] in info
+    assert "mote-branding " + sys.argv[3] in info
+    assert tar.extractfile("mote-catalog/README").read().decode() == "catalog\n"
+    members = tar.getmembers()
+    # v2 repository order is sorted independently of lock input order; member
+    # order within each git archive is deterministic and checked by cmp above.
+    assert any(m.name.startswith("mote-branding/") for m in members)
+    assert any(m.name.startswith("mote-catalog/") for m in members)
+    assert any(m.name.startswith("mote-desktop/") for m in members)
+print("ok")
+PY
+
+# Missing sibling must fail without network fallback.
+mv "$base/mote-branding" "$base/mote-branding.moved"
+if "$tool" --out "$tmp/missing.tar.gz" --version 2.0.0 --repo-root "$base/app" --source-date-epoch 1797600000 >/dev/null 2>&1; then
+    fail "v2 capsule accepted missing sibling"
+fi
+mv "$base/mote-branding.moved" "$base/mote-branding"
+
+# Wrong pinned tree and unknown fields must fail.
+sed "s/$cat_tree/$(printf 'f%.0s' {1..64})/" "$base/app/mote.lock" > "$tmp/bad-tree.lock"
+if "$tool" --lock "$tmp/bad-tree.lock" --out "$tmp/bad-tree.tar.gz" --version 2.0.0 --repo-root "$base/app" --source-date-epoch 1797600000 >/dev/null 2>&1; then
+    fail "v2 capsule accepted wrong tree"
+fi
+sed 's|group = "catalog"|group = "catalog"\npath = "../escape"|' "$base/app/mote.lock" > "$tmp/bad-field.lock"
+if "$tool" --lock "$tmp/bad-field.lock" --out "$tmp/bad-field.tar.gz" --version 2.0.0 --repo-root "$base/app" --source-date-epoch 1797600000 >/dev/null 2>&1; then
+    fail "v2 capsule accepted path/unknown field"
+fi
+sed 's|MotelinuxOS/mote-branding|MotelinuxOS/evil|' "$base/app/mote.lock" > "$tmp/bad-repo.lock"
+if "$tool" --lock "$tmp/bad-repo.lock" --out "$tmp/bad-repo.tar.gz" --version 2.0.0 --repo-root "$base/app" --source-date-epoch 1797600000 >/dev/null 2>&1; then
+    fail "v2 capsule accepted unapproved repository"
+fi
+
+# LFS pointer policy: v2 inputs using LFS attributes are rejected until a restore strategy exists.
+printf '*.png filter=lfs diff=lfs merge=lfs -text\n' > "$base/mote-branding/.gitattributes"
+git -C "$base/mote-branding" add .gitattributes && git -C "$base/mote-branding" commit -qm lfs
+lfs_ref=$(git -C "$base/mote-branding" rev-parse HEAD)
+lfs_tree=$("$locktool" hash "$base/mote-branding" "$lfs_ref" | sed -n 's/^tree_sha256: //p')
+sed "s/$brand_ref/$lfs_ref/; s/$brand_tree/$lfs_tree/" "$base/app/mote.lock" > "$tmp/lfs.lock"
+if "$tool" --lock "$tmp/lfs.lock" --out "$tmp/lfs.tar.gz" --version 2.0.0 --repo-root "$base/app" --source-date-epoch 1797600000 >/dev/null 2>&1; then
+    fail "v2 capsule accepted LFS input without strategy"
+fi
+
+# v1 behavior remains unchanged (existing tests/source-capsule covers it).
+echo "OK: source capsule v2 dual-read fixtures (L09 partial)"
