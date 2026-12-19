@@ -46,7 +46,7 @@ tests/installer/upgrade-parity.sh
 
 检查目标包与 meta 依赖覆盖、`greetd` 历史模板迁移、keyring 包迁移、仓库自愈 hook、包拥有的镜像候选表，以及禁止把 Mote 默认配置双写到 `/etc/skel` 等不变量。该脚本由 `tests/installer/static.sh` 调用。
 
-### 3.2 一次性 VM A/B（尚未执行）
+### 3.2 一次性 VM A/B（默认组已执行；变体组 NOT_RUN）
 
 同一份 `[mote]` 仓库版本下：
 
@@ -61,6 +61,10 @@ tests/installer/upgrade-parity.sh
 3. 两边运行 `tests/installer/installed-system-check.sh`；记录完整 `packages.versions`、`managed.files` 与 systemd 会话状态。
 4. 差异只能出现在第 1 节“允许差异”集合（用户配置、主机特定配置、`/etc` backup 产生的 `.pacnew`、上述已知安装器缺口）；其他差异视为升级不等价缺陷。
 5. 结果与失败项写入 `docs/evidence/`，未实测项标 `NOT_RUN`，不得写成已支持。
+
+**2026-12-19 默认组实测：** 候选 Desktop `667d871` / Catalog `87b5cd0`，签名仓库 run `50471252496`、最终 ISO run `50471255642`。A 侧从官方旧 ISO `dcbb7f9` 全新安装旧基线后执行一次 `pacman -Syu` 到该候选并重启；B 侧用同候选最终 ISO 全新安装并冷启动登录。两边 `installed-system-check.sh` 均 `CHECK_RC=0`，`upgrade-parity-snapshot.sh compare` 输出 `OK: upgrade parity snapshot matches`，包集合、`mote-*` 版本、受管配置、核心单元与 `[mote]` 仓库块一致。证据见 [docs/evidence/upgrade-parity-2026-12-19](../evidence/upgrade-parity-2026-12-19/README.md)。
+
+**仍未执行（NOT_RUN）：** U5 变体组（用户修改配置、主动卸载/替换提供者、旧模板重复迁移与备份轮转、迁移失败恢复、fallback 启动入口逐项确认）；旧默认包退役机制；目标根 initramfs 省略、loader timeout、userdirs 等性能与精简收益的同条件 VM 对照。以上在补齐前不得宣称全量等价。
 
 ## 4. 后续工作
 
