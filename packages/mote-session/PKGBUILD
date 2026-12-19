@@ -1,6 +1,6 @@
 pkgname=mote-session
 pkgver=0.1.0
-pkgrel=4
+pkgrel=6
 pkgdesc="Mote Linux Labwc session wrapper, desktop defaults and baseline network config"
 arch=('any')
 url="https://github.com/MotelinuxOS/mote-desktop"
@@ -106,11 +106,13 @@ source=(
     'mote-userdirs'
     'fcitx5-profile'
     'greetd.toml'
+    'mirror-candidates'
     'mote-session.install'
+    'appearance'
 )
 sha256sums=(
     '13cb0b4e9465902dcba8aa26c53ee1585a6bc695a80f7ec7abf447d1dad6d579'
-    'c916b8cec7c8ec798e3cd28e85d945c247b618071bb8e4d93d9398b46d870d9b'
+    '757f1d318ae237608dde652bbd123c31f88f5d3fb5ed6ec3c4e1dcdab3304f42'
     '87f4668e46a8b2af5226ef7be2bbba8fc1c2c9ab0efa9ccfc612e292dd2985a9'
     'c7b789fa9939813a52ad7ac5aa382fd5ef688aad159e7f171ff615f65b187c15'
     '8d44bc5506351fe7b0847d8fcbc32d2bc3241f5cb0be8f07ee12a202e23b2ff0'
@@ -144,7 +146,9 @@ sha256sums=(
     '80c68e86ac2fcdd8adebe49c88d277f025fb32451603b58c92413d1f8d836bd7'
     'e05dfb6392c8f6b3dbfcf475fe44cb4fc389f2e2f4bb7c7017df44e3fe5a2fd3'
     '299083db73fac5729d06b696ac96c515d8c7e5a3696c56b44ed6ce23c82a60ea'
-    'c6bf0bfce66d7ee2cfbca3b3d2adaf59c2d9b942eee7ae936648a62ed3425647'
+    'a2ab8930c4ab175b1019c9d40fac0fc93baaff0e35cf1fa0cd81565bcb045352'
+    '8c8282ecef2c7cd126b9d65cfc093974a16c352b4d2fecd05c6b77e86a6eeb28'
+    '87d0ee98e39db590ce9764434fc4227b8dc07ecf1b4cf26946152730b7b91a69'
 )
 
 build() {
@@ -180,6 +184,8 @@ package() {
     install -Dm644 ironbar-fallback.css "$pkgdir/usr/share/mote/config/ironbar/fallback.css"
     install -Dm644 themerc "$pkgdir/usr/share/themes/Mote/labwc/themerc"
     install -Dm644 greetd.toml "$pkgdir/usr/share/mote/config/greetd.toml"
+    install -Dm644 appearance "$pkgdir/usr/share/mote/config/appearance"
+    install -Dm644 mirror-candidates "$pkgdir/usr/share/mote/mirror-candidates/arch.mirrorlist"
     install -Dm644 mote-grid.png "$pkgdir/usr/share/mote/wallpapers/mote-grid.png"
     for name in flare frost glacier linen mist prism; do
         install -Dm644 "wallpaper-$name.png" "$pkgdir/usr/share/mote/wallpapers/$name.png"

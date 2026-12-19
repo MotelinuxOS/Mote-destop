@@ -184,6 +184,20 @@ where
         wrote: Vec::new(),
         warnings: Vec::new(),
     };
+    if [
+        "etc/systemd/system/timers.target.wants/reflector.timer",
+        "etc/systemd/system/multi-user.target.wants/reflector.service",
+        "etc/systemd/system/reflector.timer",
+        "etc/systemd/system/reflector.service",
+    ]
+    .iter()
+    .any(|marker| root.join(marker).exists())
+    {
+        report.warnings.push(
+            "检测到 reflector 自动配置已启用；请先 systemctl disable --now reflector.timer reflector.service，以免覆盖 mirrorlist"
+                .into(),
+        );
+    }
     if selection.reachable == 0 {
         report
             .warnings
@@ -347,6 +361,28 @@ Server = https://down.example/$repo/os/$arch
         let second = select_at_with(&root, false, probe).unwrap();
         assert!(!second.changed);
         assert!(second.wrote.is_empty());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn select_at_warns_when_reflector_is_enabled() {
+        let root = temp_root("reflector");
+        let mirrorlist = root.join(MIRRORLIST_PATH.trim_start_matches('/'));
+        let candidates = root.join(CANDIDATES_PATH.trim_start_matches('/'));
+        fs::create_dir_all(mirrorlist.parent().unwrap()).unwrap();
+        fs::create_dir_all(candidates.parent().unwrap()).unwrap();
+        fs::write(&mirrorlist, "Server = https://old.example/$repo/os/$arch\n").unwrap();
+        fs::write(
+            &candidates,
+            "Server = https://fast.example/$repo/os/$arch\n",
+        )
+        .unwrap();
+        let wants = root.join("etc/systemd/system/timers.target.wants");
+        fs::create_dir_all(&wants).unwrap();
+        fs::write(wants.join("reflector.timer"), b"unit").unwrap();
+        let report =
+            select_at_with(&root, true, |_| Ok(Duration::from_millis(10))).unwrap();
+        assert!(report.warnings.iter().any(|w| w.contains("reflector")));
         let _ = fs::remove_dir_all(&root);
     }
 

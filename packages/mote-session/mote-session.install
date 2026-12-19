@@ -17,8 +17,17 @@ _mote_refresh_greetd_config() {
         return 0
     fi
 
-    _legacy=$(mktemp) || return 0
-    cat > "$_legacy" <<'EOF'
+    _legacy_old=$(mktemp) || return 0
+    cat > "$_legacy_old" <<'EOF'
+[terminal]
+vt = 1
+
+[default_session]
+command = "tuigreet --time --cmd /usr/bin/mote-session"
+user = "greeter"
+EOF
+    _legacy_mid=$(mktemp) || return 0
+    cat > "$_legacy_mid" <<'EOF'
 [terminal]
 vt = 1
 
@@ -26,11 +35,11 @@ vt = 1
 command = "tuigreet --time --time-format '%Y-%m-%d %H:%M' --greeting 'Mote Linux' --cmd /usr/bin/mote-session"
 user = "greeter"
 EOF
-    if cmp -s "$_mote_greetd_target" "$_legacy"; then
+    if cmp -s "$_mote_greetd_target" "$_legacy_old" || cmp -s "$_mote_greetd_target" "$_legacy_mid"; then
         cp "$_mote_greetd_target" "$_mote_greetd_target.mote-bak" 2>/dev/null || true
         _mote_install_greetd_config
     fi
-    rm -f "$_legacy"
+    rm -f "$_legacy_old" "$_legacy_mid"
 }
 
 post_install() {

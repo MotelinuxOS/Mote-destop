@@ -76,6 +76,7 @@ if [ -x /usr/bin/mote-userdirs ]; then
 fi
 seed_user_config /usr/share/mote/config/foot/foot.ini "$config_home/foot/foot.ini"
 seed_user_config /usr/share/mote/config/fuzzel/fuzzel.ini "$config_home/fuzzel/fuzzel.ini"
+seed_user_config /usr/share/mote/config/appearance "$config_home/mote/appearance"
 
 systemctl --user start graphical-session.target 2>/dev/null || true
 systemctl --user --no-block start labwc-session.target 2>/dev/null || true
