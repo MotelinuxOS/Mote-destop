@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Read-only user-docs completeness/link test (ADR 0012 P1 minimum deliverable).
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+root=$PWD
+fail() { echo "user-docs: FAIL: $*" >&2; exit 1; }
+docs="$root/docs/user"
+for page in README.md first-boot.md network.md input-zh.md upgrade.md rescue.md; do
+    [ -f "$docs/$page" ] || fail "missing user docs page: $page"
+    grep -q '适用版本' "$docs/$page" || fail "missing support version label: $page"
+done
+for target in first-boot.md network.md input-zh.md upgrade.md rescue.md; do
+    grep -q "($target)" "$docs/README.md" || fail "user docs index missing link to $target"
+done
+grep -q 'pacman -Syu' "$docs/upgrade.md" || fail "upgrade page lacks native pacman -Syu"
+grep -q 'mote-rescue-repo' "$docs/rescue.md" || fail "rescue page lacks mote-rescue-repo"
+grep -q 'mote-system-config mirror select' "$docs/network.md" || fail "network page lacks mirror selector"
+grep -q 'fcitx5' "$docs/input-zh.md" || fail "input page lacks Fcitx5 guidance"
+grep -q '离线镜像' "$docs/first-boot.md" || fail "first-boot page lacks offline image guidance"
+if grep -RqiE 'SigLevel[[:space:]]*=[[:space:]]*Never' "$docs"; then
+    fail "user docs weaken signature verification"
+fi
+echo "OK: user docs pages and links (5 task pages + index)"
