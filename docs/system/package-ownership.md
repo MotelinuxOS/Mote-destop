@@ -37,11 +37,11 @@
 | C1 `branding-duplicate-recipe` | 重复发行配方 | Desktop `packages/mote-branding/PKGBUILD` vs sibling `../mote-branding/packages/mote-branding/PKGBUILD` | **open**。当前 `[mote]` 由 Desktop `scripts/build-branding` 发布；sibling 配方不得发布。P4 前对照源文件、字体、资源哈希、许可和版本，再冻结一端。 |
 | C2 `software-cross-repo-recipe` | 跨仓配方边界 | Catalog `packages/mote-software/PKGBUILD` 与 Desktop `scripts/build-packages.sh` 复制步骤 | 已记录边界。不要把配方复制到 Desktop；跨仓变更按 `mote.lock` 固定 Catalog 提交，先交付兼容组合。 |
 | C3 `flea-packaging-out-of-scope` | 外部团队包 | `components/flea/packaging/` | 排除在 P0 Mote 包所有权登记外；保留其许可/依赖，不据此路由 Mote 发布。 |
-| C4 `branding-resource-masters` | 资源母版未清点 | Design / Branding / Desktop 图标、字体、壁纸 | **open-gap**。尚未完成逐文件哈希/许可/生成器对照；迁移前保持现有路径，禁止仅凭同名删除旧资源。 |
+| C4 `branding-resource-masters` | 资源母版/许可决策 | Design / Branding / Desktop 图标、字体、壁纸 | **inventory-recorded**。只读哈希清点见 [asset-inventory-2026-12-19](../evidence/asset-inventory-2026-12-19/README.md)；母版/导出责任人和逐文件许可决定仍 open。迁移前保持现有路径，禁止仅凭同名或相同哈希删除旧资源。 |
 
 ## 4. 下一步（不越过提案边界）
 
-1. 完成 C4 的逐文件母版/哈希/许可清单，并核对 C1 两套 `mote-branding` 配方差异；这是 P4 物理拆分的前提。
+1. C4 已生成只读哈希清点；仍需决定 alpha 资源母版/导出责任人与逐文件许可，并核对 C1 两套 `mote-branding` 配方差异；这是 P4 物理拆分的前提。
 2. P1 同仓试点：按 [terminal.md](terminal.md) 先在现有仓库验证 Bash 原生主题与只读预览（不建仓、不改登录 Shell、不写用户 home）。
 3. P2 多输入工具：先在影子模式做 `mote.lock` v2 双读/夹具（L01–L10），不得直接把示例写进现用锁。
 4. 仍保留旧升级验收门槛：发布后需 U5 VM 旧机 `pacman -Syu` 与新装 A/B；P0 登记不能替代该验收。

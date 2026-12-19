@@ -581,8 +581,9 @@
       "id": "branding-resource-masters",
       "kind": "duplicate-resource-masters",
       "package": "mote-branding / mote-design / mote-wallpapers",
-      "status": "open-gap",
-      "resolution": "P0 has not yet produced per-file hash/license comparison across Design, Branding and Desktop; keep existing paths until P0 asset inventory and P4 handoff are recorded."
+      "status": "inventory-recorded",
+      "resolution": "Read-only SHA-256 inventory completed (docs/evidence/asset-inventory-2026-12-19); master/export owner and per-file license decision remain open. Preserve existing paths; do not delete duplicates until P4 handoff.",
+      "evidence": "docs/evidence/asset-inventory-2026-12-19/inventory.json"
     }
   ]
 }

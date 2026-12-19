@@ -1,0 +1,3167 @@
+{
+  "duplicates": [
+    {
+      "bytes": 5252,
+      "cross_repo": true,
+      "kind": [
+        "font"
+      ],
+      "license_review_required": true,
+      "paths": [
+        "mote-branding:branding/display/MoteDisplay-Regular.ttf",
+        "mote-desktop:branding/display/MoteDisplay-Regular.ttf"
+      ],
+      "repositories": [
+        "mote-branding",
+        "mote-desktop"
+      ],
+      "sha256": "2066d18a4dc85546ec93f4fe44e4681d04a0c4bd7ad063d8e7dad78e7b36022c"
+    },
+    {
+      "bytes": 249,
+      "cross_repo": true,
+      "kind": [
+        "icon"
+      ],
+      "license_review_required": true,
+      "paths": [
+        "mote-branding:branding/icons/mote-logo-white.svg",
+        "mote-desktop:branding/icons/mote-logo-white.svg"
+      ],
+      "repositories": [
+        "mote-branding",
+        "mote-desktop"
+      ],
+      "sha256": "31e83305af004067920bc9d064e59377a9b10987c698b8ab6115ff61b482c22f"
+    },
+    {
+      "bytes": 219,
+      "cross_repo": true,
+      "kind": [
+        "cursor",
+        "icon"
+      ],
+      "license_review_required": true,
+      "paths": [
+        "mote-branding:branding/crystal/search-symbolic.svg",
+        "mote-design:assets/icons/search-symbolic.svg",
+        "mote-desktop:branding/crystal/search-symbolic.svg"
+      ],
+      "repositories": [
+        "mote-branding",
+        "mote-design",
+        "mote-desktop"
+      ],
+      "sha256": "4c9ff521bcb0618d68d4cd67e0f8e6d7f5ec47c4c9c417c711a2dc0246570016"
+    },
+    {
+      "bytes": 249,
+      "cross_repo": true,
+      "kind": [
+        "icon"
+      ],
+      "license_review_required": true,
+      "paths": [
+        "mote-branding:branding/icons/mote-logo.svg",
+        "mote-desktop:branding/icons/mote-logo.svg"
+      ],
+      "repositories": [
+        "mote-branding",
+        "mote-desktop"
+      ],
+      "sha256": "6f3f1c5280284a6f6a9a4618229220ba766cd10eec45c9e2a8c91d828eb670f4"
+    },
+    {
+      "bytes": 434,
+      "cross_repo": true,
+      "kind": [
+        "cursor",
+        "icon"
+      ],
+      "license_review_required": true,
+      "paths": [
+        "mote-branding:branding/crystal/mote-terminal.svg",
+        "mote-design:assets/icons/mote-terminal.svg",
+        "mote-desktop:branding/crystal/mote-terminal.svg"
+      ],
+      "repositories": [
+        "mote-branding",
+        "mote-design",
+        "mote-desktop"
+      ],
+      "sha256": "76bd0f0b08dca6c5d64b2a6615ef3fd114a2ec1c4aa19aa8512d21ece1c3935a"
+    },
+    {
+      "bytes": 5744,
+      "cross_repo": true,
+      "kind": [
+        "image-or-artwork"
+      ],
+      "license_review_required": true,
+      "paths": [
+        "mote-branding:branding/previews/mote-logo.png",
+        "mote-desktop:branding/previews/mote-logo.png"
+      ],
+      "repositories": [
+        "mote-branding",
+        "mote-desktop"
+      ],
+      "sha256": "77bf6cfc370ba3e845100199532cc8d72c0ff043887161b63c4e4cb2cd9cb9c1"
+    },
+    {
+      "bytes": 249,
+      "cross_repo": true,
+      "kind": [
+        "icon"
+      ],
+      "license_review_required": true,
+      "paths": [
+        "mote-branding:branding/icons/mote-logo-symbolic.svg",
+        "mote-desktop:branding/icons/mote-logo-symbolic.svg"
+      ],
+      "repositories": [
+        "mote-branding",
+        "mote-desktop"
+      ],
+      "sha256": "8c05e134dfa71efe2373233090635b6b72681b39d16936bffb2b2674c325b337"
+    },
+    {
+      "bytes": 441,
+      "cross_repo": true,
+      "kind": [
+        "cursor",
+        "icon"
+      ],
+      "license_review_required": true,
+      "paths": [
+        "mote-branding:branding/crystal/mote-store.svg",
+        "mote-design:assets/icons/mote-store.svg",
+        "mote-desktop:branding/crystal/mote-store.svg"
+      ],
+      "repositories": [
+        "mote-branding",
+        "mote-design",
+        "mote-desktop"
+      ],
+      "sha256": "8c9880abdc52b0bc9b410598ae62d33ecf280747a64aff5746c83398c5e1c7a3"
+    },
+    {
+      "bytes": 3810,
+      "cross_repo": true,
+      "kind": [
+        "image-or-artwork"
+      ],
+      "license_review_required": true,
+      "paths": [
+        "mote-branding:branding/previews/mote-dark.png",
+        "mote-desktop:branding/previews/mote-dark.png"
+      ],
+      "repositories": [
+        "mote-branding",
+        "mote-desktop"
+      ],
+      "sha256": "9bc0ba1715107593d10b8c9d66e24edcb048180ec729b416523b0fd0d99bbbce"
+    },
+    {
+      "bytes": 231,
+      "cross_repo": true,
+      "kind": [
+        "cursor",
+        "icon"
+      ],
+      "license_review_required": true,
+      "paths": [
+        "mote-branding:branding/crystal/volume-symbolic.svg",
+        "mote-design:assets/icons/volume-symbolic.svg",
+        "mote-desktop:branding/crystal/volume-symbolic.svg"
+      ],
+      "repositories": [
+        "mote-branding",
+        "mote-design",
+        "mote-desktop"
+      ],
+      "sha256": "c6a46da968d159aa9b505ed8436c0ae24ed6ea181c2fda2f8db3e251cd5d4dc7"
+    },
+    {
+      "bytes": 359,
+      "cross_repo": true,
+      "kind": [
+        "cursor",
+        "icon"
+      ],
+      "license_review_required": true,
+      "paths": [
+        "mote-branding:branding/crystal/mote-settings.svg",
+        "mote-design:assets/icons/mote-settings.svg",
+        "mote-desktop:branding/crystal/mote-settings.svg"
+      ],
+      "repositories": [
+        "mote-branding",
+        "mote-design",
+        "mote-desktop"
+      ],
+      "sha256": "d2c7e218012156b1983b636e680ddb32b876de40fddb08b072403624951580d9"
+    },
+    {
+      "bytes": 221,
+      "cross_repo": true,
+      "kind": [
+        "cursor",
+        "icon"
+      ],
+      "license_review_required": true,
+      "paths": [
+        "mote-branding:branding/crystal/battery-symbolic.svg",
+        "mote-design:assets/icons/battery-symbolic.svg",
+        "mote-desktop:branding/crystal/battery-symbolic.svg"
+      ],
+      "repositories": [
+        "mote-branding",
+        "mote-design",
+        "mote-desktop"
+      ],
+      "sha256": "e619952899fb6fc453dadf732d4b0d898fb1ca079ef49da0106c40d1deb03567"
+    },
+    {
+      "bytes": 286,
+      "cross_repo": true,
+      "kind": [
+        "cursor",
+        "icon"
+      ],
+      "license_review_required": true,
+      "paths": [
+        "mote-branding:branding/crystal/mote-files.svg",
+        "mote-design:assets/icons/mote-files.svg",
+        "mote-desktop:branding/crystal/mote-files.svg"
+      ],
+      "repositories": [
+        "mote-branding",
+        "mote-design",
+        "mote-desktop"
+      ],
+      "sha256": "fcb880e2d8cd920ed888931754a63d5265247a6f266fd54def56901bd73df56f"
+    },
+    {
+      "bytes": 233,
+      "cross_repo": true,
+      "kind": [
+        "cursor",
+        "icon"
+      ],
+      "license_review_required": true,
+      "paths": [
+        "mote-branding:branding/crystal/wifi-symbolic.svg",
+        "mote-design:assets/icons/wifi-symbolic.svg",
+        "mote-desktop:branding/crystal/wifi-symbolic.svg"
+      ],
+      "repositories": [
+        "mote-branding",
+        "mote-design",
+        "mote-desktop"
+      ],
+      "sha256": "fe30282588f7100bd7a85fc37ff0dd8d8171e8e519866aaa5a0c2e2c8ba293bd"
+    }
+  ],
+  "entries": [
+    {
+      "bytes": 36575,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "branding/crystal/Crystal-Icons.png",
+      "repository": "mote-branding",
+      "sha256": "aa8f16067ee70fb13d6b7c2128dfbc147136f635edcf3d20b51957f0e421fcdd",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3340,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "branding/crystal/Crystal-Icons.svg",
+      "repository": "mote-branding",
+      "sha256": "5f19592af04e605658f42b9535cea5fe5ebff3a72b218e6e440fc407c749c05c",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 221,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "branding/crystal/battery-symbolic.svg",
+      "repository": "mote-branding",
+      "sha256": "e619952899fb6fc453dadf732d4b0d898fb1ca079ef49da0106c40d1deb03567",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 286,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "branding/crystal/mote-files.svg",
+      "repository": "mote-branding",
+      "sha256": "fcb880e2d8cd920ed888931754a63d5265247a6f266fd54def56901bd73df56f",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 359,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "branding/crystal/mote-settings.svg",
+      "repository": "mote-branding",
+      "sha256": "d2c7e218012156b1983b636e680ddb32b876de40fddb08b072403624951580d9",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 441,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "branding/crystal/mote-store.svg",
+      "repository": "mote-branding",
+      "sha256": "8c9880abdc52b0bc9b410598ae62d33ecf280747a64aff5746c83398c5e1c7a3",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 434,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "branding/crystal/mote-terminal.svg",
+      "repository": "mote-branding",
+      "sha256": "76bd0f0b08dca6c5d64b2a6615ef3fd114a2ec1c4aa19aa8512d21ece1c3935a",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 219,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "branding/crystal/search-symbolic.svg",
+      "repository": "mote-branding",
+      "sha256": "4c9ff521bcb0618d68d4cd67e0f8e6d7f5ec47c4c9c417c711a2dc0246570016",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 231,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "branding/crystal/volume-symbolic.svg",
+      "repository": "mote-branding",
+      "sha256": "c6a46da968d159aa9b505ed8436c0ae24ed6ea181c2fda2f8db3e251cd5d4dc7",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 233,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "branding/crystal/wifi-symbolic.svg",
+      "repository": "mote-branding",
+      "sha256": "fe30282588f7100bd7a85fc37ff0dd8d8171e8e519866aaa5a0c2e2c8ba293bd",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 72807,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "branding/cursors/compare.png",
+      "repository": "mote-branding",
+      "sha256": "43b18296c2c92c26507f3dacec905ca2c9f90e357cb01e66e24883e20ff1e69c",
+      "source_class": "derived-or-preview"
+    },
+    {
+      "bytes": 14279,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "branding/cursors/compare.svg",
+      "repository": "mote-branding",
+      "sha256": "34246fbc41510c7d795c0f301fbc01b9546670a125a44fddc6bddca12d55736b",
+      "source_class": "derived-or-preview"
+    },
+    {
+      "bytes": 5252,
+      "kind": "font",
+      "license_files_available_in_repo": true,
+      "path": "branding/display/MoteDisplay-Regular.ttf",
+      "repository": "mote-branding",
+      "sha256": "2066d18a4dc85546ec93f4fe44e4681d04a0c4bd7ad063d8e7dad78e7b36022c",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 25498,
+      "kind": "image-or-artwork",
+      "license_files_available_in_repo": true,
+      "path": "branding/display/specimen.png",
+      "repository": "mote-branding",
+      "sha256": "3e8f761f6b266059a41a56657149ef3e38c6394bd4c9ea5d97d7008c740f5c0d",
+      "source_class": "derived-or-preview"
+    },
+    {
+      "bytes": 249,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "branding/icons/mote-logo-symbolic.svg",
+      "repository": "mote-branding",
+      "sha256": "8c05e134dfa71efe2373233090635b6b72681b39d16936bffb2b2674c325b337",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 249,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "branding/icons/mote-logo-white.svg",
+      "repository": "mote-branding",
+      "sha256": "31e83305af004067920bc9d064e59377a9b10987c698b8ab6115ff61b482c22f",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 249,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "branding/icons/mote-logo.svg",
+      "repository": "mote-branding",
+      "sha256": "6f3f1c5280284a6f6a9a4618229220ba766cd10eec45c9e2a8c91d828eb670f4",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3810,
+      "kind": "image-or-artwork",
+      "license_files_available_in_repo": true,
+      "path": "branding/previews/mote-dark.png",
+      "repository": "mote-branding",
+      "sha256": "9bc0ba1715107593d10b8c9d66e24edcb048180ec729b416523b0fd0d99bbbce",
+      "source_class": "derived-or-preview"
+    },
+    {
+      "bytes": 5744,
+      "kind": "image-or-artwork",
+      "license_files_available_in_repo": true,
+      "path": "branding/previews/mote-logo.png",
+      "repository": "mote-branding",
+      "sha256": "77bf6cfc370ba3e845100199532cc8d72c0ff043887161b63c4e4cb2cd9cb9c1",
+      "source_class": "derived-or-preview"
+    },
+    {
+      "bytes": 66008,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "Crystal.png",
+      "repository": "mote-cursors",
+      "sha256": "c06d790df85146bb15468e56b33c8bcf461f629f61af4f28e6e3b528d601cc5b",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 100009,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "Mote-Crystal.cape",
+      "repository": "mote-cursors",
+      "sha256": "d5ccb2a60fe53c8bc82b3aad2c56e1cb1d0d45a7e0087b599ad270e63703d461",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 360,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/crosshair-24-0.png",
+      "repository": "mote-cursors",
+      "sha256": "cea22e3ac24ca5df1d3b9d3f7b84fb54e952d0e1cd62b879eb90c759185c8bf4",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 288,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/crosshair-32-0.png",
+      "repository": "mote-cursors",
+      "sha256": "90ba95ff5142602f8f60ba08d5713056b022b98fd3603e9eb0b7bd5f252b4941",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 557,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/crosshair-40-0.png",
+      "repository": "mote-cursors",
+      "sha256": "a29ce6ed3f905793b6835f4acba0ad9209742bb3d017a0325c09255993084e1a",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 561,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/crosshair-48-0.png",
+      "repository": "mote-cursors",
+      "sha256": "1b94270ec409e11a199a81e5a6cc4b5e251f3f901929576f3db214b8a67b4e71",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 468,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/crosshair-64-0.png",
+      "repository": "mote-cursors",
+      "sha256": "123368ef4174b1d37226d7a8ec38ae78ddc5f819452430967354a216b6c6f92d",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 613,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/crosshair-96-0.png",
+      "repository": "mote-cursors",
+      "sha256": "10a222639cff65be17fc72149972cd2712f468cc1619d548c373332603faac90",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 944,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/default-24-0.png",
+      "repository": "mote-cursors",
+      "sha256": "6e277827d3cef0bd979d2077499833f79247068b885f50bb3c4de5c485f51d07",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1225,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/default-32-0.png",
+      "repository": "mote-cursors",
+      "sha256": "017c53ee3cec8050d87fc328e73b6e79f507c543352e6cdcc79b63dc4f57797c",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1597,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/default-40-0.png",
+      "repository": "mote-cursors",
+      "sha256": "433add0b8cf8cc34a62b196e9399b609d6d0f102f272cea1a1ae15e8e64283b6",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1949,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/default-48-0.png",
+      "repository": "mote-cursors",
+      "sha256": "8edf8794dd2c9aeaecb2e868ade7b5591684a6d0682843196cb60ef8db9ac19b",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2382,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/default-64-0.png",
+      "repository": "mote-cursors",
+      "sha256": "05b7a37f44342ffe1acd84ec5b9d11032cc04c185f0d166f4d752acff9037809",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3128,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/default-96-0.png",
+      "repository": "mote-cursors",
+      "sha256": "219ab8e5c3186dee9ba9b7ef9d050c80bd3ea7e33c81165e63eca93de44efd90",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 490,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/ew-resize-24-0.png",
+      "repository": "mote-cursors",
+      "sha256": "532e6ce431fc3a2adf7a5bd3c557478b6f13d1936cf5b80a0560c354a1b53396",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 537,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/ew-resize-32-0.png",
+      "repository": "mote-cursors",
+      "sha256": "71d3bf9395591f56a59142b70f43c074390e5e5a8f7def3169372747156660ff",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 737,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/ew-resize-40-0.png",
+      "repository": "mote-cursors",
+      "sha256": "77e11c4cda7affef2cf2d598b60ff1a087015fbe89af927e0d6d76c004e0f72d",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 886,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/ew-resize-48-0.png",
+      "repository": "mote-cursors",
+      "sha256": "eb9d063bed5d79262b97fabd4f1ff7e90e1ecf15a50f5e56637241443e0b1c9a",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1098,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/ew-resize-64-0.png",
+      "repository": "mote-cursors",
+      "sha256": "8778274682bf01b4496d0f3657ce329654083d0e0dd4b182ad6b46d44d153d61",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1403,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/ew-resize-96-0.png",
+      "repository": "mote-cursors",
+      "sha256": "28b4182193e59c29c7777584a2b31f3e442d2c64bde0a5d60e996ade3e527191",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 617,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/nesw-resize-24-0.png",
+      "repository": "mote-cursors",
+      "sha256": "952b4da21185aca4d6345070fe01dfeb3bdcffd08b824fa99c607686501c104f",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 716,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/nesw-resize-32-0.png",
+      "repository": "mote-cursors",
+      "sha256": "ceea38721577b89ad2faa35bc50acc8f76ab8f80ae41bb9000955ee23ba3d703",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 809,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/nesw-resize-40-0.png",
+      "repository": "mote-cursors",
+      "sha256": "aa45376f903081ad287250ac5069fb05e964d1a80a75e06d6e42ca7597b1490a",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1029,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/nesw-resize-48-0.png",
+      "repository": "mote-cursors",
+      "sha256": "e449caa6b8f7e54ca9d6c4b18b1d7b28063b21632bf1f0b18c46400d34e6512e",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1146,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/nesw-resize-64-0.png",
+      "repository": "mote-cursors",
+      "sha256": "02e2e0d6cb7fdf404f213f5cecbe2aa26c375fb50d3947ccdc6ae9e7d0124ccd",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1575,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/nesw-resize-96-0.png",
+      "repository": "mote-cursors",
+      "sha256": "272c010b6447f8fd00d83d24aef51df093149bc43f22bc60e07a81860a62f37d",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 469,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/ns-resize-24-0.png",
+      "repository": "mote-cursors",
+      "sha256": "c93edff6d2ab8b38de255ae69c1337cc67ebbbea217a2a47491a30ef2a638981",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 547,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/ns-resize-32-0.png",
+      "repository": "mote-cursors",
+      "sha256": "41d742c2c56750b9bc95a28b94627522a35fc9402c2748cef1fc87a4fd87c23c",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 711,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/ns-resize-40-0.png",
+      "repository": "mote-cursors",
+      "sha256": "a8599d2c78dde062cf4dcc68a10ae0c7edc5923b540b8be5c12660e339d9631a",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 815,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/ns-resize-48-0.png",
+      "repository": "mote-cursors",
+      "sha256": "843aac871f41c0ce5e27b5f0235f36aa76d11c7c882cdc18d798ea431f903688",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 842,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/ns-resize-64-0.png",
+      "repository": "mote-cursors",
+      "sha256": "88140881e39cf8a0915a039bc7fa1ec8b4c1f33233c624d05339b08c0a92f874",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1225,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/ns-resize-96-0.png",
+      "repository": "mote-cursors",
+      "sha256": "a3645441ec55bcdbc464555d459ddd5d40313ffcceaee31f7c6b18be6bcad3e6",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 617,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/nwse-resize-24-0.png",
+      "repository": "mote-cursors",
+      "sha256": "aeb63a79874819214ce0fa070da4bfa94baa5b2d58b17a6cbe490e119ea7b4d3",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 693,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/nwse-resize-32-0.png",
+      "repository": "mote-cursors",
+      "sha256": "47420c9a81bc1a7de5157b39d08a196bcb8e44ab6bb9232d5fd737fb65337ba6",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 796,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/nwse-resize-40-0.png",
+      "repository": "mote-cursors",
+      "sha256": "6e2b7b74c5fc25625624ff076f50e625e6330f9c792a739978b9d5ec89f81687",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1015,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/nwse-resize-48-0.png",
+      "repository": "mote-cursors",
+      "sha256": "c3a11164a98c5a9a6c5edc2c13a5c57d3a481718a8079d5ae4b5997997541279",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1140,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/nwse-resize-64-0.png",
+      "repository": "mote-cursors",
+      "sha256": "fc804a6b2457ed5755ffdb1e55243ad4278d7aec1fe326545893723b5a2282fc",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1547,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/nwse-resize-96-0.png",
+      "repository": "mote-cursors",
+      "sha256": "0a8891f1027c34f5c254f664f72ec27b555b8bf245527619fd8d567955ead501",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 782,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/pointer-24-0.png",
+      "repository": "mote-cursors",
+      "sha256": "082da786e70f48fca452a92dbd9d966add36655c77ce6f989efae07fcd99596d",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 948,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/pointer-32-0.png",
+      "repository": "mote-cursors",
+      "sha256": "e549bd85abf35d9166bf29c20283e099f58d23d5d37e423fb4bc77901a225d5f",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1170,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/pointer-40-0.png",
+      "repository": "mote-cursors",
+      "sha256": "355a8264b0c72ffafff1f2654fac8238249ceda5f283786bd8fa2d93a84205e0",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1441,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/pointer-48-0.png",
+      "repository": "mote-cursors",
+      "sha256": "012df348d15475f57ca888388c14fede146d2bed9b6f86a5b929c74a746d8b56",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1738,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/pointer-64-0.png",
+      "repository": "mote-cursors",
+      "sha256": "7a1d4ef22ef87094c4c491d51a6a5470e020b213103b106d19bfb1828ffd64e8",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2460,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/pointer-96-0.png",
+      "repository": "mote-cursors",
+      "sha256": "02242ecb58172d5da3fd67b7b8cfd9a7bd3eb2215e0f3ceede1142adb4a02fb9",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1195,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-24-0.png",
+      "repository": "mote-cursors",
+      "sha256": "99dfa697390b21760ad81649144c1fd4c142a8be30303daf4b8421a969c45d90",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1225,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-24-1.png",
+      "repository": "mote-cursors",
+      "sha256": "c8651e89af7df6b49d0281a25c4fb73761d532f2f7cc84883a525dbf6573df20",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1216,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-24-10.png",
+      "repository": "mote-cursors",
+      "sha256": "e1090ebdd665bcabb5f4bdabb47e5f4b99d6eb15245ffa83a3972a45ddd57701",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1218,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-24-11.png",
+      "repository": "mote-cursors",
+      "sha256": "97156fb18f0d20268c764e8c32fd5cfbe3f2c9ab29da714daab82a5220180f47",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1239,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-24-2.png",
+      "repository": "mote-cursors",
+      "sha256": "65f7371341dc77b3c0ddbb79ffef00610d0035cbd8a4ee4621d3f09f7df113e0",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1231,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-24-3.png",
+      "repository": "mote-cursors",
+      "sha256": "8f624b81473116741597d4c6396fa206f088ca3777c680d9481381303aa6d0d3",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1222,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-24-4.png",
+      "repository": "mote-cursors",
+      "sha256": "cab1a32dfb4526255490f5a7fc90eb2e71366bc1e2ffc0946944e50a3d34a55f",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1226,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-24-5.png",
+      "repository": "mote-cursors",
+      "sha256": "699688f994410c007919269611959f10f262847050dbeeb62c40c5b9a2e36313",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1191,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-24-6.png",
+      "repository": "mote-cursors",
+      "sha256": "9ce3a8107229f3a0f5002b0241fdb67b721340d4952f01667df93e0eddc1eddb",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1208,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-24-7.png",
+      "repository": "mote-cursors",
+      "sha256": "29b84c7f5a733df405f7af1abadfa56e4c82ba880ab4ac5a24aecebf1143d851",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1224,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-24-8.png",
+      "repository": "mote-cursors",
+      "sha256": "9a132d11a091b0a0883c713f9128467bd1e5980a5439d8ff25fc15fa905a3ae5",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1208,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-24-9.png",
+      "repository": "mote-cursors",
+      "sha256": "91256507d0d05fd9085fe5d758cc21ad271226daf40bb0afc5012bea601e95ea",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1675,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-32-0.png",
+      "repository": "mote-cursors",
+      "sha256": "9a52b8bae236acfecfe5cce276526d302c0a776f434b8716061655a9d012fe2a",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1709,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-32-1.png",
+      "repository": "mote-cursors",
+      "sha256": "7a6f61a98eb891c56cfc082f13502081e90087a099ef4002f6a1905c82fed99b",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1715,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-32-10.png",
+      "repository": "mote-cursors",
+      "sha256": "de1b7a79bfae99f01a278df580a399ddae50a55d05627b7bbdb9233af7c30d87",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1675,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-32-11.png",
+      "repository": "mote-cursors",
+      "sha256": "5fea7c994dac25eb862e52242eb4435009fd0124ea2c67906287353a16c65bfd",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1709,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-32-2.png",
+      "repository": "mote-cursors",
+      "sha256": "7c89f4cc545b57a5e79d850bc8b4b852588fa40d2ec79534c160f2cf5c74fbda",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1718,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-32-3.png",
+      "repository": "mote-cursors",
+      "sha256": "0bbdef51398a9646254f4d77849f5dfdafe0c0e1ffc36ff3a054c103cb55e2f3",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1703,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-32-4.png",
+      "repository": "mote-cursors",
+      "sha256": "1fcec3d97b09fa5837436d7fefa298410fdc9b20362047275b6d8695ac2985dd",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1696,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-32-5.png",
+      "repository": "mote-cursors",
+      "sha256": "f89d34a688357cea7180a8eb72cc641300d53e4046b292de1ec9e6c10895ec9d",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1687,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-32-6.png",
+      "repository": "mote-cursors",
+      "sha256": "d666130f7027d086ae544616448ecbe27ecbf80745d00b13274020afd3977af9",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1706,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-32-7.png",
+      "repository": "mote-cursors",
+      "sha256": "0c625c562081df8a07167805c23c4ef2c78f1b9083eee55670dd20d2735b3920",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1718,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-32-8.png",
+      "repository": "mote-cursors",
+      "sha256": "26b835c1d1ebce47c71cbb1413e38ff0c3f02d33f89dd74adc74730f6a245faa",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1641,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-32-9.png",
+      "repository": "mote-cursors",
+      "sha256": "679a9c51256bf9204d3f7fce1c103d6b90aafd8444cf35c762b10129161bb0f9",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2212,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-40-0.png",
+      "repository": "mote-cursors",
+      "sha256": "25609bc5af5ed4e45b93682c55830ad851e5b2db0d27d66f40d4ffaca1e4b3a7",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2303,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-40-1.png",
+      "repository": "mote-cursors",
+      "sha256": "9abfe7acb228089d676fac6c275a86bd64907c8451939ccbe6dfe6ca63890b46",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2298,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-40-10.png",
+      "repository": "mote-cursors",
+      "sha256": "50b6fc3bd67f4e826682b6b1ac1449980c0ab1fbc2bcb7f22833f480f9edad97",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2279,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-40-11.png",
+      "repository": "mote-cursors",
+      "sha256": "acc815f92dad374a3b490ec9ff1a5d3a7bc30ae68c7162b9d311a5b8934bc786",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2316,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-40-2.png",
+      "repository": "mote-cursors",
+      "sha256": "39559ecfb7adc50d6e91a93cba07dab52df5f8d19ff4fcc1187dd04eeb55c4d3",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2305,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-40-3.png",
+      "repository": "mote-cursors",
+      "sha256": "40cba6b33bd57a5a1dfe15355ed1c231d79df0a6fe57f5ea26e279f12bb5920f",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2273,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-40-4.png",
+      "repository": "mote-cursors",
+      "sha256": "243b1365642558df2f2cb18695773b4f93f0802f23e5ecb2cfe030485e53c496",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2246,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-40-5.png",
+      "repository": "mote-cursors",
+      "sha256": "3651d69e7532d97b3fada9ae314e03c1bab37c6ea0c18630048db919612a9cb6",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2219,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-40-6.png",
+      "repository": "mote-cursors",
+      "sha256": "43cc0ba608acb90fe89bac5e6696a514fcd8fb02fdf33702f769d2f33c42230c",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2260,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-40-7.png",
+      "repository": "mote-cursors",
+      "sha256": "cde3f7fb473b1c5db2367dc865243f2849c13a40ef1652a00cf354d3e026cbeb",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2268,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-40-8.png",
+      "repository": "mote-cursors",
+      "sha256": "33fe5bd84b90d2a2dbc5b3a5735b367eee7b2c61848a387ba7ce12353030248f",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2226,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-40-9.png",
+      "repository": "mote-cursors",
+      "sha256": "0a27fa67c5a014fdda33c169c0c929d574fd568ee7e23a4e9bcfbca201a927a9",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2792,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-48-0.png",
+      "repository": "mote-cursors",
+      "sha256": "f5905a459dfc62fd59c9dca57c875766cad5b26dc7d7cbdfdaa0e0902581cbd3",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2882,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-48-1.png",
+      "repository": "mote-cursors",
+      "sha256": "54821e924ba271af7adfd741fc2de1ac19cc29097b604dda8be684f1ced11c4e",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2892,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-48-10.png",
+      "repository": "mote-cursors",
+      "sha256": "f64e985de63512f1df5dfd1acfbf3bdd729c2873ebe9f4ba5fdc5149b3f56094",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2845,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-48-11.png",
+      "repository": "mote-cursors",
+      "sha256": "67981b50660a17eee1346d4ec7026eb1baf95574843dbec6543b2f869b0b6912",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2913,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-48-2.png",
+      "repository": "mote-cursors",
+      "sha256": "3787f88503d706794f1969745cd50e8f5241ee762a026e7b62999417e10915be",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2902,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-48-3.png",
+      "repository": "mote-cursors",
+      "sha256": "cc3c8919f79f7d5cbd19a1c781fa9f78d3835f9ce5461e817f9037350f197051",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2858,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-48-4.png",
+      "repository": "mote-cursors",
+      "sha256": "deb6bf73b7530ebac4738a150d9db2572f1c1e202d85c5108fe4a604a4c82c62",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2838,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-48-5.png",
+      "repository": "mote-cursors",
+      "sha256": "c3423ef4bb5908b8bbad6e892624976b9f688279ec5777115e100eaeab3015f6",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2766,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-48-6.png",
+      "repository": "mote-cursors",
+      "sha256": "eab3abf93df2909b35b5c04ade283ee458f184ff50c7f405a14aeb155b37f228",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2849,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-48-7.png",
+      "repository": "mote-cursors",
+      "sha256": "c8a80043d3a77923b40ef7683ec133ee394b949dcc04af5627897983723f9b1f",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2888,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-48-8.png",
+      "repository": "mote-cursors",
+      "sha256": "bc8ffd988387f5308a33154d6dad531fd1842b37fb061c8e885a1283d21ad005",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2817,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-48-9.png",
+      "repository": "mote-cursors",
+      "sha256": "63e1214cbdf090ed36990534fb936390e3c340ee5e578cc39d71f35a977c4ec7",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3766,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-64-0.png",
+      "repository": "mote-cursors",
+      "sha256": "089de70a5a5849c63cc241b5cee5f2d4cca64cb5544c0d374151804951a35759",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3948,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-64-1.png",
+      "repository": "mote-cursors",
+      "sha256": "50a25ddb423d215d4cd84a563d1f44f8b46dd97a3488cdee8d232adde65a884a",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3973,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-64-10.png",
+      "repository": "mote-cursors",
+      "sha256": "61b233cf7019537cccee0437c3a4f770cc9323aae4935fcb9e2e2c8b4c70bf0d",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3892,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-64-11.png",
+      "repository": "mote-cursors",
+      "sha256": "7d6addddfd752908c4df20f9e0d6ee1035b2e4ceb25d0d459e6a681d67eb9a36",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 4017,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-64-2.png",
+      "repository": "mote-cursors",
+      "sha256": "ffe270629318b2b810e229d00a831e643be8e240d76c2f4aa06ef79f5a94fccb",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 4030,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-64-3.png",
+      "repository": "mote-cursors",
+      "sha256": "b527132f6cdf9f1f4881f6bae1c3dc44f5fce65d4dc3113d49935d3f2ff2a8c8",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3984,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-64-4.png",
+      "repository": "mote-cursors",
+      "sha256": "7210b15a57fee01f7c0310563d112068c5edfa4790f07b00aadcf0de94d48528",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3915,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-64-5.png",
+      "repository": "mote-cursors",
+      "sha256": "2c87b695364b3a72c7ade6367317bd53b92d38829336bbc413a7519144105087",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3855,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-64-6.png",
+      "repository": "mote-cursors",
+      "sha256": "6ebd29baac1d4c82fbdcfa5fab7a90ba76f1e6d05ab62aba24b5a85aba6e7a02",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3920,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-64-7.png",
+      "repository": "mote-cursors",
+      "sha256": "4b6b1cda8752736dc51c1a0472a1d18b0fc22a50bdfb8d484af6e6cb59ff90ee",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3944,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-64-8.png",
+      "repository": "mote-cursors",
+      "sha256": "8637362279993ba62ac3616660fc7e930cb0a5a353be1542e5f16c7b180eaec2",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3741,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-64-9.png",
+      "repository": "mote-cursors",
+      "sha256": "319856125c67276c962eff004aad577c2335bea71149935fcecc9521aac9f737",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 5386,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-96-0.png",
+      "repository": "mote-cursors",
+      "sha256": "dfabd5996fb30a9b7033c7bf8d671661c249f33292db3f2a6c8953173010147b",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 5979,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-96-1.png",
+      "repository": "mote-cursors",
+      "sha256": "bf6429be2e811c84bfb916bdc7562e517ba84ada477aa4474b33b54dd85e8e57",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 6038,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-96-10.png",
+      "repository": "mote-cursors",
+      "sha256": "e2b64b1fa0dbb24f18634b3b76940b8e72ba94fd6422bfc8281e5e1419d083ea",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 5859,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-96-11.png",
+      "repository": "mote-cursors",
+      "sha256": "f3e56f436f99b729b22c0a76018579b9b51adb0a98fe4d36a229ef0ca5d5fbf9",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 6161,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-96-2.png",
+      "repository": "mote-cursors",
+      "sha256": "8e8f84e184e547ecd81d416b4a46069f63649b3f3565def0d65c53de6bf63ed7",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 6137,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-96-3.png",
+      "repository": "mote-cursors",
+      "sha256": "383c6a8aeffeceddd19067fd20f60486bb8e428c8ba2eeae2518ce0e8b7fd779",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 6142,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-96-4.png",
+      "repository": "mote-cursors",
+      "sha256": "b94f240b8744da6cb2c85937931e2c9d597111b5fd1183d2309e38a38a1766e9",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 6071,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-96-5.png",
+      "repository": "mote-cursors",
+      "sha256": "4d1d0e6a56c8eb45c2a93615c6e545a05c21677dcac7b86898bcfba1d610dc33",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 5838,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-96-6.png",
+      "repository": "mote-cursors",
+      "sha256": "97bfb9206dba0f1a336ce1f0b998c1637a58d814f048eb4defceea09c33ed481",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 5944,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-96-7.png",
+      "repository": "mote-cursors",
+      "sha256": "c94ee21f9f2f37e018ad86bc906610aa5261d71f18bf1c256978816844857f18",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 6044,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-96-8.png",
+      "repository": "mote-cursors",
+      "sha256": "c17d7247667dce04c3aee7aece5274537d6202e9b3be34ac43f376ab690a7aba",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 5240,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/progress-96-9.png",
+      "repository": "mote-cursors",
+      "sha256": "f2c466dbf3b2c2312d9cb96df2fe9ad32e7b855e760de555adeecb03d321d691",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 377,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/text-24-0.png",
+      "repository": "mote-cursors",
+      "sha256": "b400a4dda2e5a5ba5548ece90b3edc70899ee2634ab1227ba6265c15488320fe",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 318,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/text-32-0.png",
+      "repository": "mote-cursors",
+      "sha256": "8edf7db1127de9a84c0395db4566bd04b50a32974a3f0a6f7352935c4c1d3935",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 514,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/text-40-0.png",
+      "repository": "mote-cursors",
+      "sha256": "28586ecace108e0216162e16694afe6979ef9fe05731854e65512ffa9f32ab52",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 577,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/text-48-0.png",
+      "repository": "mote-cursors",
+      "sha256": "7facf7f04f59ecbcdd6c3db6bb2c47022a46fe9a00363a3b142f18d591a8973d",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 611,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/text-64-0.png",
+      "repository": "mote-cursors",
+      "sha256": "6ef8afb1c3fb415a23e17e03845d2c5b1371cffe15b4c50564bbc1d99ba47715",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 809,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/text-96-0.png",
+      "repository": "mote-cursors",
+      "sha256": "0765aa49ed0449c0d6f68cc72e3cfee1ce0cd04227d056037a6f731452acb10d",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1068,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-24-0.png",
+      "repository": "mote-cursors",
+      "sha256": "bbcedc45e2d22fe04f9de2ac0a0da96cbc17e9fb25b06df05097e98866dfb017",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1356,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-24-1.png",
+      "repository": "mote-cursors",
+      "sha256": "f0c09c8b5f1f8af0d41e754c60e24284738806180a3addaa26fbd4cebd29fabf",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1337,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-24-10.png",
+      "repository": "mote-cursors",
+      "sha256": "fdc793d9e294569666b1d58055ba0d2e350d3536957ae0cbdbe82774a5710a8e",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1304,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-24-11.png",
+      "repository": "mote-cursors",
+      "sha256": "51da057cb89e2c23d658a656ddae3cef8f6e3534adb90886ae7466c7e801bd5b",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1339,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-24-2.png",
+      "repository": "mote-cursors",
+      "sha256": "e089844ff66f1c4a27b926d3a5426da8daf259076638f45b57e8b4cf00ac193f",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1371,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-24-3.png",
+      "repository": "mote-cursors",
+      "sha256": "006a4f91d7d0b0ef34e5215d6758d72e7d3df1342141522f9b3969dfd6c2a1c5",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1360,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-24-4.png",
+      "repository": "mote-cursors",
+      "sha256": "912976f5089fca4976d7788467d74e0a4ee4c3d58ce2bf2d0de8070697af273d",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1337,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-24-5.png",
+      "repository": "mote-cursors",
+      "sha256": "ec4d1d7757abbc73fa9439a1300f62766a3894357a04fcc98d25ec8d1e3efdc5",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1278,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-24-6.png",
+      "repository": "mote-cursors",
+      "sha256": "f5d1c696550787cc4c71c842e7b17a72380e53b285c9dafc340aba3cf3788455",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1317,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-24-7.png",
+      "repository": "mote-cursors",
+      "sha256": "c7591006ea6c56d47c6dca4eb8e0b3c7ae6beeea5a70f6c80e44354bc1019466",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1310,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-24-8.png",
+      "repository": "mote-cursors",
+      "sha256": "18de2aa928a2decbace5d197d2ff4e2e74aa4665117c3bf376d50abd9135a71f",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1189,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-24-9.png",
+      "repository": "mote-cursors",
+      "sha256": "d61c5df135329f45db244f217dde0fb78a193a680797591633333f6169546f87",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1367,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-32-0.png",
+      "repository": "mote-cursors",
+      "sha256": "59df127c15382984333d3096908755504ff778fb2e25491e338ed05e8b5c44d3",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1963,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-32-1.png",
+      "repository": "mote-cursors",
+      "sha256": "70568aae6ecab0a984522ee054c540c4b6d3bfd9d8f57125b1121e40ca0e5bf3",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1961,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-32-10.png",
+      "repository": "mote-cursors",
+      "sha256": "cb5211663306bff5596cfd1a1c9a8cce311dd7f4491bc9f4cc8093aa483dbbd7",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1921,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-32-11.png",
+      "repository": "mote-cursors",
+      "sha256": "bb9bb6fad54883cf01245d0ca8dd427fd2a4b0d9bb643d16f188cf354a4c99dd",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2000,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-32-2.png",
+      "repository": "mote-cursors",
+      "sha256": "922c9b25c64a0e091c0d98b17cf363b62ba648e84019ce30e2eb130cdd854f6b",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1987,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-32-3.png",
+      "repository": "mote-cursors",
+      "sha256": "051b99eca360273684fec2dd06cf5c97ff17120c661cdaf71f5c6c3e2e73c451",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1980,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-32-4.png",
+      "repository": "mote-cursors",
+      "sha256": "1a03f4ccc7ee9b9eaceb8b8d52ec716fe8f197fc83d44675f774829beb29e2c6",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1921,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-32-5.png",
+      "repository": "mote-cursors",
+      "sha256": "4a0841fddcc59488ecb70a844f8dd1a4dc81af8e24f95b49b599cb9d5b07e370",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1838,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-32-6.png",
+      "repository": "mote-cursors",
+      "sha256": "2075a7c48dc623e5f24d9efc38ed7c10568a0c3791666f600711c5fa92fab461",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1913,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-32-7.png",
+      "repository": "mote-cursors",
+      "sha256": "01ffb6529ee8db3881608c46252479f2b804bb5a2887c40f59bc29c514f99f94",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1917,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-32-8.png",
+      "repository": "mote-cursors",
+      "sha256": "104b767d4a99793bab3143d3dc9609507978210dc67486e8bd7329fe7fbfc022",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1626,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-32-9.png",
+      "repository": "mote-cursors",
+      "sha256": "2b1bced76d742a1d7f6709c1dd39f2026a944c4fd43f4429a3827095e895c0fa",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1863,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-40-0.png",
+      "repository": "mote-cursors",
+      "sha256": "10844946d1d6b3b1cc97e9f645a1b93a63ca00704ede1787b25e378fc8a92f17",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2665,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-40-1.png",
+      "repository": "mote-cursors",
+      "sha256": "65a246c3f03fed8e4ae532a4dc22d43eeaeb91bb9753a77230b6f4a77cd35044",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2646,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-40-10.png",
+      "repository": "mote-cursors",
+      "sha256": "fd78c1a82a4a688fba8e535beefbace136ebd77eeeb5eca7ac45c0e45d0ae003",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2493,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-40-11.png",
+      "repository": "mote-cursors",
+      "sha256": "c1cc7284bf9fa12dbe35762e431a3bc491b5c7c2c3c4b50e2280ed083630a61a",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2718,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-40-2.png",
+      "repository": "mote-cursors",
+      "sha256": "06ba27624a25caa6ed7bbdaa0de6bb910174d2f4ab367b5e08c27165e5fab182",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2678,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-40-3.png",
+      "repository": "mote-cursors",
+      "sha256": "32eb8183e60090ab90e0c0392e49e9a09cf28f92a9b2d8067de08afe342f5c60",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2627,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-40-4.png",
+      "repository": "mote-cursors",
+      "sha256": "e8dbe7152520928fd79a5b56b098fa8cd1434bfd225c965ab76564c720cbd72c",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2558,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-40-5.png",
+      "repository": "mote-cursors",
+      "sha256": "a9b6112a251cf23210479518fd745869444ed10171bb1ecd69ad380eb6142cc6",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2445,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-40-6.png",
+      "repository": "mote-cursors",
+      "sha256": "d3c8b9e5b8a4797b0a6abcc0b46b3fa9cf6605483fd3f97b0f6b58379fd50f0b",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2510,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-40-7.png",
+      "repository": "mote-cursors",
+      "sha256": "183c0070f35d6709bf51d701b79a8c903b14a148a2ec013dc02eaf5c69839c71",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2590,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-40-8.png",
+      "repository": "mote-cursors",
+      "sha256": "e7c01cba43d795ad255bfd7827e207b7b1ebc74234b34ca140b897f87e2ec891",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2122,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-40-9.png",
+      "repository": "mote-cursors",
+      "sha256": "229bd891daba24f5737925d36ac24e069143efb9461d2c3c9c17760a9fee2911",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2165,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-48-0.png",
+      "repository": "mote-cursors",
+      "sha256": "d8272789d80532cac00df395dbf34f62dcf6ad1d8718a57197aa4716d1305686",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3315,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-48-1.png",
+      "repository": "mote-cursors",
+      "sha256": "0821c076dc8ffe2068180731c8229aacc5e8c3e4b1f8560bec5c26db02dfd877",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3329,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-48-10.png",
+      "repository": "mote-cursors",
+      "sha256": "416018c9a5799ae9880e5ae8ed7b1428795db932d9a46af191291ada9373b8a0",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3207,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-48-11.png",
+      "repository": "mote-cursors",
+      "sha256": "4f317647156db647b64b22f33b72d128c938dbbeb39e0d924b57eac1a21b8a2f",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3413,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-48-2.png",
+      "repository": "mote-cursors",
+      "sha256": "d553f5737be15d76b64b9485c5eedc50c761684ad3b3ea9f980cf5931698876d",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3347,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-48-3.png",
+      "repository": "mote-cursors",
+      "sha256": "a949bfbca9d3a88107dddbf692a0dcc5e083b10e1400474ab9cf33dc781d816d",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3401,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-48-4.png",
+      "repository": "mote-cursors",
+      "sha256": "7197122ab3877d9bab62c3c6f4993af00e4de5c8c06ade6d45c09b2b3f96fab3",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3196,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-48-5.png",
+      "repository": "mote-cursors",
+      "sha256": "85b9a3b1b0f42a4ac7e6c7f229ed1a94a168564354a874543cbb11d5a6396bf4",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3040,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-48-6.png",
+      "repository": "mote-cursors",
+      "sha256": "4751b2e5c0c3ac2054071b1b87ec92efb701d98aa2919bb1cb03c4dfb91b0c24",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3180,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-48-7.png",
+      "repository": "mote-cursors",
+      "sha256": "bdf3d769c78a3134b040729d3074a255e3455a2c6dd3747bad14cae10e69cec2",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3276,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-48-8.png",
+      "repository": "mote-cursors",
+      "sha256": "8da35e349ef87d0871946a55d1c4881d818a3855e1c757231a275e5f44fefbc9",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2647,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-48-9.png",
+      "repository": "mote-cursors",
+      "sha256": "154d6f532935a0c3e0ea5ad0e24f6e51021031b5839b4d21ea6d5dea66d2c176",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2678,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-64-0.png",
+      "repository": "mote-cursors",
+      "sha256": "62895e35453110ee03fa0224753b2a007722b9ce76141ddea73cc1bbcfbaf188",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 4813,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-64-1.png",
+      "repository": "mote-cursors",
+      "sha256": "663a5040778732c786494e4bdfb4d1ea49c69dc9c17161536d0538de8ee15bff",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 4741,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-64-10.png",
+      "repository": "mote-cursors",
+      "sha256": "6b6b4f677310c46a029a52d718bbe13900259cd709a0cd9da4f8253da7497be9",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 4504,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-64-11.png",
+      "repository": "mote-cursors",
+      "sha256": "d18ee8beca1cfe344b9342a88d9b5c2f8769fcd3f6e40b3643186813edc2533b",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 4948,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-64-2.png",
+      "repository": "mote-cursors",
+      "sha256": "a349943ba5f3530612a6dec15ca8de6efd98c8364fde7428e8f7f61909cdac70",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 4749,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-64-3.png",
+      "repository": "mote-cursors",
+      "sha256": "2712a6563c69ebc0381db74376b78a75d049a28fbb33b4d2d0cfce2419cde513",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 4823,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-64-4.png",
+      "repository": "mote-cursors",
+      "sha256": "1c49a694a10aeb20fa8bba8c7025ff3b663023d5c0239fae04bbdecfd20575b0",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 4655,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-64-5.png",
+      "repository": "mote-cursors",
+      "sha256": "402f9e6093269e01e69ec59b32dc718f32619c88ef91414b3ef34c5ec74af36c",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 4373,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-64-6.png",
+      "repository": "mote-cursors",
+      "sha256": "7be49ee1cfb648453d7a7552f2dda226cc029971b27dbe6bdaa71ec01a0cd173",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 4547,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-64-7.png",
+      "repository": "mote-cursors",
+      "sha256": "2802117993f811f23c1956820e5121b31d02b24bf5b419aa9aaa5894c07fff68",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 4712,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-64-8.png",
+      "repository": "mote-cursors",
+      "sha256": "b58dd70446173d3dbae909e39b6c47dcade4aede3ec8d6bd7cf5d16f3b9e3fd4",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3463,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-64-9.png",
+      "repository": "mote-cursors",
+      "sha256": "e4ca21eda0255da9c9103a31f1b114fa4ba8124c3ff454231613201328605542",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3953,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-96-0.png",
+      "repository": "mote-cursors",
+      "sha256": "fe29f33e37fe5f3df3b6602bcba57c18661a490c2213f9670c359d0a081f7128",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 7604,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-96-1.png",
+      "repository": "mote-cursors",
+      "sha256": "72d3b83f72c08864a23540c4e7dc586346c23b844c61a7e7f4dd124917b176b6",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 7514,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-96-10.png",
+      "repository": "mote-cursors",
+      "sha256": "207c496e0d913dc6e11cf97daa348cc9e096e6cc66cc69348d791a48c13a1597",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 6863,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-96-11.png",
+      "repository": "mote-cursors",
+      "sha256": "cbb4e0d67f7798de0751434d8c0d9adf0c44ec5c584a01b7b47945cce317a912",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 7851,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-96-2.png",
+      "repository": "mote-cursors",
+      "sha256": "d896f4134e8c08ee3275fd408635ce09fcfae77aa8161233015d213358520919",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 7422,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-96-3.png",
+      "repository": "mote-cursors",
+      "sha256": "8e60c3a79a253ffe17ef743f47ad59a2222fcb5da38d63016b1778b14234913a",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 7385,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-96-4.png",
+      "repository": "mote-cursors",
+      "sha256": "a6bf99dd0f26a6654238a01ec92a2a3254df74e3cb81c4a7a8ce43058235fa7f",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 7110,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-96-5.png",
+      "repository": "mote-cursors",
+      "sha256": "d6623e663251aba7fcfb8e3dcfc6c86bad6028b88b97533be8e13019cc5d5525",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 6515,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-96-6.png",
+      "repository": "mote-cursors",
+      "sha256": "5844d9114280ff01eb8033c9633f02a28c2d9ed070ceff2c6d0d63ea43690077",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 6892,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-96-7.png",
+      "repository": "mote-cursors",
+      "sha256": "7a06b6eeb134f26832152288330441bad7dbb2d5d1eb30a98dad2f7c667f1e7c",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 7334,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-96-8.png",
+      "repository": "mote-cursors",
+      "sha256": "a210a9efadab6b2437c0c16d4cff8f47276d03d62ea9335524e5513abc98ffda",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 4622,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/frames/wait-96-9.png",
+      "repository": "mote-cursors",
+      "sha256": "fe2317b6fcca143f64271329db145e6e175347a194f43668f6b43561a5b901d5",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 192,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/add-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "40715fbea7330d7e9ddfcb651cab330ef1597e4eb65b829a5595edff06d45684",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 198,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/back-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "9e379c2e0dc364016b97a72e98f5bcbebc016a0b5f71babf13c720f27a913694",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 221,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/battery-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "e619952899fb6fc453dadf732d4b0d898fb1ca079ef49da0106c40d1deb03567",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 217,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/bell-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "31914fee58fbfd810db3ca0645d942545eb993220f648f3366fc1e5d8d76aecf",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 205,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/bluetooth-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "8f560486459412eb8eec1dc20314cc9001af7f0b1eb24a4a13a7a0ac2ba619e0",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 192,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/check-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "dbdb79176eb2cc387cf9a3fbc1d3702ff15e4b14d15d253dc283bff7319b97e3",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 198,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/close-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "a8c7dae7b681c9265194d6c5f04731871fc8a13bf2c8e2b948d9619c85146909",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 205,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/copy-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "dac500013c64faedcbbfcefbbf2d366f43a48e4bc24f5bb1b9ccf1592d1bcf63",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 207,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/display-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "633467f3c241e5f968978f8e55e13f22992030d3416876c5f8102f055104984a",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 213,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/download-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "c62e4b9af19db70649fd3661bb929a72fb62607097b92d0e7da1ca8fcd05ee3b",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 204,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/folder-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "a2ee03d220316381dc52902167f8550420f1d5e2742b808e3a295d50e1f554dc",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 199,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/forward-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "7a542f6791bf2fed0430872eb32d552d695c20ce7534870116436f13d6b59009",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 216,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/home-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "c17d3473a38750b548ee7a80c60568ec3c1949f388c5065e97c04764d5ca0acd",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 217,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/lock-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "fdea522313fdec1e03f4ad1ac553a25f2da79a8b2c9e790f4e615a5a87d667e2",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 200,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/menu-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "adae0ec8837ca66513eec41cf6eff8b9b2cc4251bdaca102ef8369b3131202b5",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 278,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/mote-archive.svg",
+      "repository": "mote-design",
+      "sha256": "5081362a65f1dc245ea7d746ef43f3e613d4f6155f8e997d6b573b64ee905dd3",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 237,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/mote-browser.svg",
+      "repository": "mote-design",
+      "sha256": "99d423dfdfbe18767327ee493f3300bb1d47fe3f34b39df8dd91eb9134314c1f",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 329,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/mote-calendar.svg",
+      "repository": "mote-design",
+      "sha256": "fd8bd5b376a5d1ee7c704677d40082e5225e605a179cf647337c71f2474bb614",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 285,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/mote-clock.svg",
+      "repository": "mote-design",
+      "sha256": "89f189efd61fbb3805d35d5338d1d77394d53dbf3b53153437a0cdb90abf0006",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 362,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/mote-code.svg",
+      "repository": "mote-design",
+      "sha256": "91dcc10baef783861ba1be16b83c46238c0f4cda498d649d6bf9d1d62aa796c1",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 235,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/mote-download.svg",
+      "repository": "mote-design",
+      "sha256": "9d87fea6eb68d725cb89bf04c4afc8d815f0d5a5481082cddc8a0933525ccd9c",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 283,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/mote-editor.svg",
+      "repository": "mote-design",
+      "sha256": "78aa56891f79eec0f9368c2102a2ce02f298756d2f3546afd54be4927b4ae1e7",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 286,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/mote-files.svg",
+      "repository": "mote-design",
+      "sha256": "fcb880e2d8cd920ed888931754a63d5265247a6f266fd54def56901bd73df56f",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 250,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/mote-mail.svg",
+      "repository": "mote-design",
+      "sha256": "d98c959b7adcc824b99406c228ec03052b03631fc8cbe9f6ab48dc948e3a7afb",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 304,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/mote-music.svg",
+      "repository": "mote-design",
+      "sha256": "4bb6a7ecaa3593c1a72f2088a9f10818d7429c964009b3bbf0313a84a09480bf",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 285,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/mote-photos.svg",
+      "repository": "mote-design",
+      "sha256": "7e3c07baa51c89e00df89b9b9e39e72439c77851f993d7ca70c24346110060a2",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 359,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/mote-settings.svg",
+      "repository": "mote-design",
+      "sha256": "d2c7e218012156b1983b636e680ddb32b876de40fddb08b072403624951580d9",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 441,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/mote-store.svg",
+      "repository": "mote-design",
+      "sha256": "8c9880abdc52b0bc9b410598ae62d33ecf280747a64aff5746c83398c5e1c7a3",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 434,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/mote-terminal.svg",
+      "repository": "mote-design",
+      "sha256": "76bd0f0b08dca6c5d64b2a6615ef3fd114a2ec1c4aa19aa8512d21ece1c3935a",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 226,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/mote-trash.svg",
+      "repository": "mote-design",
+      "sha256": "1d4a06abf3406639a17182c51a80ee98f387af70c6b990cf0961ddb3325b42bd",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 197,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/mote-video.svg",
+      "repository": "mote-design",
+      "sha256": "2b218bfd6dc3ecf2f703bf9935430ab913b4a7876185bfd450f188fd184b2e00",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 221,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/mute-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "431583e7d614838c8cd0b3458223c7e155430dacd6c2d161783b6b1c6a903d3e",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 193,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/pause-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "8ba4b1d9e7cd3996694a6c3361c13dcaa7659bf06044c3893b20a83dde957baf",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 193,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/play-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "beb5c08b42e19623f181bb509f9386672d83865054ad25a460effced83234346",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 216,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/power-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "3218322a78d8a9faad2baf106faaf1ec9aef9a792a1f9138256f246cd3381d5d",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 223,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/refresh-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "761d1f587e8eb29ef8c0315686c424e3f3cba830ec4691df0f95c62e3fc935de",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 219,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/search-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "4c9ff521bcb0618d68d4cd67e0f8e6d7f5ec47c4c9c417c711a2dc0246570016",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 222,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/trash-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "e13631f20860cbda306a729106b87f21612c622a0a52ad69032cedd8e8ad93fc",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 231,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/volume-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "c6a46da968d159aa9b505ed8436c0ae24ed6ea181c2fda2f8db3e251cd5d4dc7",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 233,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "assets/icons/wifi-symbolic.svg",
+      "repository": "mote-design",
+      "sha256": "fe30282588f7100bd7a85fc37ff0dd8d8171e8e519866aaa5a0c2e2c8ba293bd",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2273295,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": true,
+      "path": "assets/wallpapers/flare.png",
+      "repository": "mote-design",
+      "sha256": "5315786c30273d9067dda53b6949bb6d6c8ed307932316e2fe98e2a63c2ac9a6",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 343242,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": true,
+      "path": "assets/wallpapers/frost.png",
+      "repository": "mote-design",
+      "sha256": "2b8e95759a88ccc5709da0381d0ee730bd5e3be4e331f87ce4c1457e86506653",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2172237,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": true,
+      "path": "assets/wallpapers/glacier.png",
+      "repository": "mote-design",
+      "sha256": "20d8c3d284174cc1683c79c5909706ed03f55b1f215e6ad8851c0cfca253e144",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 400153,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": true,
+      "path": "assets/wallpapers/linen.png",
+      "repository": "mote-design",
+      "sha256": "46554aad4367d950a0b56ee11be9275892d3f2f35ebc149530d4252e599462fb",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 386133,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": true,
+      "path": "assets/wallpapers/mist.png",
+      "repository": "mote-design",
+      "sha256": "a9c7a205e6f7b92a785dfdb9d417244efd91a990cbe0b8cb1f784c243f9dd287",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2374502,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": true,
+      "path": "assets/wallpapers/prism.png",
+      "repository": "mote-design",
+      "sha256": "42066eda3b52fa0fb7c8bad18d6cbd9a55c6365b7faadc2ce06848c4ba360248",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 110192,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "build/next/Mote-Crystal.cape",
+      "repository": "mote-design",
+      "sha256": "35e38bd385074c670e9ff9d68dcf37c64a36a20c9bd866606c1b5ea1c49da3b4",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 6924,
+      "kind": "font",
+      "license_files_available_in_repo": true,
+      "path": "build/next/MoteDisplay-Regular.ttf",
+      "repository": "mote-design",
+      "sha256": "84f0e9482af80320d0f5dc6c59ab6c2474f3c1ef6f82465525c914ae8907d953",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 221,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "branding/crystal/battery-symbolic.svg",
+      "repository": "mote-desktop",
+      "sha256": "e619952899fb6fc453dadf732d4b0d898fb1ca079ef49da0106c40d1deb03567",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 286,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "branding/crystal/mote-files.svg",
+      "repository": "mote-desktop",
+      "sha256": "fcb880e2d8cd920ed888931754a63d5265247a6f266fd54def56901bd73df56f",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 359,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "branding/crystal/mote-settings.svg",
+      "repository": "mote-desktop",
+      "sha256": "d2c7e218012156b1983b636e680ddb32b876de40fddb08b072403624951580d9",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 441,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "branding/crystal/mote-store.svg",
+      "repository": "mote-desktop",
+      "sha256": "8c9880abdc52b0bc9b410598ae62d33ecf280747a64aff5746c83398c5e1c7a3",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 434,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "branding/crystal/mote-terminal.svg",
+      "repository": "mote-desktop",
+      "sha256": "76bd0f0b08dca6c5d64b2a6615ef3fd114a2ec1c4aa19aa8512d21ece1c3935a",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 219,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "branding/crystal/search-symbolic.svg",
+      "repository": "mote-desktop",
+      "sha256": "4c9ff521bcb0618d68d4cd67e0f8e6d7f5ec47c4c9c417c711a2dc0246570016",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 231,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "branding/crystal/volume-symbolic.svg",
+      "repository": "mote-desktop",
+      "sha256": "c6a46da968d159aa9b505ed8436c0ae24ed6ea181c2fda2f8db3e251cd5d4dc7",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 233,
+      "kind": "cursor",
+      "license_files_available_in_repo": true,
+      "path": "branding/crystal/wifi-symbolic.svg",
+      "repository": "mote-desktop",
+      "sha256": "fe30282588f7100bd7a85fc37ff0dd8d8171e8e519866aaa5a0c2e2c8ba293bd",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 5252,
+      "kind": "font",
+      "license_files_available_in_repo": true,
+      "path": "branding/display/MoteDisplay-Regular.ttf",
+      "repository": "mote-desktop",
+      "sha256": "2066d18a4dc85546ec93f4fe44e4681d04a0c4bd7ad063d8e7dad78e7b36022c",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 249,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "branding/icons/mote-logo-symbolic.svg",
+      "repository": "mote-desktop",
+      "sha256": "8c05e134dfa71efe2373233090635b6b72681b39d16936bffb2b2674c325b337",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 249,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "branding/icons/mote-logo-white.svg",
+      "repository": "mote-desktop",
+      "sha256": "31e83305af004067920bc9d064e59377a9b10987c698b8ab6115ff61b482c22f",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 249,
+      "kind": "icon",
+      "license_files_available_in_repo": true,
+      "path": "branding/icons/mote-logo.svg",
+      "repository": "mote-desktop",
+      "sha256": "6f3f1c5280284a6f6a9a4618229220ba766cd10eec45c9e2a8c91d828eb670f4",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3810,
+      "kind": "image-or-artwork",
+      "license_files_available_in_repo": true,
+      "path": "branding/previews/mote-dark.png",
+      "repository": "mote-desktop",
+      "sha256": "9bc0ba1715107593d10b8c9d66e24edcb048180ec729b416523b0fd0d99bbbce",
+      "source_class": "derived-or-preview"
+    },
+    {
+      "bytes": 5744,
+      "kind": "image-or-artwork",
+      "license_files_available_in_repo": true,
+      "path": "branding/previews/mote-logo.png",
+      "repository": "mote-desktop",
+      "sha256": "77bf6cfc370ba3e845100199532cc8d72c0ff043887161b63c4e4cb2cd9cb9c1",
+      "source_class": "derived-or-preview"
+    },
+    {
+      "bytes": 1739,
+      "kind": "boot-theme",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-plymouth/mote-accent-tr.png",
+      "repository": "mote-desktop",
+      "sha256": "982f18b2e329a674c7485d8683515451ab0b063f8bf65d95bf89d657dc31a45f",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1734,
+      "kind": "boot-theme",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-plymouth/mote-box.png",
+      "repository": "mote-desktop",
+      "sha256": "64cba3a833dfc75b1771c87af9104e5da7f862ddf2df3ff67b3c4fea4570506e",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 94,
+      "kind": "boot-theme",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-plymouth/mote-bullet.png",
+      "repository": "mote-desktop",
+      "sha256": "39337146362989ad1d1824207b775f3bcdc31f4f2e2e8057d265f26a10c219c9",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 109,
+      "kind": "boot-theme",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-plymouth/mote-cell-active.png",
+      "repository": "mote-desktop",
+      "sha256": "46c47f4363148e73e8ec3504cb59eaa06d0200c4389c38fb5fc5284e7c1536ae",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 195,
+      "kind": "boot-theme",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-plymouth/mote-cell.png",
+      "repository": "mote-desktop",
+      "sha256": "e19ff0f888d024f7687f5260cb3121071028b570cfd5d97a9760f4a5803bbc1c",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 394,
+      "kind": "boot-theme",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-plymouth/mote-corner-br.png",
+      "repository": "mote-desktop",
+      "sha256": "04b330fd89ea96f14963611f1ae79e4ebc1feb09d757e4852903ddfa76347767",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 418,
+      "kind": "boot-theme",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-plymouth/mote-corner-tl.png",
+      "repository": "mote-desktop",
+      "sha256": "02ab1b44e667a56f1a337eda27221350a696008f83cb05fc654ceaf067384f1b",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 542,
+      "kind": "boot-theme",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-plymouth/mote-entry.png",
+      "repository": "mote-desktop",
+      "sha256": "5e4962e2bc6d36e83ea6d465c9120e54545512b5a99c846a73200c39203d1c5f",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 99,
+      "kind": "boot-theme",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-plymouth/mote-fill.png",
+      "repository": "mote-desktop",
+      "sha256": "a8c59bdfb79052871b3a5e18855db3d6226943a0b5757e54fe5ac0bee6c25d06",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 2049,
+      "kind": "boot-theme",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-plymouth/mote-label.png",
+      "repository": "mote-desktop",
+      "sha256": "afd1f0b0681764e86b949ab83c3e0667a1bdecf4ae4924621eb36363b483cc20",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 78,
+      "kind": "boot-theme",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-plymouth/mote-line.png",
+      "repository": "mote-desktop",
+      "sha256": "79bc419d8f0e0c063b600f7bfa998871b52e195b5d5123a53dd437450e4449a2",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 1457,
+      "kind": "boot-theme",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-plymouth/mote-lock.png",
+      "repository": "mote-desktop",
+      "sha256": "46dffe78d6425704615ffa5a922504e5bd209020c65c35daf0719141ba5d4619",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 3825,
+      "kind": "boot-theme",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-plymouth/mote-mark.png",
+      "repository": "mote-desktop",
+      "sha256": "23e82d6b1a9b2838ccbf7a8b7e637f8be4d8561c77717c35cae567d073e2d926",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 98,
+      "kind": "boot-theme",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-plymouth/mote-track.png",
+      "repository": "mote-desktop",
+      "sha256": "54ec7d9ce95c2b6b583c5cfd917f30d854b3e6c2282233a29a6cc3e5d1750038",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 6955,
+      "kind": "boot-theme",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-plymouth/mote-wordmark.png",
+      "repository": "mote-desktop",
+      "sha256": "9fcbc319b629b301b4a2eca06e739105b61932ed7d0cb6d56700b777f8441dc7",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 26573,
+      "kind": "boot-theme",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-plymouth/preview.png",
+      "repository": "mote-desktop",
+      "sha256": "1eaef496677e8972c40773174fc40607d22868e9234364226ecda662597bbf5e",
+      "source_class": "derived-or-preview"
+    },
+    {
+      "bytes": 2383,
+      "kind": "image-or-artwork",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-session/mote-grid.svg",
+      "repository": "mote-desktop",
+      "sha256": "5cdc160a3ef4091cbebc46c6d56ec7d69dc84a836307562b87b80ae183b903f4",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 793517,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-session/wallpaper-flare.png",
+      "repository": "mote-desktop",
+      "sha256": "b64e950f1f59efcd1226c178c725619f3adea2bb096ca57487930d5a00a48a1b",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 238231,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-session/wallpaper-frost.png",
+      "repository": "mote-desktop",
+      "sha256": "40d6f662b3979970bcd67a86cdb58cd46cbf2e62a67f92805125588db248a030",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 747078,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-session/wallpaper-glacier.png",
+      "repository": "mote-desktop",
+      "sha256": "6a1b301c1ee4a927712e29c8a6a0885292b95b40d3446b1b4d32fddccc0faf08",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 263901,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-session/wallpaper-linen.png",
+      "repository": "mote-desktop",
+      "sha256": "aea8c3d31b4b869c17e107027402a42e0a447143aa95984275ef9a218ec050ba",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 260262,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-session/wallpaper-mist.png",
+      "repository": "mote-desktop",
+      "sha256": "a0c332ffa802aeac86810dfb6f44ff32485bf7c2342a64a61d03a3ae2f41fddd",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 792371,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": true,
+      "path": "packages/mote-session/wallpaper-prism.png",
+      "repository": "mote-desktop",
+      "sha256": "38ee1155b0102c23f1fed6654ceea8e041079aa3cc08d927e7339c5b57ec3318",
+      "source_class": "candidate-master-or-source"
+    },
+    {
+      "bytes": 25294,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": false,
+      "path": "ember-small.png",
+      "repository": "mote-wallpapers-previous",
+      "sha256": "f200c093f466a97711958ae14832835ca62379987f9fcd6f463e77b4f748e4a8",
+      "source_class": "historical-previous"
+    },
+    {
+      "bytes": 401235,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": false,
+      "path": "ember.png",
+      "repository": "mote-wallpapers-previous",
+      "sha256": "97fe64516c409a19f85c70a570ffaac331b49b1c29c1e61612d2d1b311989163",
+      "source_class": "historical-previous"
+    },
+    {
+      "bytes": 40014,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": false,
+      "path": "fjord-small.png",
+      "repository": "mote-wallpapers-previous",
+      "sha256": "79bdeba1c77401cd43408578e99a9f55fbbd3f510baf97afce9cff83eebc5ba9",
+      "source_class": "historical-previous"
+    },
+    {
+      "bytes": 583101,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": false,
+      "path": "fjord.png",
+      "repository": "mote-wallpapers-previous",
+      "sha256": "f48599863dd1272a9cec33da9c793b7720e8d8c7c5fb7c42e31cb607f2c3ceeb",
+      "source_class": "historical-previous"
+    },
+    {
+      "bytes": 97141,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": false,
+      "path": "iris-small.png",
+      "repository": "mote-wallpapers-previous",
+      "sha256": "4666dc49f3c972fa98fdcdfe7a3edcdff98ef5c3b33fe01917a5c61b172a717e",
+      "source_class": "historical-previous"
+    },
+    {
+      "bytes": 2352159,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": false,
+      "path": "iris.png",
+      "repository": "mote-wallpapers-previous",
+      "sha256": "8b551bc92dd4b407ca5c4420d16ecc681f80744270816152ca1d5f53bb400654",
+      "source_class": "historical-previous"
+    },
+    {
+      "bytes": 14390,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": false,
+      "path": "iris.svg",
+      "repository": "mote-wallpapers-previous",
+      "sha256": "1bcfb6cb4452ed82034bc21c8391bd070d2481dc32a4706173d400cc6e1a752a",
+      "source_class": "historical-previous"
+    },
+    {
+      "bytes": 42733,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": false,
+      "path": "lunar-small.png",
+      "repository": "mote-wallpapers-previous",
+      "sha256": "47c2e35ed718c4ba0d85dc47225091453623050eac62ec06a9c5eaa8ee287ab0",
+      "source_class": "historical-previous"
+    },
+    {
+      "bytes": 565927,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": false,
+      "path": "lunar.png",
+      "repository": "mote-wallpapers-previous",
+      "sha256": "cd0f77c653a00a36e0e2b696b11a98401142fac673be5e51114a920c4aaec037",
+      "source_class": "historical-previous"
+    },
+    {
+      "bytes": 106091,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": false,
+      "path": "solar-small.png",
+      "repository": "mote-wallpapers-previous",
+      "sha256": "b6af96d03aed63892c62758185c237a200ed0f1b875e40f4f970b715dd207549",
+      "source_class": "historical-previous"
+    },
+    {
+      "bytes": 2362728,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": false,
+      "path": "solar.png",
+      "repository": "mote-wallpapers-previous",
+      "sha256": "5694f6807fa31ea70578800bc518cc6bb0c1b9c36b5813d08861908494230739",
+      "source_class": "historical-previous"
+    },
+    {
+      "bytes": 10463,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": false,
+      "path": "solar.svg",
+      "repository": "mote-wallpapers-previous",
+      "sha256": "2046ef1febb6e8ffd2231a8675048be27361dd04ecdfc29a7d1e8cfbed87bab9",
+      "source_class": "historical-previous"
+    },
+    {
+      "bytes": 91980,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": false,
+      "path": "tide-small.png",
+      "repository": "mote-wallpapers-previous",
+      "sha256": "2d6b63900f1ef00a87255505724050eeaa78a66d957f166c89eff0161fbebb27",
+      "source_class": "historical-previous"
+    },
+    {
+      "bytes": 2389819,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": false,
+      "path": "tide.png",
+      "repository": "mote-wallpapers-previous",
+      "sha256": "40024c6e52b14bbfe55588158ac2405ba20523b295d99538968379bbfdb6f064",
+      "source_class": "historical-previous"
+    },
+    {
+      "bytes": 18236,
+      "kind": "wallpaper",
+      "license_files_available_in_repo": false,
+      "path": "tide.svg",
+      "repository": "mote-wallpapers-previous",
+      "sha256": "d5d35fc072d2a0d7896747c65e8328929305eaccff9ad27449ddf6899af2e91e",
+      "source_class": "historical-previous"
+    }
+  ],
+  "notes": [
+    "Equal content hashes do not prove equal licensing; license files and history must be reviewed per file before any master decision.",
+    "Different resolutions/derived previews are not treated as duplicates.",
+    "This report does not change source paths, packages, license terms, or release ownership."
+  ],
+  "repositories": {
+    "mote-branding": {
+      "asset_count": 19,
+      "license_files": [
+        "LICENSE",
+        "branding/MIT-legacy.txt",
+        "branding/MOTE-LICENSE.txt"
+      ],
+      "present": true
+    },
+    "mote-cursors": {
+      "asset_count": 194,
+      "license_files": [
+        "LICENSE"
+      ],
+      "present": true
+    },
+    "mote-design": {
+      "asset_count": 48,
+      "license_files": [
+        "LICENSE",
+        "licenses/FONTS.md",
+        "licenses/MIT-legacy.txt",
+        "licenses/MoteDisplaySC-LICENSE-legacy.txt",
+        "licenses/OFL-1.1.txt"
+      ],
+      "present": true
+    },
+    "mote-desktop": {
+      "asset_count": 37,
+      "license_files": [
+        "LICENSE",
+        "MOTE-LICENSE.txt",
+        "branding/MIT-legacy.txt",
+        "branding/MOTE-LICENSE.txt",
+        "components/flea/LICENSE",
+        "components/flea/THIRD-PARTY-LICENSES.txt",
+        "components/flea/crates/flea-gui/tests/fonts/LICENSE-JetBrainsMono.txt",
+        "components/flea/tests/fixtures/license-fingerprint/omi-1.0.0-LICENSE",
+        "components/flea/tests/fixtures/theme-palettes.LICENSE",
+        "components/flea/tests/license-policy.sh",
+        "components/flea/tests/third-party-licenses.py",
+        "components/flea/tests/third-party-licenses.sh",
+        "components/flea/tools/flea-third-party-licenses",
+        "components/mote-screensaver/assets/MIT-legacy.txt",
+        "design/assets/MIT-legacy.txt",
+        "design/assets/MoteDisplaySC-LICENSE-legacy.txt",
+        "packages/mote-cursors/MOTE-LICENSE.txt",
+        "packages/mote-desktop/MOTE-LICENSE.txt",
+        "packages/mote-installer/MOTE-LICENSE.txt",
+        "packages/mote-keyring/MOTE-LICENSE.txt",
+        "packages/mote-launcher/MOTE-LICENSE.txt",
+        "packages/mote-plymouth/MOTE-LICENSE.txt",
+        "packages/mote-screensaver/MIT-legacy.txt",
+        "packages/mote-screensaver/MOTE-LICENSE.txt",
+        "packages/mote-screensaver/MoteDisplaySC-LICENSE-legacy.txt",
+        "packages/mote-session/MIT-legacy.txt",
+        "packages/mote-session/MOTE-LICENSE.txt",
+        "packages/mote-settings/MOTE-LICENSE.txt",
+        "packages/mote-shell/MOTE-LICENSE.txt",
+        "packages/yay/LICENSE"
+      ],
+      "present": true
+    },
+    "mote-wallpapers-previous": {
+      "asset_count": 15,
+      "license_files": [],
+      "present": true
+    }
+  },
+  "schema": 1,
+  "scope": "ADR 0012 P0 C4 read-only asset inventory",
+  "totals": {
+    "assets": 313,
+    "cross_repo_duplicate_groups": 14,
+    "duplicate_groups": 14
+  }
+}
