@@ -864,6 +864,17 @@ sh -n packages/mote-session/mote-session.install || fail "mote-session.install s
 grep -q '^post_upgrade()' packages/mote-session/mote-session.install || fail "mote-session install scriptlet lacks post_upgrade"
 grep -q '^post_install()' packages/mote-session/mote-session.install || fail "mote-session install scriptlet lacks post_install"
 
+live_cleanup="$work/live-cleanup"
+mkdir -p "$live_cleanup/root/usr/local/share/mote-live" "$live_cleanup/root/usr/share/mote"
+printf 'live-keyring\n' > "$live_cleanup/root/usr/share/mote/offline-keyring.gpg"
+sed "s|/usr/local/share/mote-live|$live_cleanup/root/usr/local/share/mote-live|g; s|/usr/share/mote/offline-keyring.gpg|$live_cleanup/root/usr/share/mote/offline-keyring.gpg|g" \
+    packages/mote-session/mote-session.install > "$live_cleanup/install.sh"
+sh -c '. "$1"; _mote_cleanup_legacy_live_keyring' _ "$live_cleanup/install.sh"
+[ -f "$live_cleanup/root/usr/share/mote/offline-keyring.gpg" ] || fail "post_install removed the Live offline keyring"
+rmdir "$live_cleanup/root/usr/local/share/mote-live"
+sh -c '. "$1"; _mote_cleanup_legacy_live_keyring' _ "$live_cleanup/install.sh"
+[ ! -e "$live_cleanup/root/usr/share/mote/offline-keyring.gpg" ] || fail "post_install kept the legacy target offline keyring"
+
 greetd_test="$work/greetd-migration"
 mkdir -p "$greetd_test/root/usr/share/mote/config" "$greetd_test/root/etc/greetd"
 cp packages/mote-session/greetd.toml "$greetd_test/root/usr/share/mote/config/greetd.toml"

@@ -492,6 +492,9 @@ _mote_cleanup_legacy_mirror_candidates() {
 }
 
 _mote_cleanup_legacy_live_keyring() {
+    if [ -d /usr/local/share/mote-live ]; then
+        return 0
+    fi
     _mote_legacy=/usr/share/mote/offline-keyring.gpg
     [ -e "$_mote_legacy" ] || return 0
     if [ -L "$_mote_legacy" ] || [ ! -f "$_mote_legacy" ]; then
