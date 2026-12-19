@@ -1,0 +1,7 @@
+# Bash completion for mote-terminal-preview (static; no filesystem/network scan).
+_mote_terminal_preview() {
+    local cur
+    cur="${COMP_WORDS[COMP_CWORD]}"
+    COMPREPLY=( $(compgen -W "--shell bash zsh fish --plain --no-color --color --snippet --help" -- "$cur") )
+}
+complete -F _mote_terminal_preview mote-terminal-preview

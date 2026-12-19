@@ -189,12 +189,12 @@ stage_package() {
     local name=$1 src="$work/stage-src-$1" root="$work/stage-root-$1"
     mkdir -p "$src/terminal" "$root"
     cp "packages/$name/PKGBUILD" "packages/$name/MOTE-LICENSE.txt" "$src/"
-    cp -a terminal/common terminal/bash terminal/zsh terminal/fish terminal/starship terminal/mote-terminal-preview terminal/mote-terminal-config "$src/terminal/"
+    cp -a terminal/common terminal/bash terminal/zsh terminal/fish terminal/completions terminal/starship terminal/mote-terminal-preview terminal/mote-terminal-config "$src/terminal/"
     bash -c 'set -e; pkgdir=$1; startdir=$2; source "$startdir/PKGBUILD"; package' _ "$root" "$src"
 }
 stage_package mote-terminal
 term_root="$work/stage-root-mote-terminal"
-for f in "$term_root/usr/bin/mote-terminal-preview" "$term_root/usr/bin/mote-terminal-config" "$term_root/usr/share/mote/terminal/common/colors.sh" "$term_root/usr/share/mote/terminal/common/colors.fish" "$term_root/usr/share/licenses/mote-terminal/MOTE-LICENSE.txt"; do
+for f in "$term_root/usr/bin/mote-terminal-preview" "$term_root/usr/bin/mote-terminal-config" "$term_root/usr/share/mote/terminal/common/colors.sh" "$term_root/usr/share/mote/terminal/common/colors.fish" "$term_root/usr/share/bash-completion/completions/mote-terminal-config" "$term_root/usr/share/zsh/site-functions/_mote-terminal-config" "$term_root/usr/share/fish/vendor_completions.d/mote-terminal-config.fish" "$term_root/usr/share/licenses/mote-terminal/MOTE-LICENSE.txt"; do
     [ -f "$f" ] || fail "staged mote-terminal missing $f"
 done
 [ -x "$term_root/usr/bin/mote-terminal-preview" ] || fail "staged preview not executable"

@@ -96,8 +96,8 @@ for pkgdir in "$ROOT"/packages/*/; do
             cp "$ROOT/packages/$pkgname/PKGBUILD" "$ROOT/packages/$pkgname/MOTE-LICENSE.txt" "$work/"
             cp -a "$ROOT/terminal/common" "$ROOT/terminal/bash" "$ROOT/terminal/zsh" \
                 "$ROOT/terminal/fish" "$ROOT/terminal/starship" \
-                "$ROOT/terminal/mote-terminal-preview" "$ROOT/terminal/mote-terminal-config" \
-                "$work/terminal/"
+                "$ROOT/terminal/completions" "$ROOT/terminal/mote-terminal-preview" \
+                "$ROOT/terminal/mote-terminal-config" "$work/terminal/"
             sign_args=()
             if [ -n "$SIGN_KEY" ]; then
                 sign_args=(--sign --key "$SIGN_KEY")

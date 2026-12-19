@@ -9,6 +9,7 @@
 - `zsh/mote-zsh-prompt.zsh`：Zsh 原生提示符原型（在 Bash T01–T05/生命周期后进入）；同样可显式 `source`、仅交互生效、默认在 root/远程/救援/Starship 等框架下退让，保留既有 `precmd_functions`，不写用户文件、不调用外部命令。
 - `fish/mote-fish-prompt.fish` 与 `common/colors.fish`：Fish 原生提示符原型；仅替换默认嵌入式 `fish_prompt`，检测到用户自定义 `fish_prompt` 时退让；不写 universal variables/host 配置、不调用外部命令；默认 root/远程/救援/Starship 退让。
 - `mote-terminal-preview`：**只读**预览与 `--shell bash|zsh|fish` 片段输出；不修改 `~/.bashrc`/`~/.zshrc`/config.fish、不写用户文件。
+- `completions/{bash,zsh,fish}/`：`mote-terminal-config` 与 `mote-terminal-preview` 的静态补全文件；仅由 `mote-terminal` 安装、无文件系统扫描/网络/动态命令；`tests/completions` 做 Bash 补全推算与 Zsh/Fish 语法检查（未安装 Shell 时 SKIP）；Arch 五包验证见 [terminal-completions-arch-2026-12-19](../docs/evidence/terminal-completions-arch-2026-12-19/README.md)。
 - `mote-terminal-config`：非特权用户事务 CLI（`status/preview/enable/disable --shell bash|zsh|fish`）；默认仅显示 diff，`--confirm` 后才在用户 rc 追加/移除非特权受管块；写入前快照/备份（不覆盖既有 `.mote-bak*`）、保留模式、同目录原子替换、写后校验与语法/隔离启动验证；失败仅在文件仍是本次写入时恢复；块被用户修改或重复标记时拒绝写入。
 - `tests/bash-terminal`：隔离 HOME 的 Bash 原型回归（T01–T05 子集 + 只读/控制字符检查 + 可选包 staging/移除检查）。
 - `tests/zsh-terminal`：Zsh 隔离回归（无 zsh 时给出 SKIP）；覆盖非交互静默、重复 source 幂等、既有 `precmd_functions` 保留、远程/Starship 退让、控制字符净化、stub git 不调用、用户配置不变；本机 zsh 5.9.2 与一次性 Arch 构建机 zsh 5.9.2 均通过（[Arch 证据](../docs/evidence/terminal-zsh-arch-2026-12-19/README.md)）。

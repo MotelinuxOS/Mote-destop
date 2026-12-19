@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Isolated static checks for terminal CLI shell completions (single owner; no scanning/network).
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+root=$PWD
+fail() { echo "terminal-completions: FAIL: $*" >&2; exit 1; }
+for sh in bash zsh fish; do
+    for cmd in mote-terminal-config mote-terminal-preview; do
+        case "$sh" in
+            bash) f="terminal/completions/bash/$cmd" ;;
+            zsh) f="terminal/completions/zsh/_$cmd" ;;
+            fish) f="terminal/completions/fish/$cmd.fish" ;;
+        esac
+        [ -f "$f" ] || fail "missing completion file: $f"
+        if grep -Eqi 'curl|wget|find |locate |compgen.*\*|\. /|source ' "$f"; then
+            fail "completion contains forbidden scan/network/source behavior: $f"
+        fi
+    done
+done
+bash -n terminal/completions/bash/mote-terminal-config || fail "bash config completion syntax"
+bash -n terminal/completions/bash/mote-terminal-preview || fail "bash preview completion syntax"
+grep -q 'status preview enable disable' terminal/completions/bash/mote-terminal-config || fail "bash config actions missing"
+grep -q 'bash zsh fish' terminal/completions/bash/mote-terminal-config || fail "bash shell choices missing"
+# Exercise bash completion without executing the target CLI.
+out=$(bash -c '
+  COMP_WORDS=(mote-terminal-config enable --shell "")
+  COMP_CWORD=3
+  source "$1"
+  _mote_terminal_config
+  printf "%s\n" "${COMPREPLY[*]}"
+' _ "$root/terminal/completions/bash/mote-terminal-config")
+case "$out" in *bash*zsh*fish*) ;; *) fail "bash completion did not offer shells: $out" ;; esac
+out=$(bash -c '
+  COMP_WORDS=(mote-terminal-config "")
+  COMP_CWORD=1
+  source "$1"
+  _mote_terminal_config
+  printf "%s\n" "${COMPREPLY[*]}"
+' _ "$root/terminal/completions/bash/mote-terminal-config")
+case "$out" in *status*preview*enable*disable*) ;; *) fail "bash completion did not offer actions: $out" ;; esac
+if command -v zsh >/dev/null 2>&1; then
+    zsh -n terminal/completions/zsh/_mote-terminal-config || fail "zsh config completion syntax"
+    zsh -n terminal/completions/zsh/_mote-terminal-preview || fail "zsh preview completion syntax"
+    grep -q 'status preview enable disable' terminal/completions/zsh/_mote-terminal-config || fail "zsh actions missing"
+fi
+if command -v fish >/dev/null 2>&1; then
+    fish -n terminal/completions/fish/mote-terminal-config.fish || fail "fish config completion syntax"
+    fish -n terminal/completions/fish/mote-terminal-preview.fish || fail "fish preview completion syntax"
+fi
+# Package ownership: completion files are installed only by mote-terminal, single owner.
+grep -q 'terminal/completions/bash/\$cmd' packages/mote-terminal/PKGBUILD || fail "mote-terminal does not install bash completion"
+grep -q 'terminal/completions/zsh/_\$cmd' packages/mote-terminal/PKGBUILD || fail "mote-terminal does not install zsh completion"
+grep -q 'terminal/completions/fish/\$cmd.fish' packages/mote-terminal/PKGBUILD || fail "mote-terminal does not install fish completion"
+for p in packages/mote-bash-config packages/mote-zsh-config packages/mote-fish-config packages/mote-starship-config; do
+    if grep -q 'completions/' "$p/PKGBUILD"; then fail "$p also owns completion files"; fi
+done
+echo "OK: terminal completion files (bash/zsh/fish static; single owner; no scan/network)"

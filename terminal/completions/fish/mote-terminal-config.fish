@@ -1,0 +1,10 @@
+# Fish completion for mote-terminal-config (static; no filesystem/network scan).
+complete -c mote-terminal-config -f -n '__fish_use_subcommand' -a status -d 'Report managed block state'
+complete -c mote-terminal-config -f -n '__fish_use_subcommand' -a preview -d 'Show exact diff only'
+complete -c mote-terminal-config -f -n '__fish_use_subcommand' -a enable -d 'Enable managed block'
+complete -c mote-terminal-config -f -n '__fish_use_subcommand' -a disable -d 'Disable managed block'
+complete -c mote-terminal-config -n '__fish_seen_subcommand_from status preview enable disable' -l shell -x -a 'bash zsh fish' -d 'Target shell'
+complete -c mote-terminal-config -n '__fish_seen_subcommand_from preview' -l confirm -d 'Apply after reviewing diff'
+complete -c mote-terminal-config -n '__fish_seen_subcommand_from enable disable' -l confirm -d 'Apply after reviewing diff'
+complete -c mote-terminal-config -n '__fish_seen_subcommand_from enable disable' -l dry-run -d 'Show diff without writing'
+complete -c mote-terminal-config -s h -l help -d 'Show help'

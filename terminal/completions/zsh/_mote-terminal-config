@@ -1,0 +1,7 @@
+#compdef mote-terminal-config
+_arguments -s \
+    '1:action:(status preview enable disable)' \
+    '*--shell[choose shell]:shell:(bash zsh fish)' \
+    '--confirm[apply after reviewing the diff]' \
+    '--dry-run[show diff without writing]' \
+    '(-h --help)'{-h,--help}'[show help]'

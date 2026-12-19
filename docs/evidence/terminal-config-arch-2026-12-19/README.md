@@ -1,3 +1,5 @@
+> **后续更新**：`mote-terminal` 已升至 0.1.0-4 并加入 Bash/Zsh/Fish 静态补全；补全与包验证见 [terminal-completions-arch-2026-12-19](../terminal-completions-arch-2026-12-19/README.md)。
+
 # `mote-terminal-config` 事务与 Arch 五包验证（ADR 0012 P1 · 2026-12-19）
 
 性质：一次性 Arch 构建机上、**非 root 用户 builder** 的可选包与用户级事务验证（未签名本地开发包，未发布）；不改真实用户 rc。

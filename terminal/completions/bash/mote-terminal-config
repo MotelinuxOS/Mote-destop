@@ -1,0 +1,14 @@
+# Bash completion for mote-terminal-config (static; no filesystem/network scan).
+_mote_terminal_config() {
+    local cur
+    cur="${COMP_WORDS[COMP_CWORD]}"
+    if [ "$COMP_CWORD" -eq 1 ]; then
+        COMPREPLY=( $(compgen -W "status preview enable disable" -- "$cur") )
+        return
+    fi
+    case "${COMP_WORDS[1]}" in
+        status) COMPREPLY=( $(compgen -W "--shell bash zsh fish --help" -- "$cur") ) ;;
+        preview|enable|disable) COMPREPLY=( $(compgen -W "--shell bash zsh fish --confirm --dry-run --help" -- "$cur") ) ;;
+    esac
+}
+complete -F _mote_terminal_config mote-terminal-config

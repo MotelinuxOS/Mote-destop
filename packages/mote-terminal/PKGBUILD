@@ -1,6 +1,6 @@
 pkgname=mote-terminal
 pkgver=0.1.0
-pkgrel=3
+pkgrel=4
 pkgdesc="Mote Terminal optional common palette and read-only preview entry"
 arch=('any')
 url="https://github.com/MotelinuxOS/mote-desktop"
@@ -19,6 +19,17 @@ package() {
         "$pkgdir/usr/bin/mote-terminal-preview"
     install -m755 "$startdir/terminal/mote-terminal-config" \
         "$pkgdir/usr/bin/mote-terminal-config"
+    install -d "$pkgdir/usr/share/bash-completion/completions" \
+        "$pkgdir/usr/share/zsh/site-functions" \
+        "$pkgdir/usr/share/fish/vendor_completions.d"
+    for cmd in mote-terminal-config mote-terminal-preview; do
+        install -m644 "$startdir/terminal/completions/bash/$cmd" \
+            "$pkgdir/usr/share/bash-completion/completions/$cmd"
+        install -m644 "$startdir/terminal/completions/zsh/_$cmd" \
+            "$pkgdir/usr/share/zsh/site-functions/_$cmd"
+        install -m644 "$startdir/terminal/completions/fish/$cmd.fish" \
+            "$pkgdir/usr/share/fish/vendor_completions.d/$cmd.fish"
+    done
     install -m644 "$startdir/MOTE-LICENSE.txt" \
         "$pkgdir/usr/share/licenses/$pkgname/MOTE-LICENSE.txt"
 }

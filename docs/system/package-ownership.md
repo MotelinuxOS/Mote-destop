@@ -27,7 +27,7 @@
 | `mote-screensaver` | `packages/mote-screensaver/PKGBUILD` | mote-desktop | 默认 profile（可选启用） | 屏保客户端；禁用/卸载后运行时不复装 |
 | `mote-installer` | `packages/mote-installer/PKGBUILD` | mote-desktop | Live-only | 安装器/部署；不进入已安装目标系统，保留写盘权限隔离 |
 | `mote-launcher` | `packages/mote-launcher/PKGBUILD` | mote-desktop | 可选组件 | 启动器回退；不被默认 meta 强装，用户选择保留 |
-| `mote-terminal` | `packages/mote-terminal/PKGBUILD` | mote-desktop | 可选组件（P1 试验） | 终端公共调色板、只读预览与非特权启用/退出事务入口；依赖 `bash`，不进入默认 meta/target/ISO，不写 home 或登录 Shell（事务仅在用户显式确认后写其 rc） |
+| `mote-terminal` | `packages/mote-terminal/PKGBUILD` | mote-desktop | 可选组件（P1 试验） | 终端公共调色板、只读预览、非特权启用/退出事务入口与 Bash/Zsh/Fish 静态补全；依赖 `bash`，不进入默认 meta/target/ISO，不写 home 或登录 Shell（事务仅在用户显式确认后写其 rc） |
 | `mote-bash-config` | `packages/mote-bash-config/PKGBUILD` | mote-desktop | 可选组件（P1 试验） | Bash 原生提示符配置；依赖 `mote-terminal`/`bash`，仅装 `/usr/share/mote/terminal/bash/`，不自动预装 |
 | `mote-zsh-config` | `packages/mote-zsh-config/PKGBUILD` | mote-desktop | 可选组件（P1 试验） | Zsh 原生提示符配置；依赖 `mote-terminal`/`zsh`，仅装 `/usr/share/mote/terminal/zsh/`，不自动预装 |
 | `mote-fish-config` | `packages/mote-fish-config/PKGBUILD` | mote-desktop | 可选组件（P1 试验） | Fish 原生提示符配置；依赖 `mote-terminal`/`fish`，仅装 `/usr/share/mote/terminal/fish/`，不自动预装 |

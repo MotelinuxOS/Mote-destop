@@ -1,0 +1,8 @@
+#compdef mote-terminal-preview
+_arguments -s \
+    '*--shell[choose shell]:shell:(bash zsh fish)' \
+    '--plain[disable ANSI colors]' \
+    '--no-color[disable ANSI colors]' \
+    '--color[force ANSI colors]' \
+    '--snippet[print opt-in rc snippet]' \
+    '(-h --help)'{-h,--help}'[show help]'
