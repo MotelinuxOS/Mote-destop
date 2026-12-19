@@ -40,6 +40,7 @@ Requires root for changes. Boot splash only edits /boot/loader/entries/mote-linu
 Login keys only update the [default_session] command in /etc/greetd/config.toml (with .bak backup).
 Repo repair only manages the marked [mote] block in <root>/etc/pacman.conf (plus .mote-backup).
 Mirror select ranks Arch mirrorlist candidates by reachability/latency and updates /etc/pacman.d/mirrorlist.
+If reflector auto-config is enabled, actual mirror select stops/removes it so Mote owns mirrorlist.
 --root DIR is for Live/rescue repair of a mounted installed root; refused via pkexec.
 "
     );
@@ -183,6 +184,18 @@ fn print_mirror(report: &SelectReport, json: bool) {
     }
 }
 
+fn stop_reflector_services(root: &Path) {
+    if root == Path::new("/") && Path::new("/run/systemd/system").is_dir() {
+        for unit in ["reflector.timer", "reflector.service"] {
+            let _ = process::Command::new("/usr/bin/systemctl")
+                .args(["stop", unit])
+                .stdout(process::Stdio::null())
+                .stderr(process::Stdio::null())
+                .status();
+        }
+    }
+}
+
 fn root_dir(root: Option<&str>) -> Result<PathBuf, String> {
     let Some(root) = root else {
         return Ok(PathBuf::from("/"));
@@ -307,7 +320,19 @@ fn run() -> Result<(), String> {
                     return Err("mirror select must run as root (use pkexec/sudo)".into());
                 }
                 let root_path = root_dir(root.as_deref())?;
-                let report = mirror::select_at(&root_path, dry_run)?;
+                let mut report = mirror::select_at(&root_path, dry_run)?;
+                if !dry_run
+                    && report.reachable > 0
+                    && !mirror::reflector_enabled_links(&root_path).is_empty()
+                {
+                    let removed = mirror::disable_reflector_at(&root_path, false)?;
+                    stop_reflector_services(&root_path);
+                    report.warnings.retain(|w| !w.contains("reflector"));
+                    report.warnings.push(format!(
+                        "已停止并禁用 reflector 自动配置（{} 项），mirrorlist 由 Mote 选择器接管",
+                        removed.len()
+                    ));
+                }
                 if !quiet {
                     print_mirror(&report, json);
                 }

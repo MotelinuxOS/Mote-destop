@@ -18,7 +18,7 @@
 2. **候选数据驱动**：使用标准 pacman mirrorlist 语法（`Server = https://.../$repo/os/$arch`），新增清华等镜像只需更新候选数据文件，不改探测/写配置代码。安装器把 Live 的候选列表同时写入目标 `/usr/share/mote/mirror-candidates/arch.mirrorlist`；已安装系统重新选择时优先读取该候选文件，缺失时退回当前 `/etc/pacman.d/mirrorlist`。
 3. **写入仍用标准 Arch 文件**：选择结果写回 `/etc/pacman.d/mirrorlist`（保留镜像模板，按可达延迟排序，不可达候选保留在后作为回退），不引入新 daemon 协议。所有探测只做 HTTPS/HTTP `HEAD`，不登录、不上传用户数据；写入失败或全部不可达时保持原文件。
    - **CERNET 联合镜像站**：候选表与 Live 镜像表已加入 `https://mirrors.cernet.edu.cn/archlinux/$repo/os/$arch`（实测 `core.db`/`extra.db` 经 302 跳转到成员镜像后 200）。它与其他候选一样参与延迟排序；若在该网络下更快则排第一，若不可达则退到后面的回退候选，不采用单行硬编码覆盖全部回退。
-   - **reflector 防护**：Mote 基线不安装、不启用 reflector；若用户自行安装并启用了 `reflector.timer`/`reflector.service`，`mote-system-config mirror select` 会输出警告，要求先 `systemctl disable --now reflector.timer reflector.service`，避免定时覆盖 mirrorlist。
+   - **reflector 防护**：Mote 基线不安装、不启用 reflector；若用户自行安装并启用了 `reflector.timer`/`reflector.service`，`--dry-run` 只输出警告；实际执行 `mote-system-config mirror select`（可达镜像 > 0）时会停止运行中的 reflector 服务并移除其 enable symlink，使 mirrorlist 由 Mote 选择器单一接管。`--root DIR` 救援模式只移除目标根中的 enable symlink，不操作未运行的服务。
    - 更新后推荐执行原生 `sudo pacman -Syu`（确需强制刷新损坏的同步数据库时再用 `-Syyu`）；不使用不带 `u` 的 `-Sy` 局部升级。
 4. **`[mote]` 镜像接入**：只有在 issue #2 验证完成并批准后，才允许在 `[mote]` 段追加第二个 `Server =`（主源在前）。当前安装器 `validate_mote_repo_conf` 与 `mote-settings/src/repo.rs` 仍限制单 Server；扩展多条 Server 必须同步保留 `SigLevel = Required DatabaseOptional`，禁止 `Never`/`TrustAll` 作为发布方案，且签名校验始终由客户端执行，镜像仅提供可用性。
 5. **回退与安全**：排序不改变签名要求；失败时保持原 mirrorlist 或回到原顺序。镜像内容与签名验证由 pacman 独立完成；本机制不下载包、不缓存包、不修改 pacman 缓存。

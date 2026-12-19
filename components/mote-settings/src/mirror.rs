@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 pub const MIRRORLIST_PATH: &str = "/etc/pacman.d/mirrorlist";
@@ -150,6 +150,37 @@ pub fn select(text: &str) -> MirrorSelection {
     select_with(text, probe_mirror_url)
 }
 
+pub const REFLECTOR_LINKS: &[&str] = &[
+    "etc/systemd/system/timers.target.wants/reflector.timer",
+    "etc/systemd/system/multi-user.target.wants/reflector.service",
+];
+
+pub fn reflector_enabled_links(root: &Path) -> Vec<PathBuf> {
+    REFLECTOR_LINKS
+        .iter()
+        .map(|rel| root.join(rel))
+        .filter(|path| {
+            fs::symlink_metadata(path)
+                .map(|meta| meta.file_type().is_symlink())
+                .unwrap_or(false)
+        })
+        .collect()
+}
+
+pub fn disable_reflector_at(root: &Path, dry_run: bool) -> Result<Vec<String>, String> {
+    let links = reflector_enabled_links(root);
+    if dry_run {
+        return Ok(links.iter().map(|p| p.display().to_string()).collect());
+    }
+    let mut removed = Vec::new();
+    for link in links {
+        fs::remove_file(&link)
+            .map_err(|err| format!("无法禁用 reflector {}：{err}", link.display()))?;
+        removed.push(link.display().to_string());
+    }
+    Ok(removed)
+}
+
 pub fn select_at(root: &Path, dry_run: bool) -> Result<SelectReport, String> {
     select_at_with(root, dry_run, probe_mirror_url)
 }
@@ -184,17 +215,9 @@ where
         wrote: Vec::new(),
         warnings: Vec::new(),
     };
-    if [
-        "etc/systemd/system/timers.target.wants/reflector.timer",
-        "etc/systemd/system/multi-user.target.wants/reflector.service",
-        "etc/systemd/system/reflector.timer",
-        "etc/systemd/system/reflector.service",
-    ]
-    .iter()
-    .any(|marker| root.join(marker).exists())
-    {
+    if !reflector_enabled_links(root).is_empty() {
         report.warnings.push(
-            "检测到 reflector 自动配置已启用；请先 systemctl disable --now reflector.timer reflector.service，以免覆盖 mirrorlist"
+            "检测到 reflector 自动配置已启用；实际执行 mirror select 时会停止并禁用它，避免覆盖 mirrorlist"
                 .into(),
         );
     }
@@ -379,10 +402,21 @@ Server = https://down.example/$repo/os/$arch
         .unwrap();
         let wants = root.join("etc/systemd/system/timers.target.wants");
         fs::create_dir_all(&wants).unwrap();
-        fs::write(wants.join("reflector.timer"), b"unit").unwrap();
+        std::os::unix::fs::symlink(
+            "/usr/lib/systemd/system/reflector.timer",
+            wants.join("reflector.timer"),
+        )
+        .unwrap();
         let report =
             select_at_with(&root, true, |_| Ok(Duration::from_millis(10))).unwrap();
         assert!(report.warnings.iter().any(|w| w.contains("reflector")));
+        let dry = disable_reflector_at(&root, true).unwrap();
+        assert_eq!(dry.len(), 1);
+        assert!(wants.join("reflector.timer").is_symlink());
+        let removed = disable_reflector_at(&root, false).unwrap();
+        assert_eq!(removed.len(), 1);
+        assert!(!wants.join("reflector.timer").exists());
+        assert!(disable_reflector_at(&root, false).unwrap().is_empty());
         let _ = fs::remove_dir_all(&root);
     }
 
