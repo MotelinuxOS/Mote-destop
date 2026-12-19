@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Isolated P1 welcome CLI checks: read-only by default, explicit state, no daemon/login/autostart.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+root=$PWD
+script="$root/packages/mote-welcome/mote-welcome"
+fail() { echo "welcome-cli: FAIL: $*" >&2; exit 1; }
+[ -x "$script" ] || fail "mote-welcome script not executable"
+bash -n "$script" || fail "mote-welcome syntax error"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+home="$work/home"
+xdg="$work/config"
+mkdir -p "$home" "$xdg"
+printf 'sentinel\n' > "$home/.keep"
+run() { env HOME="$home" XDG_CONFIG_HOME="$xdg" "$script" "$@"; }
+out=$(run --status)
+case "$out" in *'state=incomplete'*) ;; *) fail "initial status not incomplete: $out" ;; esac
+out=$(run)
+for needle in "Mote Linux" "可跳过" "pacman -Syu" "mote-rescue-repo" "mote-terminal-preview" "mote-settings" "mote-software"; do
+    case "$out" in *"$needle"*) ;; *) fail "welcome output missing $needle: $out" ;; esac
+done
+[ ! -e "$xdg/mote/welcome/state" ] || fail "read-only welcome created state"
+run --complete >/dev/null
+[ -f "$xdg/mote/welcome/state" ] || fail "--complete did not create state"
+grep -q '^completed=1$' "$xdg/mote/welcome/state" || fail "state content wrong"
+[ "$(stat -c '%a' "$xdg/mote/welcome/state" 2>/dev/null || stat -f '%Lp' "$xdg/mote/welcome/state")" = 600 ] || fail "state mode not 600"
+out=$(run --status)
+case "$out" in *'state=complete'*) ;; *) fail "status not complete: $out" ;; esac
+json=$(run --status --json)
+python3 - "$json" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["state"] == "complete" and d["version"]
+print("ok")
+PY
+run --reset >/dev/null
+[ ! -e "$xdg/mote/welcome/state" ] || fail "--reset did not clear state"
+out=$(run --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["state"] == "incomplete"
+assert d["login_blocking"] is False and d["autostart"] is False and d["daemon"] is False
+assert d["entrypoints"]["terminal"] == "mote-terminal-preview"
+print("ok")
+PY
+# Symlink state must not be followed.
+printf 'external\n' > "$work/outside"
+ln -s "$work/outside" "$xdg/mote/welcome/state"
+if run --complete >/dev/null 2>&1; then fail "accepted symlink state path"; fi
+cmp -s "$work/outside" <(printf 'external\n') || fail "symlink target changed"
+rm -f "$xdg/mote/welcome/state"
+# Package wiring and no autostart/login blocking/daemon defaults.
+[ -f packages/mote-welcome/PKGBUILD ] || fail "welcome PKGBUILD missing"
+if grep -q 'mote-welcome' packages/mote-desktop/PKGBUILD images/archiso/mote/target-packages.x86_64 packages/mote-session/PKGBUILD; then
+    fail "optional welcome package entered default meta/target closure"
+fi
+if grep -Rq 'mote-welcome' packages/mote-session/mote-session-startup packages/mote-session/*.service 2>/dev/null; then
+    fail "welcome package wired into autostart/login path"
+fi
+if grep -q '^Exec=.*mote-welcome' packages/mote-welcome/mote-welcome.desktop && grep -q '^Autostart\|^X-GNOME-Autostart' packages/mote-welcome/mote-welcome.desktop; then
+    fail "welcome desktop entry requests autostart"
+fi
+# Stage package() in an isolated fake pkgdir.
+pkg_src="$work/pkg-src"; pkg_root="$work/pkg-root"
+mkdir -p "$pkg_src" "$pkg_root"
+cp packages/mote-welcome/PKGBUILD packages/mote-welcome/mote-welcome packages/mote-welcome/mote-welcome.desktop packages/mote-welcome/MOTE-LICENSE.txt "$pkg_src/"
+bash -c 'set -e; pkgdir=$1; startdir=$2; source "$startdir/PKGBUILD"; package' _ "$pkg_root" "$pkg_src"
+for f in "$pkg_root/usr/bin/mote-welcome" "$pkg_root/usr/share/applications/mote-welcome.desktop" "$pkg_root/usr/share/licenses/mote-welcome/MOTE-LICENSE.txt"; do
+    [ -f "$f" ] || fail "staged welcome package missing $f"
+done
+[ -x "$pkg_root/usr/bin/mote-welcome" ] || fail "staged welcome CLI not executable"
+[ "$(cat "$home/.keep")" = sentinel ] || fail "home sentinel changed"
+echo "OK: welcome CLI optional prototype checks (explicit state, no autostart/login/daemon, staged package)"

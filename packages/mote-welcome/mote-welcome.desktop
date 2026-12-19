@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Mote Welcome
+Comment=Optional Mote welcome checklist (skippable)
+Exec=xdg-terminal-exec /usr/bin/mote-welcome
+Icon=mote-logo
+Terminal=false
+Categories=System;

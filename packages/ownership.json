@@ -5,6 +5,32 @@
   "release_root": "mote-desktop (workspace Mote-destop is a symlink and is not an input)",
   "entries": [
     {
+      "name": "mote-welcome",
+      "repository": "mote-desktop",
+      "pkgbuild": "packages/mote-welcome/PKGBUILD",
+      "source_inputs": [
+        "packages/mote-welcome"
+      ],
+      "release_owner": "mote-desktop welcome/onboarding maintainers (P1 optional prototype; not default profile)",
+      "product_scope": "optional-component",
+      "runtime_depends": [
+        "bash"
+      ],
+      "license": [
+        "MIT"
+      ],
+      "generated_files": [
+        "/usr/bin/mote-welcome",
+        "/usr/share/applications/mote-welcome.desktop",
+        "/usr/share/licenses/mote-welcome/MOTE-LICENSE.txt"
+      ],
+      "tests": [
+        "tests/packages/welcome-cli"
+      ],
+      "rollback_candidate": "previous signed mote-welcome retained in [mote]; removing package leaves user state file and home untouched until explicit cleanup",
+      "upgrade_action": "optional package only; never auto-installed/autostarted; user manually opens entry; completion state is user-owned and explicit"
+    },
+    {
       "name": "mote-starship-config",
       "repository": "mote-desktop",
       "pkgbuild": "packages/mote-starship-config/PKGBUILD",

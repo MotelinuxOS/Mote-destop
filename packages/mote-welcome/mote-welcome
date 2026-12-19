@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Mote Welcome · optional, skippable, non-blocking P1 CLI prototype.
+# Never blocks login, never starts a daemon, and only writes state on explicit --complete/--reset.
+set -euo pipefail
+
+usage() {
+    cat <<'USAGE'
+usage: mote-welcome [--status] [--complete] [--reset] [--json] [--help]
+
+Optional Mote welcome center entry. Default output is read-only and skippable;
+completion is saved only when the user runs --complete (or cleared with --reset).
+No login blocking, no autostart, no daemon, no network.
+USAGE
+}
+
+mode=show
+json=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --status) mode=status; shift ;;
+        --complete) mode=complete; shift ;;
+        --reset) mode=reset; shift ;;
+        --json) json=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) printf 'mote-welcome: unknown option %s\n' "$1" >&2; usage >&2; exit 2 ;;
+    esac
+done
+
+[ -n "${HOME:-}" ] || { printf 'mote-welcome: HOME is required\n' >&2; exit 2; }
+state_dir="${XDG_CONFIG_HOME:-$HOME/.config}/mote/welcome"
+state_file="${state_dir}/state"
+
+detect_version() {
+    local file line
+    for file in /etc/os-release /usr/share/mote/os-release; do
+        [ -r "$file" ] || continue
+        line=$(grep -m1 '^PRETTY_NAME=' "$file" 2>/dev/null || true)
+        if [ -n "$line" ]; then
+            printf '%s\n' "${line#PRETTY_NAME=}" | tr -d '"'
+            return
+        fi
+    done
+    printf 'Mote Linux (preview)\n'
+}
+
+version=$(detect_version)
+case "$mode" in
+    complete)
+        if [ -L "$state_file" ] || { [ -e "$state_file" ] && [ ! -f "$state_file" ]; }; then
+            printf 'mote-welcome: refusing to overwrite non-regular state path: %s\n' "$state_file" >&2
+            exit 1
+        fi
+        mkdir -p -- "$state_dir"
+        tmp=$(mktemp "${state_file}.tmp.XXXXXX")
+        printf 'completed=1\nversion=%s\n' "$version" > "$tmp"
+        chmod 600 "$tmp" 2>/dev/null || true
+        mv -f "$tmp" "$state_file"
+        printf 'mote-welcome: completion saved to %s\n' "$state_file"
+        exit 0
+        ;;
+    reset)
+        if [ -L "$state_file" ]; then
+            printf 'mote-welcome: refusing to follow symlink state path: %s\n' "$state_file" >&2
+            exit 1
+        fi
+        rm -f -- "$state_file"
+        printf 'mote-welcome: completion state cleared\n'
+        exit 0
+        ;;
+esac
+
+state=incomplete
+if [ -r "$state_file" ]; then
+    state=complete
+fi
+if [ "$mode" = status ]; then
+    if [ "$json" -eq 1 ]; then
+        printf '{"state":"%s","version":"%s","path":"%s"}\n' "$state" "$version" "$state_file"
+    else
+        printf 'state=%s\nversion=%s\npath=%s\n' "$state" "$version" "$state_file"
+    fi
+    exit 0
+fi
+
+if [ "$json" -eq 1 ]; then
+    printf '{"state":"%s","version":"%s","entrypoints":{"terminal":"mote-terminal-preview","settings":"mote-settings","software":"mote-software","config":"mote-config"},"login_blocking":false,"autostart":false,"daemon":false}\n' "$state" "$version"
+    exit 0
+fi
+
+if [ "$state" = complete ]; then
+    state_label='已完成（可再次打开；--reset 可重置）'
+else
+    state_label='未完成（可跳过；--complete 保存完成状态）'
+fi
+printf '%s\n' "Mote Linux 欢迎（可选，不阻塞登录）"
+printf '%s\n' "版本: $version"
+printf '%s\n' "欢迎状态: $state_label"
+printf '\n可选的桌面入口（未安装时可直接跳过）：\n'
+printf '  终端试用: %s\n' "mote-terminal-preview --plain   # 可选包 mote-terminal"
+printf '  设置中心: %s\n' "mote-settings   # 或 mote-config info"
+printf '  软件中心: %s\n' "mote-software"
+printf '\n离线帮助（本版本随系统提供的基础路径）：\n'
+printf '  首次启动/安装与数据备份：查看 Live 安装器与系统文档\n'
+printf '  联网/镜像：networkctl status；mote-system-config mirror select --dry-run\n'
+printf '  中文输入：Fcitx5（Ctrl+Space 切换）\n'
+printf '  系统升级：sudo pacman -Syu（不要使用 -Sy 局部升级）\n'
+printf '  无法启动：Live 启动菜单第二项救援控制台，手动挂载后运行 mote-rescue-repo /mnt\n'
+printf '\n此页面不会自动弹出或阻塞登录；完成状态仅在 --complete 时保存，--reset 可清除。\n'
