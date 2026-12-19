@@ -3,6 +3,31 @@
   "scope": "ADR 0012 P2 shadow mapping: input + path pattern -> direct consumers -> required tests; reviewed with the root commit; not a package dependency closure",
   "rules": [
     {
+      "repository": "MotelinuxOS/mote-terminal",
+      "pattern": "^terminal/(common/|bash/|zsh/|fish/|starship/|completions/|mote-terminal-preview|mote-terminal-config)",
+      "consumers": [
+        "mote-terminal",
+        "mote-bash-config",
+        "mote-zsh-config",
+        "mote-fish-config",
+        "mote-starship-config"
+      ],
+      "tests": [
+        "terminal/tests/bash-terminal",
+        "terminal/tests/config-transaction",
+        "terminal/tests/completions",
+        "terminal/tests/zsh-terminal",
+        "terminal/tests/fish-terminal",
+        "terminal/tests/starship-terminal"
+      ]
+    },
+    {
+      "repository": "MotelinuxOS/mote-terminal",
+      "pattern": "^(terminal/tests/|README|LICENSE|MOTE-LICENSE)",
+      "consumers": [],
+      "tests": []
+    },
+    {
       "repository": "MotelinuxOS/mote-catalog",
       "pattern": "^(Cargo\\.toml|catalog\\.toml|src/)",
       "consumers": [

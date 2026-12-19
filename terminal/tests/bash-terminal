@@ -168,6 +168,7 @@ after_rc=$(hash_file "$home/.bashrc")
 [ "$before_rc" = "$after_rc" ] || fail "user .bashrc was modified"
 [ ! -e "$config/mote" ] || fail "user XDG config was created"
 
+if [ -d packages/mote-terminal ]; then
 # P1 optional package split: common/preview, Bash and Zsh recipes install disjoint files only,
 # stay outside default meta/target/ISO closure, and do not touch home/login state.
 for pkg in mote-terminal mote-bash-config mote-zsh-config mote-fish-config mote-starship-config; do
@@ -239,6 +240,8 @@ done
 rm -rf "$term_root" "$bash_root" "$zsh_root" "$fish_root" "$starship_root" "$work"/stage-src-*
 [ "$(hash_file "$home/.bashrc")" = "$before_rc" ] || fail "package staging/removal modified user .bashrc"
 [ ! -e "$config/mote" ] || fail "package staging/removal created XDG config"
+
+fi
 
 # T07 harness smoke: isolated paired PTY benchmark, no user paths in summary.
 python3 -m py_compile terminal/tests/bash-terminal-bench || fail "benchmark script syntax error"

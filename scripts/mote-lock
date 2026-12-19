@@ -493,6 +493,7 @@ def compute_artifact_digest(path: Path) -> tuple[str, int]:
 # --- ADR 0012 P2: v2 dual-read and shadow planning (read-only, not production write) ---
 APPROVED_NAME_REPOSITORIES = {
     "mote-catalog": "MotelinuxOS/mote-catalog",
+    "mote-terminal": "MotelinuxOS/mote-terminal",
     "mote-branding": "MotelinuxOS/mote-branding",
     "mote-cursors": "MotelinuxOS/mote-cursors",
     "mote-design": "MotelinuxOS/mote-design",

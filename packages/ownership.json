@@ -764,6 +764,15 @@
       "status": "decided-p4",
       "resolution": "Decision recorded in docs/system/asset-master-decisions.md: Design owns editable icon/wallpaper/display-font masters; Branding integrates exports; cursors generator uniqueness must be hash-verified before P4; previous wallpapers are archive-only; license files retained per version. P4 executes migration without deleting old paths first.",
       "evidence": "docs/evidence/asset-inventory-2026-12-19/README.md"
+    },
+    {
+      "id": "terminal-source-p3",
+      "kind": "source-boundary-transition",
+      "package": "terminal packages (mote-terminal, mote-{bash,zsh,fish,starship}-config)",
+      "owner_entry": "../mote-terminal/terminal",
+      "status": "p3-source-established",
+      "evidence": "docs/evidence/terminal-source-repo-2026-12-19/README.md",
+      "resolution": "Independent source repo MotelinuxOS/mote-terminal commit 0aad349 created for terminal source/tests only; recipes and release ownership remain in mote-desktop until P4 handoff. Clean source tests and old/new five-package builds match in file list/content; no dual publishing or forced installs."
     }
   ]
 }

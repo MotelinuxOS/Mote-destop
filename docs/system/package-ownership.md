@@ -45,6 +45,12 @@
 | C3 `flea-packaging-out-of-scope` | 外部团队包 | `components/flea/packaging/` | 排除在 P0 Mote 包所有权登记外；保留其许可/依赖，不据此路由 Mote 发布。 |
 | C4 `branding-resource-masters` | 资源母版/许可决策 | Design / Branding / Desktop 图标、字体、壁纸 | **decided-p4**。决策见 [asset-master-decisions](asset-master-decisions.md) 与 [asset-inventory-2026-12-19](../evidence/asset-inventory-2026-12-19/README.md)：Design 为可编辑图标/壁纸/字体母版，Branding 集成导出，光标生成器唯一性待 P4 哈希核对，历史壁纸仅归档；许可按版本保留，P4 前不删除旧路径。 |
 
+## 3.1 P3 首个独立源输入（已建立，配方仍在 P4 前保持 Desktop）
+
+- 源仓：`MotelinuxOS/mote-terminal`（提交 `0aad349`）只包含终端源、CLI、静态补全、测试与许可/说明；**不含**发行配方、签名材料或发布权。
+- 旧组合（Desktop `terminal/` + Desktop 配方）与新组合（`mote-terminal` 源覆盖 + Desktop 配方）在 Arch 构建机从干净目录构建五个终端包，文件清单与非元数据文件内容一致；用户仍不被强装，包不在默认 meta/target/ISO。
+- 配方所有权仍归 Desktop，P4 再按“一次只变一个主要边界”迁移；在此之前旧 Desktop 源与配方仍是事实源。证据见 [terminal-source-repo-2026-12-19](../evidence/terminal-source-repo-2026-12-19/README.md)。
+
 ## 4. 下一步（不越过提案边界）
 
 1. C4 已生成只读哈希清点；仍需决定 alpha 资源母版/导出责任人与逐文件许可，并核对 C1 两套 `mote-branding` 配方差异；这是 P4 物理拆分的前提。

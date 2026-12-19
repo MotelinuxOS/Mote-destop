@@ -47,6 +47,7 @@ if command -v fish >/dev/null 2>&1; then
     fish -n terminal/completions/fish/mote-terminal-config.fish || fail "fish config completion syntax"
     fish -n terminal/completions/fish/mote-terminal-preview.fish || fail "fish preview completion syntax"
 fi
+if [ -d packages/mote-terminal ]; then
 # Package ownership: completion files are installed only by mote-terminal, single owner.
 grep -q 'terminal/completions/bash/\$cmd' packages/mote-terminal/PKGBUILD || fail "mote-terminal does not install bash completion"
 grep -q 'terminal/completions/zsh/_\$cmd' packages/mote-terminal/PKGBUILD || fail "mote-terminal does not install zsh completion"
@@ -54,4 +55,5 @@ grep -q 'terminal/completions/fish/\$cmd.fish' packages/mote-terminal/PKGBUILD |
 for p in packages/mote-bash-config packages/mote-zsh-config packages/mote-fish-config packages/mote-starship-config; do
     if grep -q 'completions/' "$p/PKGBUILD"; then fail "$p also owns completion files"; fi
 done
+fi
 echo "OK: terminal completion files (bash/zsh/fish static; single owner; no scan/network)"

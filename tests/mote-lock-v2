@@ -12,6 +12,7 @@ import json, sys
 m = json.load(open(sys.argv[1]))
 assert m.get("version") == 1 and isinstance(m.get("rules"), list) and m["rules"]
 assert any(r.get("repository") == "MotelinuxOS/mote-catalog" for r in m["rules"])
+assert any(r.get("repository") == "MotelinuxOS/mote-terminal" for r in m["rules"])
 print("ok")
 PYMAP
 
