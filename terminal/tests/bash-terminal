@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# Isolated Bash terminal prototype tests (terminal.md T01-T05 subset for P1).
+set -euo pipefail
+unset STARSHIP_SHELL STARSHIP_SESSION_KEY MOTE_TERMINAL_FORCE MOTE_TERMINAL_PROMPT_STYLE MOTE_TERMINAL_COLOR NO_COLOR COLORTERM|| true
+root=$(cd "$(dirname "$0")/../.." && pwd)
+cd "$root"
+prompt="$root/terminal/bash/mote-bash-prompt.bash"
+preview="$root/terminal/mote-terminal-preview"
+fail() { echo "terminal-bash: FAIL: $*" >&2; exit 1; }
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+home="$work/home"
+config="$work/config"
+mkdir -p "$home" "$config" "$work/bin"
+printf 'user-rc-sentinel\n' > "$home/.bashrc"
+hash_file() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | awk '{print $1}'
+    else
+        shasum -a 256 "$1" | awk '{print $1}'
+    fi
+}
+before_rc=$(hash_file "$home/.bashrc")
+
+bash -n terminal/common/colors.sh || fail "colors.sh syntax error"
+bash -n "$prompt" || fail "mote-bash-prompt.bash syntax error"
+bash -n "$preview" || fail "preview syntax error"
+[ -x "$preview" ] || fail "preview is not executable"
+grep -q 'mote-terminal-preview' terminal/README.md || fail "terminal README missing preview entry"
+
+# T02: non-interactive source must be silent, keep PATH/PROMPT_COMMAND/PS1 and exit status.
+out=$(env HOME="$home" XDG_CONFIG_HOME="$config" bash --noprofile --norc -c 'source "$1"' _ "$prompt" 2>&1)
+[ -z "$out" ] || fail "non-interactive source wrote output: $out"
+state=$(env HOME="$home" bash --noprofile --norc -c '
+    before_path=$PATH
+    before_ps1=${PS1-__unset__}
+    before_pc=${PROMPT_COMMAND-__unset__}
+    source "$1"
+    [[ $PATH == "$before_path" ]] || exit 11
+    [[ ${PS1-__unset__} == "$before_ps1" ]] || exit 12
+    [[ ${PROMPT_COMMAND-__unset__} == "$before_pc" ]] || exit 13
+    printf "STILL_OK\n"
+' _ "$prompt")
+[ "$state" = STILL_OK ] || fail "non-interactive source changed shell state"
+pipe_out=$(printf 'payload\n' | env HOME="$home" bash --noprofile --norc -c 'source "$1"; cat' _ "$prompt")
+[ "$pipe_out" = payload ] || fail "non-interactive pipeline output changed"
+
+# T01: interactive source twice keeps one hook, no duplicate PATH, sanitized failure prompt.
+out=$(env HOME="$home" TERM=xterm-256color NO_COLOR=1 bash --noprofile --norc -i -c '
+    cd "$HOME"
+    before_path=$PATH
+    source "$1"
+    source "$1"
+    printf "HOOK=%s\n" "$PROMPT_COMMAND"
+    printf "PATH_SAME=%s\n" "$([[ $PATH == "$before_path" ]] && printf yes || printf no)"
+    false
+    __mote_terminal_prompt_command
+    printf "PS1=%s\n" "$PS1"
+' _ "$prompt" 2>/dev/null)
+case "$out" in *'PATH_SAME=yes'*) ;; *) fail "interactive source changed PATH" ;; esac
+case "$out" in *'PS1=[exit 1] \u  ~  > '*) ;; *) fail "failure prompt not rendered: $out" ;; esac
+hook_count=$(printf '%s\n' "$out" | grep -o '__mote_terminal_prompt_command' | wc -l | tr -d ' ')
+[ "$hook_count" = 1 ] || fail "repeated source duplicated PROMPT_COMMAND hook ($hook_count)"
+hook_line=$(printf '%s\n' "$out" | sed -n 's/^HOOK=//p' | head -n 1)
+[ "$hook_line" = '__mote_terminal_prompt_command' ] || fail "hook not installed cleanly: $hook_line"
+
+# Existing PROMPT_COMMAND must be preserved; framework hooks defer.
+existing=$(env HOME="$home" NO_COLOR=1 bash --noprofile --norc -i -c '
+    PROMPT_COMMAND="existing_hook"
+    source "$1"
+    printf "%s\n" "$PROMPT_COMMAND"
+' _ "$prompt" 2>/dev/null)
+case "$existing" in *existing_hook*__mote_terminal_prompt_command*) ;; *) fail "existing PROMPT_COMMAND was lost: $existing" ;; esac
+arr=$(env HOME="$home" NO_COLOR=1 bash --noprofile --norc -i -c '
+    PROMPT_COMMAND=(one two)
+    source "$1"
+    source "$1"
+    printf "%s\n" "${PROMPT_COMMAND[*]}"
+' _ "$prompt" 2>/dev/null)
+[ "$arr" = 'one two __mote_terminal_prompt_command' ] || fail "array PROMPT_COMMAND migration wrong: $arr"
+defer=$(env HOME="$home" STARSHIP_SHELL=bash bash --noprofile --norc -i -c '
+    source "$1"
+    printf "PC=%s\nPS1=%s\n" "${PROMPT_COMMAND:-}" "${PS1-__unset__}"
+' _ "$prompt" 2>/dev/null)
+case "$defer" in *'PC='*$'\n''PS1=\s-\v\$ '*) ;; *) fail "framework deferral failed: $defer" ;; esac
+if [[ $defer == *__mote_terminal_prompt_command* ]]; then fail "deferred source installed hook"; fi
+
+# T04: control chars, backticks and command substitution in a directory name are sanitized.
+evil_dir="$home/dir \$(touch $work/pwn) \`id\`"$'\t'" tab"
+mkdir -p -- "$evil_dir"
+evil=$(env HOME="$home" TERM=xterm-256color NO_COLOR=1 bash --noprofile --norc -i -c '
+    cd -- "$2" || exit 2
+    PATH=/nonexistent
+    source "$1"
+    __mote_terminal_prompt_command
+    printf "PS1=%s\n" "$PS1"
+' _ "$prompt" "$evil_dir" 2>/dev/null)
+[ ! -e "$work/pwn" ] || fail "directory name executed a command"
+case "$evil" in *'$('*|*'`'*|*$'\t'*) fail "prompt leaked unsafe directory characters" ;; *) ;; esac
+case "$evil" in *'?'*) ;; *) fail "prompt did not visibly sanitize the directory" ;; esac
+
+# TERM=dumb must disable color escapes.
+dumb=$(env HOME="$home" TERM=dumb bash --noprofile --norc -i -c '
+    source "$1"
+    __mote_terminal_prompt_command
+    printf "%s" "$PS1"
+' _ "$prompt" 2>/dev/null)
+if printf '%s' "$dumb" | LC_ALL=C grep -q $'\033'; then fail "TERM=dumb emitted color escapes"; fi
+
+# T05: preview is read-only, supports plain/snippet/color modes, and lists all states.
+plain=$(NO_COLOR=1 "$preview" --plain --snippet)
+case "$plain" in
+    *极简*'~/Projects >'*|*极简*'~/Projects'* ) ;;
+    *) fail "preview minimal state missing" ;;
+esac
+case "$plain" in *默认*mote*'~/Projects'*) ;; *) fail "preview default state missing" ;; esac
+case "$plain" in *失败*'[exit 1]'*) ;; *) fail "preview failure state missing" ;; esac
+case "$plain" in *管理员*root*'/etc/pacman.d'*) ;; *) fail "preview root state missing" ;; esac
+case "$plain" in *只读*'mote-bash-prompt.bash'*) ;; *) fail "preview read-only snippet missing" ;; esac
+if printf '%s' "$plain" | LC_ALL=C grep -q $'\033'; then fail "preview --plain emitted escapes"; fi
+colored=$(COLORTERM=truecolor "$preview" --color | LC_ALL=C od -An -tx1 | tr -d ' \n')
+case "$colored" in *1b5b*) ;; *) fail "preview --color did not emit ANSI escapes" ;; esac
+
+after_rc=$(hash_file "$home/.bashrc")
+[ "$before_rc" = "$after_rc" ] || fail "user .bashrc was modified"
+[ ! -e "$config/mote" ] || fail "user XDG config was created"
+echo "OK: terminal Bash prototype checks (T01-T05 subset; no home writes)"

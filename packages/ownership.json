@@ -1,0 +1,588 @@
+{
+  "schema": 1,
+  "status": "P0 baseline inventory from ADR 0012; not authorization to create repos, move history, or switch signing",
+  "updated": "2026-12-19",
+  "release_root": "mote-desktop (workspace Mote-destop is a symlink and is not an input)",
+  "entries": [
+    {
+      "name": "mote-branding",
+      "repository": "mote-desktop",
+      "pkgbuild": "packages/mote-branding/PKGBUILD",
+      "source_inputs": [
+        "packages/mote-branding",
+        "branding"
+      ],
+      "release_owner": "mote-desktop visual/branding integrators; current release build via scripts/build-branding (planned release owner: mote-packages, P4)",
+      "product_scope": "default-profile",
+      "runtime_depends": [
+        "hicolor-icon-theme",
+        "fontconfig"
+      ],
+      "generated_files": [
+        "/usr/bin/mote-fetch",
+        "/etc/fastfetch/config.jsonc",
+        "/etc/gtk-3.0/settings.ini",
+        "/etc/gtk-4.0/settings.ini",
+        "/usr/share/fastfetch/**",
+        "/usr/share/fonts/truetype/mote/MoteDisplay-Regular.ttf",
+        "/usr/share/icons/Mote/**",
+        "/usr/share/icons/hicolor/**",
+        "/usr/share/mote/os-release"
+      ],
+      "license": [
+        "MIT"
+      ],
+      "tests": [
+        "tests/branding",
+        "tests/branding-arch",
+        "tests/installer/static.sh"
+      ],
+      "rollback_candidate": "previous signed mote-branding retained in [mote]",
+      "upgrade_action": "normal pacman -Syu; /etc/fastfetch/config.jsonc is backup-protected and emits .pacnew"
+    },
+    {
+      "name": "mote-cursors",
+      "repository": "mote-desktop",
+      "pkgbuild": "packages/mote-cursors/PKGBUILD",
+      "source_inputs": [
+        "packages/mote-cursors"
+      ],
+      "release_owner": "mote-desktop cursor packaging (planned release owner: mote-packages, P4); design assets remain in mote-cursors/design boundary",
+      "product_scope": "default-profile",
+      "runtime_depends": [
+        "hicolor-icon-theme"
+      ],
+      "generated_files": [
+        "/usr/share/icons/Mote-Crystal/**",
+        "/usr/share/licenses/mote-cursors/MOTE-LICENSE.txt"
+      ],
+      "license": [
+        "MIT"
+      ],
+      "tests": [
+        "tests/installer/static.sh"
+      ],
+      "rollback_candidate": "previous signed mote-cursors retained in [mote]",
+      "upgrade_action": "normal pacman -Syu; optional user cursor choice is not reset"
+    },
+    {
+      "name": "mote-desktop",
+      "repository": "mote-desktop",
+      "pkgbuild": "packages/mote-desktop/PKGBUILD",
+      "source_inputs": [
+        "packages/mote-desktop"
+      ],
+      "release_owner": "mote-desktop release/meta maintainers (planned release owner: mote-linux profile selection)",
+      "product_scope": "default-profile-meta",
+      "runtime_depends": [
+        "mote-session",
+        "mote-screensaver",
+        "mote-branding",
+        "mote-cursors",
+        "mote-keyring",
+        "mote-plymouth",
+        "mote-software",
+        "mote-settings",
+        "flatpak",
+        "yay",
+        "thunar",
+        "plymouth",
+        "swaybg",
+        "fastfetch",
+        "labwc",
+        "ironbar",
+        "mote-shell",
+        "fuzzel",
+        "mako",
+        "foot",
+        "greetd",
+        "greetd-tuigreet",
+        "polkit",
+        "polkit-gnome",
+        "xdg-desktop-portal",
+        "xdg-desktop-portal-wlr",
+        "xdg-desktop-portal-gtk",
+        "xdg-utils",
+        "xdg-user-dirs",
+        "xdg-terminal-exec",
+        "xorg-xwayland",
+        "wl-clipboard",
+        "grim",
+        "slurp",
+        "pipewire",
+        "pipewire-pulse",
+        "pipewire-alsa",
+        "wireplumber",
+        "mesa",
+        "vulkan-icd-loader",
+        "gtk3",
+        "gtk4",
+        "gtk4-layer-shell",
+        "hicolor-icon-theme",
+        "adwaita-icon-theme",
+        "shared-mime-info",
+        "desktop-file-utils",
+        "fontconfig",
+        "noto-fonts",
+        "noto-fonts-cjk",
+        "ttf-nerd-fonts-symbols",
+        "swaylock",
+        "swayidle",
+        "brightnessctl",
+        "power-profiles-daemon",
+        "iwd",
+        "impala",
+        "pacman-contrib",
+        "arch-audit",
+        "fcitx5",
+        "fcitx5-chinese-addons",
+        "fcitx5-gtk",
+        "fcitx5-qt",
+        "fcitx5-configtool"
+      ],
+      "generated_files": [
+        "/etc/flatpak/remotes.d/flathub.flatpakrepo",
+        "/usr/share/licenses/mote-desktop/MOTE-LICENSE.txt"
+      ],
+      "license": [
+        "MIT"
+      ],
+      "tests": [
+        "tests/installer/static.sh",
+        "tests/installer/upgrade-parity.sh",
+        "tests/mote-lock"
+      ],
+      "rollback_candidate": "previous signed mote-desktop meta retained in [mote]",
+      "upgrade_action": "normal pacman -Syu; new meta dependency closure installed automatically"
+    },
+    {
+      "name": "mote-installer",
+      "repository": "mote-desktop",
+      "pkgbuild": "packages/mote-installer/PKGBUILD",
+      "source_inputs": [
+        "packages/mote-installer",
+        "components/mote-installer",
+        "components/mote-style",
+        "../mote-catalog/Cargo.toml",
+        "../mote-catalog/catalog.toml",
+        "../mote-catalog/src"
+      ],
+      "release_owner": "mote-desktop installer/deployment maintainers; Live-only package retains isolated write authority",
+      "product_scope": "live-only",
+      "runtime_depends": [
+        "glibc",
+        "gcc-libs",
+        "mote-desktop",
+        "polkit",
+        "util-linux",
+        "gptfdisk",
+        "dosfstools",
+        "e2fsprogs",
+        "arch-install-scripts",
+        "systemd"
+      ],
+      "generated_files": [
+        "/usr/bin/mote-installer",
+        "/usr/bin/mote-installer-exec",
+        "/usr/share/licenses/mote-installer/MOTE-LICENSE.txt"
+      ],
+      "license": [
+        "MIT"
+      ],
+      "tests": [
+        "tests/installer/static.sh",
+        "tests/installer/live-check.sh",
+        "tests/installer/vm-acceptance.sh",
+        "tests/installer/upgrade-parity.sh",
+        "tests/mote-lock"
+      ],
+      "rollback_candidate": "previous signed Live ISO/installer package; never ships into installed target",
+      "upgrade_action": "N/A for installed systems; delivered only by newer ISO/Live profile"
+    },
+    {
+      "name": "mote-keyring",
+      "repository": "mote-desktop",
+      "pkgbuild": "packages/mote-keyring/PKGBUILD",
+      "source_inputs": [
+        "packages/mote-keyring"
+      ],
+      "release_owner": "mote-desktop release/signing owner (migrate last in P4; key rotation is a separate audited operation)",
+      "product_scope": "default-profile-trust-root",
+      "runtime_depends": [
+        "pacman"
+      ],
+      "generated_files": [
+        "/usr/share/pacman/keyrings/mote.gpg",
+        "/usr/share/pacman/keyrings/mote-trusted",
+        "/usr/share/pacman/keyrings/mote-revoked",
+        "/usr/share/licenses/mote-keyring/MOTE-LICENSE.txt"
+      ],
+      "license": [
+        "MIT"
+      ],
+      "tests": [
+        "tests/installer/static.sh",
+        "tests/installer/upgrade-parity.sh"
+      ],
+      "rollback_candidate": "previous signed keyring package retained in [mote]; never remove trusted keys without revocation/rotation evidence",
+      "upgrade_action": "normal pacman -Syu via mote-desktop dependency; mote-keyring.install populates keyring, does not rotate keys"
+    },
+    {
+      "name": "mote-launcher",
+      "repository": "mote-desktop",
+      "pkgbuild": "packages/mote-launcher/PKGBUILD",
+      "source_inputs": [
+        "packages/mote-launcher",
+        "components/mote-launcher",
+        "components/mote-style"
+      ],
+      "release_owner": "mote-desktop launcher maintainers (optional fallback; source remains Desktop)",
+      "product_scope": "optional-component",
+      "runtime_depends": [
+        "glibc",
+        "gcc-libs",
+        "glib2",
+        "fontconfig",
+        "libxkbcommon",
+        "hicolor-icon-theme"
+      ],
+      "generated_files": [
+        "/usr/bin/mote-launcher",
+        "/usr/share/licenses/mote-launcher/MOTE-LICENSE.txt"
+      ],
+      "license": [
+        "MIT"
+      ],
+      "tests": [
+        "tests/desktop/session-scripts",
+        "tests/installer/static.sh"
+      ],
+      "rollback_candidate": "previous signed mote-launcher retained in [mote]; launcher auto/fallback preference preserved",
+      "upgrade_action": "N/A unless user installed optional package; normal pacman -Syu updates it without auto-installing it into default profile"
+    },
+    {
+      "name": "mote-plymouth",
+      "repository": "mote-desktop",
+      "pkgbuild": "packages/mote-plymouth/PKGBUILD",
+      "source_inputs": [
+        "packages/mote-plymouth"
+      ],
+      "release_owner": "mote-desktop boot/splash maintainers (planned release owner: mote-packages, P4)",
+      "product_scope": "default-profile",
+      "runtime_depends": [
+        "plymouth"
+      ],
+      "generated_files": [
+        "/usr/share/plymouth/themes/mote/**",
+        "/usr/share/licenses/mote-plymouth/MOTE-LICENSE.txt"
+      ],
+      "license": [
+        "MIT"
+      ],
+      "tests": [
+        "tests/installer/static.sh",
+        "tests/installer/upgrade-parity.sh"
+      ],
+      "rollback_candidate": "previous signed mote-plymouth retained in [mote]",
+      "upgrade_action": "normal pacman -Syu; mote-plymouth.install preserves explicit theme choice; boot/initramfs revalidation required"
+    },
+    {
+      "name": "mote-screensaver",
+      "repository": "mote-desktop",
+      "pkgbuild": "packages/mote-screensaver/PKGBUILD",
+      "source_inputs": [
+        "packages/mote-screensaver",
+        "components/mote-screensaver"
+      ],
+      "release_owner": "mote-desktop screensaver maintainers (source remains Desktop per ADR 0012)",
+      "product_scope": "default-profile-optional",
+      "runtime_depends": [
+        "glibc",
+        "gcc-libs",
+        "wayland",
+        "fontconfig",
+        "libxkbcommon"
+      ],
+      "generated_files": [
+        "/usr/bin/mote-screensaver",
+        "/usr/share/licenses/mote-screensaver/MOTE-LICENSE.txt",
+        "/usr/share/licenses/mote-screensaver/MIT-legacy.txt",
+        "/usr/share/licenses/mote-screensaver/MoteDisplaySC-LICENSE-legacy.txt"
+      ],
+      "license": [
+        "MIT",
+        "LicenseRef-Mote-1.0"
+      ],
+      "tests": [
+        "tests/desktop/session-scripts",
+        "tests/installer/static.sh"
+      ],
+      "rollback_candidate": "previous signed mote-screensaver retained in [mote]; idle manager skips if absent/disabled",
+      "upgrade_action": "normal pacman -Syu; user screensaver enable/timeout configuration preserved"
+    },
+    {
+      "name": "mote-session",
+      "repository": "mote-desktop",
+      "pkgbuild": "packages/mote-session/PKGBUILD",
+      "source_inputs": [
+        "packages/mote-session"
+      ],
+      "release_owner": "mote-desktop session/settings maintainers (planned release owner: mote-packages, P4)",
+      "product_scope": "default-profile",
+      "runtime_depends": [
+        "labwc",
+        "ironbar",
+        "mote-shell",
+        "fuzzel",
+        "mako",
+        "foot",
+        "greetd",
+        "greetd-tuigreet",
+        "polkit",
+        "polkit-gnome",
+        "xdg-desktop-portal",
+        "xdg-desktop-portal-wlr",
+        "xdg-desktop-portal-gtk",
+        "xdg-utils",
+        "xdg-user-dirs",
+        "xdg-terminal-exec",
+        "xorg-xwayland",
+        "wl-clipboard",
+        "grim",
+        "slurp",
+        "pipewire",
+        "pipewire-pulse",
+        "pipewire-alsa",
+        "wireplumber",
+        "mesa",
+        "vulkan-icd-loader",
+        "gtk3",
+        "gtk4",
+        "gtk4-layer-shell",
+        "hicolor-icon-theme",
+        "adwaita-icon-theme",
+        "shared-mime-info",
+        "desktop-file-utils",
+        "fontconfig",
+        "noto-fonts",
+        "noto-fonts-cjk",
+        "ttf-nerd-fonts-symbols",
+        "swaylock",
+        "swayidle",
+        "brightnessctl",
+        "power-profiles-daemon",
+        "iwd",
+        "impala",
+        "pacman-contrib",
+        "arch-audit",
+        "fcitx5",
+        "fcitx5-chinese-addons",
+        "fcitx5-gtk",
+        "fcitx5-qt",
+        "fcitx5-configtool",
+        "mote-cursors"
+      ],
+      "generated_files": [
+        "/usr/bin/mote-session",
+        "/usr/bin/mote-session-startup",
+        "/usr/bin/mote-session-control",
+        "/usr/bin/mote-bar",
+        "/usr/bin/mote-idle",
+        "/usr/bin/mote-wallpaper",
+        "/usr/bin/mote-preview",
+        "/usr/bin/mote-screenshot",
+        "/usr/bin/mote-open-launcher",
+        "/usr/bin/mote-userdirs",
+        "/usr/share/wayland-sessions/mote.desktop",
+        "/usr/share/mote/config/**",
+        "/etc/xdg/labwc/{rc.xml,menu.xml}",
+        "/etc/systemd/network/20-{ethernet,wlan}.network",
+        "/etc/greetd/config.toml (via post_install/upgrade)"
+      ],
+      "license": [
+        "MIT"
+      ],
+      "tests": [
+        "tests/desktop/session-scripts",
+        "tests/installer/static.sh",
+        "tests/installer/upgrade-parity.sh"
+      ],
+      "rollback_candidate": "previous signed mote-session retained in [mote] (mote-catalog scripts/retain-previous-repo.sh); restore via higher pkgrel fix or pacman cache backup",
+      "upgrade_action": "normal pacman -Syu; mote-session.install migrates known greetd/boot configs and regenerates initramfs"
+    },
+    {
+      "name": "mote-settings",
+      "repository": "mote-desktop",
+      "pkgbuild": "packages/mote-settings/PKGBUILD",
+      "source_inputs": [
+        "packages/mote-settings",
+        "components/mote-settings",
+        "components/mote-style"
+      ],
+      "release_owner": "mote-desktop settings/CLI maintainers (planned release owner: mote-packages or source package split after P4)",
+      "product_scope": "default-profile",
+      "runtime_depends": [
+        "glibc",
+        "gcc-libs",
+        "glib2",
+        "fontconfig",
+        "libxkbcommon",
+        "hicolor-icon-theme",
+        "xdg-terminal-exec",
+        "polkit"
+      ],
+      "generated_files": [
+        "/usr/bin/mote-settings",
+        "/usr/bin/mote-config",
+        "/usr/bin/mote-system-config",
+        "/usr/share/applications/mote-settings.desktop",
+        "/usr/share/libalpm/hooks/90-mote-repo.hook",
+        "/etc — only explicitly requested managed config updates via mote-system-config"
+      ],
+      "license": [
+        "MIT"
+      ],
+      "tests": [
+        "tests/desktop/session-scripts",
+        "tests/installer/static.sh",
+        "tests/installer/upgrade-parity.sh"
+      ],
+      "rollback_candidate": "previous signed mote-settings retained in [mote]",
+      "upgrade_action": "normal pacman -Syu; repo hook repairs only [mote] managed block; user settings preserved"
+    },
+    {
+      "name": "mote-shell",
+      "repository": "mote-desktop",
+      "pkgbuild": "packages/mote-shell/PKGBUILD",
+      "source_inputs": [
+        "packages/mote-shell",
+        "components/mote-shell",
+        "components/mote-style"
+      ],
+      "release_owner": "mote-desktop panel/control-center maintainers (source remains Desktop per ADR 0012)",
+      "product_scope": "default-profile",
+      "runtime_depends": [
+        "glibc",
+        "gcc-libs",
+        "fontconfig",
+        "libxkbcommon",
+        "hicolor-icon-theme",
+        "dbus"
+      ],
+      "generated_files": [
+        "/usr/bin/mote-shell",
+        "/usr/share/licenses/mote-shell/MOTE-LICENSE.txt"
+      ],
+      "license": [
+        "MIT"
+      ],
+      "tests": [
+        "tests/desktop/session-scripts",
+        "tests/installer/static.sh"
+      ],
+      "rollback_candidate": "previous signed mote-shell retained in [mote]; session falls back to Ironbar if provider missing/fails",
+      "upgrade_action": "normal pacman -Syu; user bar.provider preference preserved; next launcher/session activation uses updated binary"
+    },
+    {
+      "name": "yay",
+      "repository": "mote-desktop",
+      "pkgbuild": "packages/yay/PKGBUILD",
+      "source_inputs": [
+        "packages/yay"
+      ],
+      "release_owner": "mote-desktop packaging maintainers (third-party upstream recipe; source upstream release tarball pinned by sha256sums)",
+      "product_scope": "default-profile-third-party",
+      "runtime_depends": [
+        "pacman>6.1",
+        "git",
+        "base-devel"
+      ],
+      "generated_files": [
+        "/usr/bin/yay",
+        "/usr/share/bash-completion/completions/yay",
+        "/usr/share/fish/vendor_completions.d/yay.fish",
+        "/usr/share/zsh/site-functions/_yay",
+        "/usr/share/man/man8/yay.8",
+        "/usr/share/licenses/yay/LICENSE"
+      ],
+      "license": [
+        "GPL-3.0-or-later"
+      ],
+      "tests": [
+        "tests/installer/static.sh",
+        "tests/installer/installed-system-check.sh"
+      ],
+      "rollback_candidate": "previous signed yay package retained in [mote]; upstream GPL license retained",
+      "upgrade_action": "normal pacman -Syu via mote-desktop dependency; upstream version pin reviewed before bump"
+    },
+    {
+      "name": "mote-software",
+      "repository": "mote-catalog",
+      "pkgbuild": "../mote-catalog/packages/mote-software/PKGBUILD",
+      "source_inputs": [
+        "../mote-catalog/software",
+        "../mote-catalog/packages/mote-software"
+      ],
+      "release_owner": "mote-catalog software-center maintainers (unique release recipe in Catalog; Desktop build consumes frozen Catalog input via mote.lock)",
+      "product_scope": "default-profile",
+      "runtime_depends": [
+        "glibc",
+        "gcc-libs",
+        "pacman",
+        "polkit",
+        "fontconfig",
+        "libxkbcommon",
+        "hicolor-icon-theme"
+      ],
+      "generated_files": [
+        "/usr/bin/mote-software",
+        "/usr/share/applications/mote-software.desktop",
+        "/usr/share/icons/hicolor/72x72/apps/mote-software.png"
+      ],
+      "license": [
+        "MIT"
+      ],
+      "tests": [
+        "../mote-catalog/software (cargo test --locked)",
+        "tests/mote-lock",
+        "tests/installer/static.sh"
+      ],
+      "rollback_candidate": "previous signed mote-software built from pinned Catalog commit and retained in [mote]",
+      "upgrade_action": "normal pacman -Syu via mote-desktop dependency; package build command is owned by Catalog recipe, not duplicated in Desktop"
+    }
+  ],
+  "conflicts": [
+    {
+      "id": "branding-duplicate-recipe",
+      "kind": "duplicate-release-recipe",
+      "package": "mote-branding",
+      "owner_entry": "packages/mote-branding/PKGBUILD",
+      "duplicate_path": "../mote-branding/packages/mote-branding/PKGBUILD",
+      "status": "open",
+      "resolution": "Desktop recipe is the current [mote] release path (scripts/build-branding); sibling recipe must not publish. Reconcile source files, generated font/assets and release recipe in P4 before any move."
+    },
+    {
+      "id": "software-cross-repo-recipe",
+      "kind": "cross-repo-recipe-boundary",
+      "package": "mote-software",
+      "owner_entry": "../mote-catalog/packages/mote-software/PKGBUILD",
+      "status": "recorded-boundary",
+      "resolution": "Only Catalog owns the recipe/source; Desktop build-copy in scripts/build-packages.sh consumes a frozen Catalog commit. No second Desktop release recipe is added."
+    },
+    {
+      "id": "flea-packaging-out-of-scope",
+      "kind": "external-team-package",
+      "package": "flea",
+      "owner_entry": "components/flea/packaging/flea-bin/PKGBUILD",
+      "status": "excluded",
+      "resolution": "Flea team owns its recipe/source; preserve its license/dependency list and do not route it through Mote package ownership in P0."
+    },
+    {
+      "id": "branding-resource-masters",
+      "kind": "duplicate-resource-masters",
+      "package": "mote-branding / mote-design / mote-wallpapers",
+      "status": "open-gap",
+      "resolution": "P0 has not yet produced per-file hash/license comparison across Design, Branding and Desktop; keep existing paths until P0 asset inventory and P4 handoff are recorded."
+    }
+  ]
+}

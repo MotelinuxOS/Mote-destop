@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Mote Terminal · read-only Bash theme preview prototype (P1).
+# Never writes files, never edits shell rc or login-shell state.
+set -euo pipefail
+
+self_dir=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=common/colors.sh
+source "$self_dir/common/colors.sh"
+
+plain=0
+snippet=0
+force_color=0
+usage() {
+    cat <<'EOF'
+usage: mote-terminal-preview [--plain|--no-color] [--color] [--snippet] [--help]
+
+Read-only preview of the first-batch Mote Bash prompt palette and states.
+It never edits ~/.bashrc, login shell settings, or any user file.
+  --plain        disable ANSI colors
+  --color        force ANSI colors (overrides NO_COLOR/TERM auto)
+  --snippet      print the opt-in Bash rc lines for review (do not auto-apply)
+EOF
+}
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --plain|--no-color) plain=1; shift ;;
+        --color|--force-color) force_color=1; shift ;;
+        --snippet) snippet=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) printf 'mote-terminal-preview: unknown option %s\n' "$1" >&2; usage >&2; exit 2 ;;
+    esac
+done
+
+color=0
+if [ "$plain" -eq 0 ]; then
+    if [ "$force_color" -eq 1 ]; then
+        color=1
+    elif mote_terminal_color_enabled 1; then
+        color=1
+    fi
+fi
+
+sgr() {
+    local name=$1
+    [ "$color" -eq 1 ] || return 0
+    if mote_terminal_truecolor; then
+        case "$name" in
+            bg) printf '\033[48;2;12;14;19m' ;;
+            fg) printf '\033[38;2;246;245;239m' ;;
+            accent|prompt) printf '\033[38;2;112;214;188m' ;;
+            path) printf '\033[38;2;131;200;255m' ;;
+            branch) printf '\033[38;2;172;154;255m' ;;
+            warning) printf '\033[38;2;242;193;78m' ;;
+            error) printf '\033[38;2;255;107;129m' ;;
+            reset) printf '\033[0m' ;;
+        esac
+    else
+        case "$name" in
+            fg) printf '\033[38;5;255m' ;;
+            accent|prompt) printf '\033[38;5;79m' ;;
+            path) printf '\033[38;5;111m' ;;
+            branch) printf '\033[38;5;141m' ;;
+            warning) printf '\033[38;5;221m' ;;
+            error) printf '\033[38;5;203m' ;;
+            reset) printf '\033[0m' ;;
+        esac
+    fi
+}
+
+printf '%sMote Terminal · Bash 主题预览（只读，未修改任何文件）%s\n' "$(sgr accent)" "$(sgr reset)"
+printf '%sPalette: %s · bg=%s fg=%s accent=%s path=%s error=%s%s\n' \
+    "$(sgr fg)" "$MOTE_TERMINAL_PALETTE_ID" "$MOTE_TERMINAL_HEX_BG" "$MOTE_TERMINAL_HEX_FG" \
+    "$MOTE_TERMINAL_HEX_ACCENT" "$MOTE_TERMINAL_HEX_PATH" "$MOTE_TERMINAL_HEX_ERROR" "$(sgr reset)"
+printf '\n'
+
+printf '  极简     %s~/Projects%s %s>%s\n' "$(sgr path)" "$(sgr reset)" "$(sgr prompt)" "$(sgr reset)"
+printf '  默认     %smote%s  %s~/Projects%s  %s>%s\n' "$(sgr accent)" "$(sgr reset)" "$(sgr path)" "$(sgr reset)" "$(sgr prompt)" "$(sgr reset)"
+printf '  失败     %s[exit 1]%s  %s~/Projects%s  %s>%s\n' "$(sgr error)" "$(sgr reset)" "$(sgr path)" "$(sgr reset)" "$(sgr prompt)" "$(sgr reset)"
+printf '  管理员   %sroot%s  %s/etc/pacman.d%s  %s#%s\n' "$(sgr accent)" "$(sgr reset)" "$(sgr path)" "$(sgr reset)" "$(sgr prompt)" "$(sgr reset)"
+printf '\n首批仅 Bash 原生提示符；不扫描 Git/语言/网络，不运行外部命令。\n'
+printf 'Git/开发模式、Zsh、Fish、Starship 与 Foot 文件迁移属于后续批次。\n'
+
+if [ "$snippet" -eq 1 ]; then
+    cat <<'EOF'
+
+# 只读预览：以下内容供人工审阅后自行加入 ~/.bashrc；预览工具不会写入任何文件。
+# 原型阶段文件位于仓库 terminal/bash/；打包后的目标位置为 /usr/share/mote/terminal/bash/。
+if [[ $- == *i* ]] && [[ -r /usr/share/mote/terminal/bash/mote-bash-prompt.bash ]]; then
+    source /usr/share/mote/terminal/bash/mote-bash-prompt.bash
+fi
+EOF
+fi
