@@ -2,80 +2,139 @@ _mote_greetd_template=/usr/share/mote/config/greetd.toml
 _mote_greetd_target=/etc/greetd/config.toml
 _mote_boot_changed=0
 
+_mote_report_config_failure() {
+    _mote_fail_path=$1
+    _mote_fail_rc=$2
+    case "$_mote_fail_rc" in
+        2)
+            printf 'Mote: post-write verification failed for %s; original state is unknown. Do not assume the config is unchanged. Restore the most recent readable backup matching %s.mote-bak* (check %s.mote-bak first), inspect the result, then run sudo mkinitcpio -P and reboot; if unsure reinstall mote-session.\n' \
+                "$_mote_fail_path" "$_mote_fail_path" "$_mote_fail_path" >&2
+            ;;
+        3)
+            printf 'Mote: %s changed during migration; original left unchanged and no write was performed. Close other editors or configuration tools and rerun sudo pacman -Syu (or reinstall mote-session).\n' \
+                "$_mote_fail_path" >&2
+            ;;
+        *)
+            printf 'Mote: failed to update %s; original left unchanged. Check that the path is a regular writable file with free space and that its .mote-bak backup path is not a directory or symlink, then rerun sudo pacman -Syu (or reinstall mote-session).\n' \
+                "$_mote_fail_path" >&2
+            ;;
+    esac
+}
+
 _mote_safe_replace() {
     _mote_src=$1
     _mote_dst=$2
+    _mote_expected=${3:-}
     _mote_bak="${_mote_dst}.mote-bak"
     [ -s "$_mote_src" ] || return 1
     [ -f "$_mote_dst" ] || return 1
     if [ -L "$_mote_dst" ]; then
         return 1
     fi
+    if [ -n "$_mote_expected" ]; then
+        [ -r "$_mote_expected" ] || return 1
+        cmp -s "$_mote_dst" "$_mote_expected" || return 3
+    fi
     if [ -d "$_mote_bak" ] || [ -L "$_mote_bak" ]; then
         return 1
     fi
-    _mote_bak_created=0
+    _mote_bak_new=1
     if [ -e "$_mote_bak" ]; then
         _mote_bak=$(mktemp "${_mote_dst}.mote-bak.XXXXXX") || return 1
-        _mote_bak_created=1
     fi
     _mote_mode=$(stat -c '%a' "$_mote_dst" 2>/dev/null || stat -f '%Lp' "$_mote_dst" 2>/dev/null || true)
-    if ! cp -f "$_mote_dst" "$_mote_bak" 2>/dev/null || ! cmp -s "$_mote_dst" "$_mote_bak"; then
-        [ "$_mote_bak_created" = 1 ] && rm -f "$_mote_bak"
+    _mote_owner=$(stat -c '%u:%g' "$_mote_dst" 2>/dev/null || stat -f '%u:%g' "$_mote_dst" 2>/dev/null || true)
+    if ! cp -p "$_mote_dst" "$_mote_bak" 2>/dev/null; then
+        if ! cp -f "$_mote_dst" "$_mote_bak" 2>/dev/null; then
+            [ "$_mote_bak_new" = 1 ] && rm -f "$_mote_bak"
+            return 1
+        fi
+    fi
+    if ! cmp -s "$_mote_dst" "$_mote_bak"; then
+        [ "$_mote_bak_new" = 1 ] && rm -f "$_mote_bak"
         return 1
     fi
     if [ -n "$_mote_mode" ]; then
         chmod "$_mote_mode" "$_mote_bak" 2>/dev/null || true
+        chmod "$_mote_mode" "$_mote_src" 2>/dev/null || true
     fi
     _mote_stage=$(mktemp "${_mote_dst}.mote-new.XXXXXX") || {
-        [ "$_mote_bak_created" = 1 ] && rm -f "$_mote_bak"
+        [ "$_mote_bak_new" = 1 ] && rm -f "$_mote_bak"
         return 1
     }
     if ! cat "$_mote_src" > "$_mote_stage" 2>/dev/null; then
         rm -f "$_mote_stage"
-        [ "$_mote_bak_created" = 1 ] && rm -f "$_mote_bak"
+        [ "$_mote_bak_new" = 1 ] && rm -f "$_mote_bak"
         return 1
     fi
     if [ -n "$_mote_mode" ]; then
         chmod "$_mote_mode" "$_mote_stage" 2>/dev/null || true
     fi
+    if [ -n "$_mote_owner" ]; then
+        chown "$_mote_owner" "$_mote_stage" 2>/dev/null || true
+    fi
     if ! cmp -s "$_mote_src" "$_mote_stage"; then
         rm -f "$_mote_stage"
-        [ "$_mote_bak_created" = 1 ] && rm -f "$_mote_bak"
+        [ "$_mote_bak_new" = 1 ] && rm -f "$_mote_bak"
         return 1
+    fi
+    if [ -n "$_mote_expected" ] && ! cmp -s "$_mote_dst" "$_mote_expected"; then
+        rm -f "$_mote_stage"
+        [ "$_mote_bak_new" = 1 ] && rm -f "$_mote_bak"
+        return 3
     fi
     if ! mv -f "$_mote_stage" "$_mote_dst" 2>/dev/null; then
         rm -f "$_mote_stage"
-        [ "$_mote_bak_created" = 1 ] && rm -f "$_mote_bak"
+        [ "$_mote_bak_new" = 1 ] && rm -f "$_mote_bak"
         return 1
     fi
     if ! cmp -s "$_mote_src" "$_mote_dst"; then
-        cp -f "$_mote_bak" "$_mote_dst" 2>/dev/null || true
-        return 1
+        return 2
     fi
     return 0
 }
 
 _mote_install_greetd_config() {
     if [ -L "$_mote_greetd_target" ]; then
-        return 0
+        printf 'Mote: %s is a symlink; refusing to overwrite it.\n' "$_mote_greetd_target" >&2
+        return 1
     fi
-    mkdir -p "${_mote_greetd_target%/*}" || return 0
-    cp "$_mote_greetd_template" "$_mote_greetd_target" || return 0
+    mkdir -p "${_mote_greetd_target%/*}" || return 1
+    if ! cp "$_mote_greetd_template" "$_mote_greetd_target" 2>/dev/null; then
+        printf 'Mote: failed to write %s; check permissions and disk space, then rerun sudo pacman -Syu or reinstall mote-session.\n' "$_mote_greetd_target" >&2
+        return 1
+    fi
     chmod 644 "$_mote_greetd_target" 2>/dev/null || true
+    if ! cmp -s "$_mote_greetd_template" "$_mote_greetd_target"; then
+        printf 'Mote: verification failed after writing %s; remove it and reinstall mote-session.\n' "$_mote_greetd_target" >&2
+        return 1
+    fi
+    return 0
 }
 
 _mote_refresh_greetd_config() {
     if [ -e /usr/local/share/mote-live/greetd.toml ]; then
         return 0
     fi
-    [ -r "$_mote_greetd_template" ] || return 0
-    if [ ! -e "$_mote_greetd_target" ] && [ ! -L "$_mote_greetd_target" ]; then
-        _mote_install_greetd_config
-        return 0
+    if [ ! -r "$_mote_greetd_template" ]; then
+        printf 'Mote: greetd template %s is missing; reinstall mote-session to restore login configuration.\n' "$_mote_greetd_template" >&2
+        return 1
+    fi
+    if [ -L "$_mote_greetd_target" ]; then
+        printf 'Mote: %s is a symlink; refusing to migrate it. Replace it with a regular file or restore it manually.\n' "$_mote_greetd_target" >&2
+        return 1
+    fi
+    if [ ! -e "$_mote_greetd_target" ]; then
+        printf 'Mote: %s is missing during upgrade; not recreating it automatically. Restore it with: sudo cp %s %s (or reinstall mote-session).\n' \
+            "$_mote_greetd_target" "$_mote_greetd_template" "$_mote_greetd_target" >&2
+        return 1
+    fi
+    if [ ! -f "$_mote_greetd_target" ]; then
+        printf 'Mote: %s is not a regular file; refusing to migrate it.\n' "$_mote_greetd_target" >&2
+        return 1
     fi
 
-    _legacy_old=$(mktemp) || return 0
+    _legacy_old=$(mktemp) || return 1
     cat > "$_legacy_old" <<'EOF'
 [terminal]
 vt = 1
@@ -84,7 +143,7 @@ vt = 1
 command = "tuigreet --time --cmd /usr/bin/mote-session"
 user = "greeter"
 EOF
-    _legacy_mid=$(mktemp) || return 0
+    _legacy_mid=$(mktemp) || return 1
     cat > "$_legacy_mid" <<'EOF'
 [terminal]
 vt = 1
@@ -93,17 +152,61 @@ vt = 1
 command = "tuigreet --time --time-format '%Y-%m-%d %H:%M' --greeting 'Mote Linux' --cmd /usr/bin/mote-session"
 user = "greeter"
 EOF
-    if cmp -s "$_mote_greetd_target" "$_legacy_old" || cmp -s "$_mote_greetd_target" "$_legacy_mid"; then
-        if ! _mote_safe_replace "$_mote_greetd_template" "$_mote_greetd_target"; then
-            printf 'Mote: failed to update %s; original left unchanged\n' "$_mote_greetd_target" >&2
+    _mote_expected=
+    if cmp -s "$_mote_greetd_target" "$_legacy_old"; then
+        _mote_expected=$_legacy_old
+    elif cmp -s "$_mote_greetd_target" "$_legacy_mid"; then
+        _mote_expected=$_legacy_mid
+    fi
+    _mote_greetd_rc=0
+    if [ -n "$_mote_expected" ]; then
+        _mote_safe_replace "$_mote_greetd_template" "$_mote_greetd_target" "$_mote_expected"
+        _mote_replace_rc=$?
+        if [ "$_mote_replace_rc" -ne 0 ]; then
+            _mote_report_config_failure "$_mote_greetd_target" "$_mote_replace_rc"
+            _mote_greetd_rc=1
         fi
     fi
     rm -f "$_legacy_old" "$_legacy_mid"
+    return "$_mote_greetd_rc"
+}
+
+_mote_init_greetd_config() {
+    if [ -e "$_mote_greetd_target" ] || [ -L "$_mote_greetd_target" ]; then
+        _mote_refresh_greetd_config
+        return
+    fi
+    if [ -e /usr/local/share/mote-live/greetd.toml ]; then
+        return 0
+    fi
+    [ -r "$_mote_greetd_template" ] || {
+        printf 'Mote: greetd template %s is missing; reinstall mote-session to restore login configuration.\n' "$_mote_greetd_template" >&2
+        return 1
+    }
+    _mote_install_greetd_config
 }
 
 _mote_migrate_mkinitcpio() {
     _mote_conf=/etc/mkinitcpio.conf
-    [ -r "$_mote_conf" ] || return 0
+    if [ -L "$_mote_conf" ]; then
+        printf 'Mote: %s is a symlink; refusing to migrate it. Replace it with a regular file or manage it manually, then rerun sudo pacman -Syu.\n' "$_mote_conf" >&2
+        return 1
+    fi
+    if [ ! -e "$_mote_conf" ]; then
+        if [ -x /usr/bin/mkinitcpio ]; then
+            printf 'Mote: %s is missing while mkinitcpio is installed; boot config was not migrated. Restore /etc/mkinitcpio.conf (reinstall mkinitcpio or copy the package default), merge required Mote hooks, then run sudo mkinitcpio -P.\n' "$_mote_conf" >&2
+            return 1
+        fi
+        return 0
+    fi
+    if [ ! -f "$_mote_conf" ]; then
+        printf 'Mote: %s is not a regular file; refusing to migrate it.\n' "$_mote_conf" >&2
+        return 1
+    fi
+    if ! grep -Eq '^[[:space:]]*HOOKS=.*\([^)]*\)' "$_mote_conf"; then
+        printf 'Mote: %s is missing or has malformed HOOKS=(...); refusing to migrate it. Restore HOOKS from the mkinitcpio default or your backup, then rerun sudo pacman -Syu.\n' "$_mote_conf" >&2
+        return 1
+    fi
     _mote_want_microcode=0
     if [ -f /usr/lib/initcpio/install/microcode ]; then
         _mote_want_microcode=1
@@ -112,7 +215,20 @@ _mote_migrate_mkinitcpio() {
     if [ -f /usr/lib/initcpio/install/plymouth ]; then
         _mote_want_plymouth=1
     fi
-    _mote_tmp=$(mktemp) || return 0
+    _mote_expected=$(mktemp) || {
+        printf 'Mote: could not create a snapshot for %s; file not modified. Check free space and retry.\n' "$_mote_conf" >&2
+        return 1
+    }
+    if ! cp -p "$_mote_conf" "$_mote_expected" 2>/dev/null && ! cp -f "$_mote_conf" "$_mote_expected" 2>/dev/null; then
+        rm -f "$_mote_expected"
+        printf 'Mote: could not snapshot %s before migration; file not modified. Check permissions and free space, then retry.\n' "$_mote_conf" >&2
+        return 1
+    fi
+    _mote_tmp=$(mktemp) || {
+        rm -f "$_mote_expected"
+        printf 'Mote: could not create a temporary file for %s; file not modified. Check free space and retry.\n' "$_mote_conf" >&2
+        return 1
+    }
     if ! awk -v want_microcode="$_mote_want_microcode" -v want_plymouth="$_mote_want_plymouth" -f - "$_mote_conf" > "$_mote_tmp" <<'AWK'
 /^[[:space:]]*HOOKS=/ {
     line=$0
@@ -150,23 +266,46 @@ _mote_migrate_mkinitcpio() {
 { print }
 AWK
     then
-        rm -f "$_mote_tmp"
-        return 0
+        rm -f "$_mote_tmp" "$_mote_expected"
+        printf 'Mote: failed to parse %s; file not modified. Restore HOOKS=(...) or reinstall the config, then retry.\n' "$_mote_conf" >&2
+        return 1
     fi
+    _mote_mkinitcpio_rc=0
     if ! cmp -s "$_mote_conf" "$_mote_tmp"; then
-        if _mote_safe_replace "$_mote_tmp" "$_mote_conf"; then
+        _mote_safe_replace "$_mote_tmp" "$_mote_conf" "$_mote_expected"
+        _mote_replace_rc=$?
+        if [ "$_mote_replace_rc" -eq 0 ]; then
             _mote_boot_changed=1
         else
-            printf 'Mote: failed to update %s; original left unchanged\n' "$_mote_conf" >&2
+            _mote_report_config_failure "$_mote_conf" "$_mote_replace_rc"
+            _mote_mkinitcpio_rc=1
         fi
     fi
-    rm -f "$_mote_tmp"
+    rm -f "$_mote_tmp" "$_mote_expected"
+    return "$_mote_mkinitcpio_rc"
 }
 
 _mote_migrate_mkinitcpio_preset() {
     _mote_preset=/etc/mkinitcpio.d/linux.preset
-    [ -r "$_mote_preset" ] || return 0
-    grep -q '^[[:space:]]*PRESETS=' "$_mote_preset" || return 0
+    if [ -L "$_mote_preset" ]; then
+        printf 'Mote: %s is a symlink; refusing to migrate it. Replace it with a regular file or manage it manually, then rerun sudo pacman -Syu.\n' "$_mote_preset" >&2
+        return 1
+    fi
+    if [ ! -e "$_mote_preset" ]; then
+        if [ -f /boot/vmlinuz-linux ]; then
+            printf 'Mote: %s is missing while /boot/vmlinuz-linux exists; fallback preset was not migrated. Restore the kernel preset (reinstall the kernel package or recreate /etc/mkinitcpio.d/linux.preset), then run sudo mkinitcpio -P.\n' "$_mote_preset" >&2
+            return 1
+        fi
+        return 0
+    fi
+    if [ ! -f "$_mote_preset" ]; then
+        printf 'Mote: %s is not a regular file; refusing to migrate it.\n' "$_mote_preset" >&2
+        return 1
+    fi
+    if ! grep -q '^[[:space:]]*PRESETS=' "$_mote_preset"; then
+        printf 'Mote: %s is missing PRESETS=(...); refusing to migrate it. Restore the kernel preset or reinstall the kernel package, then rerun sudo pacman -Syu.\n' "$_mote_preset" >&2
+        return 1
+    fi
     _mote_keep_img=0
     if grep -Eq '^[[:space:]]*fallback_image=' "$_mote_preset"; then
         _mote_keep_img=1
@@ -175,7 +314,20 @@ _mote_migrate_mkinitcpio_preset() {
     if grep -Eq '^[[:space:]]*fallback_options=' "$_mote_preset"; then
         _mote_keep_opt=1
     fi
-    _mote_tmp=$(mktemp) || return 0
+    _mote_expected=$(mktemp) || {
+        printf 'Mote: could not create a snapshot for %s; file not modified. Check free space and retry.\n' "$_mote_preset" >&2
+        return 1
+    }
+    if ! cp -p "$_mote_preset" "$_mote_expected" 2>/dev/null && ! cp -f "$_mote_preset" "$_mote_expected" 2>/dev/null; then
+        rm -f "$_mote_expected"
+        printf 'Mote: could not snapshot %s before migration; file not modified. Check permissions and free space, then retry.\n' "$_mote_preset" >&2
+        return 1
+    fi
+    _mote_tmp=$(mktemp) || {
+        rm -f "$_mote_expected"
+        printf 'Mote: could not create a temporary file for %s; file not modified. Check free space and retry.\n' "$_mote_preset" >&2
+        return 1
+    }
     if ! awk -v keep_img="$_mote_keep_img" -v keep_opt="$_mote_keep_opt" -f - "$_mote_preset" > "$_mote_tmp" <<'AWK'
 /^[[:space:]]*PRESETS=/ {
     line=$0
@@ -229,66 +381,111 @@ END {
 }
 AWK
     then
-        rm -f "$_mote_tmp"
-        return 0
+        rm -f "$_mote_tmp" "$_mote_expected"
+        printf 'Mote: failed to parse %s; file not modified. Restore PRESETS=(...) or reinstall the kernel package, then retry.\n' "$_mote_preset" >&2
+        return 1
     fi
+    _mote_preset_rc=0
     if ! cmp -s "$_mote_preset" "$_mote_tmp"; then
-        if _mote_safe_replace "$_mote_tmp" "$_mote_preset"; then
+        _mote_safe_replace "$_mote_tmp" "$_mote_preset" "$_mote_expected"
+        _mote_replace_rc=$?
+        if [ "$_mote_replace_rc" -eq 0 ]; then
             _mote_boot_changed=1
         else
-            printf 'Mote: failed to update %s; original left unchanged\n' "$_mote_preset" >&2
+            _mote_report_config_failure "$_mote_preset" "$_mote_replace_rc"
+            _mote_preset_rc=1
         fi
     fi
-    rm -f "$_mote_tmp"
+    rm -f "$_mote_tmp" "$_mote_expected"
+    return "$_mote_preset_rc"
 }
 
 _mote_migrate_boot_entries() {
+    _mote_entries_rc=0
     for _mote_entry in /boot/loader/entries/mote-linux.conf /boot/loader/entries/mote-linux-fallback.conf; do
-        [ -r "$_mote_entry" ] || continue
-        _mote_tmp=$(mktemp) || continue
+        if [ -L "$_mote_entry" ]; then
+            printf 'Mote: %s is a symlink; refusing to migrate it.\n' "$_mote_entry" >&2
+            _mote_entries_rc=1
+            continue
+        fi
+        [ -e "$_mote_entry" ] || continue
+        if [ ! -f "$_mote_entry" ]; then
+            printf 'Mote: %s is not a regular file; refusing to migrate it.\n' "$_mote_entry" >&2
+            _mote_entries_rc=1
+            continue
+        fi
+        _mote_expected=$(mktemp) || {
+            printf 'Mote: could not snapshot %s; file not modified.\n' "$_mote_entry" >&2
+            _mote_entries_rc=1
+            continue
+        }
+        if ! cp -p "$_mote_entry" "$_mote_expected" 2>/dev/null && ! cp -f "$_mote_entry" "$_mote_expected" 2>/dev/null; then
+            rm -f "$_mote_expected"
+            printf 'Mote: could not snapshot %s before migration; file not modified. Check permissions and free space.\n' "$_mote_entry" >&2
+            _mote_entries_rc=1
+            continue
+        fi
+        _mote_tmp=$(mktemp) || {
+            rm -f "$_mote_expected"
+            printf 'Mote: could not create a temporary file for %s; file not modified.\n' "$_mote_entry" >&2
+            _mote_entries_rc=1
+            continue
+        }
         if ! awk '/^[[:space:]]*options[[:space:]]+root=UUID=[0-9A-Fa-f-]+[[:space:]]+rw[[:space:]]+quiet[[:space:]]*$/ { sub(/quiet[[:space:]]*$/, "quiet splash") } { print }' "$_mote_entry" > "$_mote_tmp"; then
-            rm -f "$_mote_tmp"
+            rm -f "$_mote_tmp" "$_mote_expected"
+            printf 'Mote: failed to parse %s; file not modified.\n' "$_mote_entry" >&2
+            _mote_entries_rc=1
             continue
         fi
         if ! cmp -s "$_mote_entry" "$_mote_tmp"; then
-            if _mote_safe_replace "$_mote_tmp" "$_mote_entry"; then
+            _mote_safe_replace "$_mote_tmp" "$_mote_entry" "$_mote_expected"
+            _mote_replace_rc=$?
+            if [ "$_mote_replace_rc" -eq 0 ]; then
                 _mote_boot_changed=1
             else
-                printf 'Mote: failed to update %s; original left unchanged\n' "$_mote_entry" >&2
+                _mote_report_config_failure "$_mote_entry" "$_mote_replace_rc"
+                _mote_entries_rc=1
             fi
         fi
-        rm -f "$_mote_tmp"
+        rm -f "$_mote_tmp" "$_mote_expected"
     done
+    return "$_mote_entries_rc"
 }
 
 _mote_migrate_boot_configs() {
     _mote_boot_changed=0
-    _mote_migrate_mkinitcpio
-    _mote_migrate_mkinitcpio_preset
-    _mote_migrate_boot_entries
+    _mote_boot_rc=0
+    _mote_migrate_mkinitcpio || _mote_boot_rc=1
+    _mote_migrate_mkinitcpio_preset || _mote_boot_rc=1
+    _mote_migrate_boot_entries || _mote_boot_rc=1
+    return "$_mote_boot_rc"
 }
 
 _mote_regenerate_initramfs() {
     [ "$_mote_boot_changed" = "1" ] || return 0
     if [ ! -x /usr/bin/mkinitcpio ] || [ ! -f /boot/vmlinuz-linux ]; then
-        printf 'Mote: boot config changed but mkinitcpio or /boot/vmlinuz-linux is missing; initramfs was not regenerated\n' >&2
+        printf 'Mote: boot config changed but /usr/bin/mkinitcpio or /boot/vmlinuz-linux is missing; initramfs was not regenerated. Restore the kernel/mkinitcpio package, verify /boot is mounted, then run sudo mkinitcpio -P and reboot.\n' >&2
         return 1
     fi
     _mote_log=/var/log/mote-mkinitcpio.log
     if ! /usr/bin/mkinitcpio -P >"$_mote_log" 2>&1; then
-        printf 'Mote: mkinitcpio -P failed after boot config migration; see %s\n' "$_mote_log" >&2
+        printf 'Mote: mkinitcpio -P failed after boot config migration; boot images may still be old. Inspect %s, fix the reported error, then run sudo mkinitcpio -P and reboot; backups remain at /etc/mkinitcpio.conf.mote-bak* and /etc/mkinitcpio.d/linux.preset.mote-bak*.\n' "$_mote_log" >&2
         return 1
     fi
     return 0
 }
 
 post_install() {
-    _mote_refresh_greetd_config
-    _mote_migrate_boot_configs
+    _mote_post_rc=0
+    _mote_init_greetd_config || _mote_post_rc=1
+    _mote_migrate_boot_configs || _mote_post_rc=1
+    return "$_mote_post_rc"
 }
 
 post_upgrade() {
-    _mote_refresh_greetd_config
-    _mote_migrate_boot_configs
-    _mote_regenerate_initramfs
+    _mote_post_rc=0
+    _mote_refresh_greetd_config || _mote_post_rc=1
+    _mote_migrate_boot_configs || _mote_post_rc=1
+    _mote_regenerate_initramfs || _mote_post_rc=1
+    return "$_mote_post_rc"
 }

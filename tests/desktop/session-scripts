@@ -917,6 +917,13 @@ printf 'custom = true\n' > "$greetd_test/root/etc/greetd/config.toml"
 rm -f "$greetd_test/root/etc/greetd/config.toml.mote-bak"
 sh -c '. "$1"; post_upgrade' _ "$greetd_test/install.sh"
 grep -qx 'custom = true' "$greetd_test/root/etc/greetd/config.toml" || fail "post_upgrade overwrote a custom greeter config"
+rm -f "$greetd_test/root/etc/greetd/config.toml"
+if sh -c '. "$1"; post_upgrade' _ "$greetd_test/install.sh" > "$greetd_test/missing.out" 2> "$greetd_test/missing.err"; then
+    fail "post_upgrade recreated a missing greeter config without distinguishing upgrade"
+fi
+grep -q 'missing during upgrade; not recreating' "$greetd_test/missing.err" || fail "missing greeter upgrade warning missing"
+[ ! -e "$greetd_test/root/etc/greetd/config.toml" ] || fail "post_upgrade recreated missing greeter config"
+
 [ ! -e "$greetd_test/root/etc/greetd/config.toml.mote-bak" ] || fail "post_upgrade backed up a custom greeter config"
 
 # --- Boot config migrations (mkinitcpio/preset/boot entries) ---
@@ -926,6 +933,7 @@ mkdir -p "$root/usr/share/mote/config" "$root/etc/greetd" \
     "$root/etc/mkinitcpio.d" "$root/usr/lib/initcpio/install" \
     "$root/boot/loader/entries" "$root/usr/bin" "$root/var/log"
 cp packages/mote-session/greetd.toml "$root/usr/share/mote/config/greetd.toml"
+cp packages/mote-session/greetd.toml "$root/etc/greetd/config.toml"
 touch "$root/usr/lib/initcpio/install/microcode" \
     "$root/usr/lib/initcpio/install/plymouth" "$root/boot/vmlinuz-linux"
 cat > "$root/usr/bin/mkinitcpio" <<EOF
@@ -942,6 +950,7 @@ cat > "$root/etc/mkinitcpio.conf" <<'EOF'
 MODULES=(ext4)
 HOOKS=(base udev autodetect modconf block filesystems fsck)
 EOF
+chmod 600 "$root/etc/mkinitcpio.conf"
 cat > "$root/etc/mkinitcpio.d/linux.preset" <<'EOF'
 ALL_kver="/boot/vmlinuz-linux"
 PRESETS=('default')
@@ -970,6 +979,9 @@ sed "s|/usr/share/mote/config/greetd.toml|$root/usr/share/mote/config/greetd.tom
 sh -c '. "$1"; post_upgrade' _ "$boot_test/install.sh"
 grep -Fq 'HOOKS=(base udev autodetect microcode plymouth modconf block filesystems fsck)' "$root/etc/mkinitcpio.conf" || fail "post_upgrade did not add hooks after autodetect"
 [ -f "$root/etc/mkinitcpio.conf.mote-bak" ] || fail "post_upgrade did not back up mkinitcpio.conf"
+mode_of() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
+[ "$(mode_of "$root/etc/mkinitcpio.conf")" = 600 ] || fail "post_upgrade did not preserve mkinitcpio.conf mode"
+[ "$(mode_of "$root/etc/mkinitcpio.conf.mote-bak")" = 600 ] || fail "mkinitcpio backup mode is wider than original"
 grep -Fq "PRESETS=('default' 'fallback')" "$root/etc/mkinitcpio.d/linux.preset" || fail "post_upgrade did not enable fallback preset"
 grep -Fq 'fallback_image="/boot/initramfs-linux-fallback.img"' "$root/etc/mkinitcpio.d/linux.preset" || fail "post_upgrade did not enable fallback image"
 grep -Fq 'fallback_options="-S autodetect"' "$root/etc/mkinitcpio.d/linux.preset" || fail "post_upgrade did not enable fallback options"
@@ -983,6 +995,20 @@ before=$(sha256sum "$root/etc/mkinitcpio.conf" 2>/dev/null || shasum -a 256 "$ro
 sh -c '. "$1"; post_upgrade' _ "$boot_test/install.sh"
 after=$(sha256sum "$root/etc/mkinitcpio.conf" 2>/dev/null || shasum -a 256 "$root/etc/mkinitcpio.conf")
 [ "$before" = "$after" ] || fail "boot config migration is not idempotent"
+
+printf 'keep-conf-backup\n' > "$root/etc/mkinitcpio.conf.mote-bak"
+cat > "$root/etc/mkinitcpio.conf" <<'EOF'
+MODULES=(ext4)
+HOOKS=(base udev autodetect modconf block filesystems fsck)
+EOF
+cp "$root/etc/mkinitcpio.conf" "$boot_test/expected-rotated-conf"
+sh -c '. "$1"; post_upgrade' _ "$boot_test/install.sh" >/dev/null 2> "$boot_test/conf-rotation.err"
+grep -qx 'keep-conf-backup' "$root/etc/mkinitcpio.conf.mote-bak" || fail "post_upgrade overwrote existing mkinitcpio backup"
+rotated_conf=$(find "$root/etc" -maxdepth 1 -name 'mkinitcpio.conf.mote-bak.*' -print -quit)
+[ -n "$rotated_conf" ] || fail "post_upgrade did not create a rotated mkinitcpio backup"
+cmp -s "$rotated_conf" "$boot_test/expected-rotated-conf" || fail "rotated mkinitcpio backup does not contain old config"
+! grep -q 'failed to update' "$boot_test/conf-rotation.err" || fail "rotated mkinitcpio migration reported failure"
+rm -f "$rotated_conf" "$boot_test/expected-rotated-conf"
 
 rm -f "$root/etc/mkinitcpio.d/linux.preset.mote-bak"
 cat > "$root/etc/mkinitcpio.d/linux.preset" <<'EOF'
@@ -1005,13 +1031,58 @@ EOF
 rm -f "$root/etc/mkinitcpio.conf.mote-bak"
 mkdir "$root/etc/mkinitcpio.conf.mote-bak"
 if sh -c '. "$1"; post_install' _ "$boot_test/install.sh" > "$boot_test/backup-fail.out" 2> "$boot_test/backup-fail.err"; then
-    :
-else
-    fail "post_install should tolerate migration failure"
+    fail "post_install should report migration failure"
 fi
 grep -Fq 'HOOKS=(base udev autodetect modconf block filesystems fsck)' "$root/etc/mkinitcpio.conf" || fail "backup failure still modified mkinitcpio.conf"
 grep -q 'failed to update .*mkinitcpio.conf; original left unchanged' "$boot_test/backup-fail.err" || fail "backup failure warning missing"
 rmdir "$root/etc/mkinitcpio.conf.mote-bak"
+
+# Direct safe-replace check: expected snapshot mismatch must stop before backup/write.
+rm -rf "$boot_test/concurrent" && mkdir -p "$boot_test/concurrent"
+printf 'old\n' > "$boot_test/concurrent/dst"
+printf 'new\n' > "$boot_test/concurrent/src"
+printf 'different\n' > "$boot_test/concurrent/expected"
+if sh -c '. "$1"; _mote_safe_replace "$2" "$3" "$4"' _ "$boot_test/install.sh" \
+    "$boot_test/concurrent/src" "$boot_test/concurrent/dst" "$boot_test/concurrent/expected"; then
+    fail "safe_replace accepted a changed source snapshot"
+fi
+grep -qx 'old' "$boot_test/concurrent/dst" || fail "snapshot mismatch modified destination"
+[ ! -e "$boot_test/concurrent/dst.mote-bak" ] || fail "snapshot mismatch created a backup"
+
+# Symlink and missing critical config must be reported, not followed or recreated.
+cp "$root/etc/mkinitcpio.conf" "$boot_test/conf.saved"
+printf 'MODULES=(ext4)\nHOOKS=(base udev autodetect modconf block filesystems fsck)\n' > "$root/etc/mkinitcpio.conf"
+cp "$root/etc/mkinitcpio.conf" "$boot_test/symlink-target.conf"
+rm -f "$root/etc/mkinitcpio.conf"
+ln -s "$boot_test/symlink-target.conf" "$root/etc/mkinitcpio.conf"
+if sh -c '. "$1"; post_install' _ "$boot_test/install.sh" > "$boot_test/symlink.out" 2> "$boot_test/symlink.err"; then
+    fail "post_install should report symlink refusal"
+fi
+[ -L "$root/etc/mkinitcpio.conf" ] || fail "post_install replaced a symlink"
+cmp -s "$root/etc/mkinitcpio.conf" "$boot_test/symlink-target.conf" || fail "symlink target was modified"
+grep -q 'is a symlink; refusing' "$boot_test/symlink.err" || fail "symlink refusal warning missing"
+rm -f "$root/etc/mkinitcpio.conf"
+if sh -c '. "$1"; post_install' _ "$boot_test/install.sh" > "$boot_test/missing-conf.out" 2> "$boot_test/missing-conf.err"; then
+    fail "post_install should report missing mkinitcpio.conf"
+fi
+[ ! -e "$root/etc/mkinitcpio.conf" ] || fail "post_install recreated missing mkinitcpio.conf"
+grep -q 'missing while mkinitcpio is installed' "$boot_test/missing-conf.err" || fail "missing mkinitcpio.conf warning missing"
+cp "$boot_test/conf.saved" "$root/etc/mkinitcpio.conf"
+chmod 600 "$root/etc/mkinitcpio.conf"
+
+cat > "$root/etc/mkinitcpio.d/linux.preset" <<'EOF'
+ALL_kver="/boot/vmlinuz-linux"
+EOF
+if sh -c '. "$1"; _mote_migrate_mkinitcpio_preset' _ "$boot_test/install.sh" > "$boot_test/bad-preset.out" 2> "$boot_test/bad-preset.err"; then
+    fail "preset migration should reject missing PRESETS"
+fi
+grep -q 'missing PRESETS' "$boot_test/bad-preset.err" || fail "missing PRESETS warning missing"
+cat > "$root/etc/mkinitcpio.d/linux.preset" <<'EOF'
+ALL_kver="/boot/vmlinuz-linux"
+PRESETS=('default' 'fallback')
+fallback_image="/boot/initramfs-linux-fallback.img"
+fallback_options="-S autodetect"
+EOF
 
 if MOTE_TEST_MKINITCPIO_FAIL=1 sh -c '. "$1"; post_upgrade' _ "$boot_test/install.sh" > "$boot_test/regen-fail.out" 2> "$boot_test/regen-fail.err"; then
     fail "post_upgrade should report mkinitcpio regeneration failure"
