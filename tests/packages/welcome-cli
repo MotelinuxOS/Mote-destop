@@ -17,7 +17,7 @@ run() { env HOME="$home" XDG_CONFIG_HOME="$xdg" "$script" "$@"; }
 out=$(run --status)
 case "$out" in *'state=incomplete'*) ;; *) fail "initial status not incomplete: $out" ;; esac
 out=$(run)
-for needle in "Mote Linux" "可跳过" "pacman -Syu" "mote-rescue-repo" "mote-terminal-preview" "mote-settings" "mote-software"; do
+for needle in "Mote Linux" "可跳过" "pacman -Syu" "mote-rescue-repo" "mote-terminal-preview" "mote-settings" "mote-software" "离线用户指南"; do
     case "$out" in *"$needle"*) ;; *) fail "welcome output missing $needle: $out" ;; esac
 done
 [ ! -e "$xdg/mote/welcome/state" ] || fail "read-only welcome created state"
@@ -64,10 +64,11 @@ if grep -q '^Exec=.*mote-welcome' packages/mote-welcome/mote-welcome.desktop && 
 fi
 # Stage package() in an isolated fake pkgdir.
 pkg_src="$work/pkg-src"; pkg_root="$work/pkg-root"
-mkdir -p "$pkg_src" "$pkg_root"
+mkdir -p "$pkg_src/docs" "$pkg_root"
 cp packages/mote-welcome/PKGBUILD packages/mote-welcome/mote-welcome packages/mote-welcome/mote-welcome.desktop packages/mote-welcome/MOTE-LICENSE.txt "$pkg_src/"
+cp -a docs/user "$pkg_src/docs/user"
 bash -c 'set -e; pkgdir=$1; startdir=$2; source "$startdir/PKGBUILD"; package' _ "$pkg_root" "$pkg_src"
-for f in "$pkg_root/usr/bin/mote-welcome" "$pkg_root/usr/share/applications/mote-welcome.desktop" "$pkg_root/usr/share/licenses/mote-welcome/MOTE-LICENSE.txt"; do
+for f in "$pkg_root/usr/bin/mote-welcome" "$pkg_root/usr/share/applications/mote-welcome.desktop" "$pkg_root/usr/share/doc/mote/user/README.md" "$pkg_root/usr/share/doc/mote/user/upgrade.md" "$pkg_root/usr/share/doc/mote/user/rescue.md" "$pkg_root/usr/share/licenses/mote-welcome/MOTE-LICENSE.txt"; do
     [ -f "$f" ] || fail "staged welcome package missing $f"
 done
 [ -x "$pkg_root/usr/bin/mote-welcome" ] || fail "staged welcome CLI not executable"

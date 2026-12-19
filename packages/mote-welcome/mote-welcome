@@ -99,8 +99,13 @@ printf '\n可选的桌面入口（未安装时可直接跳过）：\n'
 printf '  终端试用: %s\n' "mote-terminal-preview --plain   # 可选包 mote-terminal"
 printf '  设置中心: %s\n' "mote-settings   # 或 mote-config info"
 printf '  软件中心: %s\n' "mote-software"
-printf '\n离线帮助（本版本随系统提供的基础路径）：\n'
-printf '  首次启动/安装与数据备份：查看 Live 安装器与系统文档\n'
+printf '\n离线帮助（随 mote-welcome 包安装的用户指南）：\n'
+if [ -r /usr/share/doc/mote/user/README.md ]; then
+    printf '  用户指南：%s\n' "/usr/share/doc/mote/user/README.md"
+else
+    printf '  用户指南：/usr/share/doc/mote/user/README.md（安装 mote-welcome 包后可用）\n'
+fi
+printf '  首次启动/安装与数据备份：查看离线用户指南或 Live 安装器\n'
 printf '  联网/镜像：networkctl status；mote-system-config mirror select --dry-run\n'
 printf '  中文输入：Fcitx5（Ctrl+Space 切换）\n'
 printf '  系统升级：sudo pacman -Syu（不要使用 -Sy 局部升级）\n'

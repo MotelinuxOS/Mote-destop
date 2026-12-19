@@ -9,7 +9,8 @@
       "repository": "mote-desktop",
       "pkgbuild": "packages/mote-welcome/PKGBUILD",
       "source_inputs": [
-        "packages/mote-welcome"
+        "packages/mote-welcome",
+        "docs/user"
       ],
       "release_owner": "mote-desktop welcome/onboarding maintainers (P1 optional prototype; not default profile)",
       "product_scope": "optional-component",
@@ -22,6 +23,7 @@
       "generated_files": [
         "/usr/bin/mote-welcome",
         "/usr/share/applications/mote-welcome.desktop",
+        "/usr/share/doc/mote/user/*.md",
         "/usr/share/licenses/mote-welcome/MOTE-LICENSE.txt"
       ],
       "tests": [

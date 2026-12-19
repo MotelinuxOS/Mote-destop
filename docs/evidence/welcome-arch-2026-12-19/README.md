@@ -1,3 +1,5 @@
+> **后续更新**：`mote-welcome` 已升至 0.1.0-2，随包安装 `docs/user` 五篇离线用户指南到 `/usr/share/doc/mote/user/` 并由欢迎 CLI 指向该路径；`mote-welcome-0.1.0-2` SHA-256 `f1254df5b9ac93fe82ddb580246c326e3016934348e6bbc7169076ea0cf050ae`，Arch 重装验证文档落盘、CLI 输出路径与卸载清理通过。
+
 # `mote-welcome` 可选原型 Arch 验证（ADR 0012 P1 · 2026-12-19）
 
 性质：一次性 Arch 构建机上的 P1 可选包原型验证（未签名本地开发包，未发布）；不阻塞登录、无 autostart/daemon、不写用户 home（显式 `--complete` 除外）。

@@ -1,6 +1,6 @@
 pkgname=mote-welcome
 pkgver=0.1.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Mote Welcome optional non-blocking checklist entry (P1 prototype)"
 arch=('any')
 url="https://github.com/MotelinuxOS/mote-desktop"
@@ -11,8 +11,10 @@ source=()
 sha256sums=()
 
 package() {
-    install -d "$pkgdir/usr/bin" "$pkgdir/usr/share/applications" "$pkgdir/usr/share/licenses/$pkgname"
+    install -d "$pkgdir/usr/bin" "$pkgdir/usr/share/applications" \
+        "$pkgdir/usr/share/doc/mote/user" "$pkgdir/usr/share/licenses/$pkgname"
     install -m755 "$startdir/mote-welcome" "$pkgdir/usr/bin/mote-welcome"
     install -m644 "$startdir/mote-welcome.desktop" "$pkgdir/usr/share/applications/mote-welcome.desktop"
+    install -m644 "$startdir/docs/user/"*.md "$pkgdir/usr/share/doc/mote/user/"
     install -m644 "$startdir/MOTE-LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/MOTE-LICENSE.txt"
 }

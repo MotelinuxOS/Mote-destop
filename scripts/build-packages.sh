@@ -89,6 +89,23 @@ for pkgdir in "$ROOT"/packages/*/; do
             )
             rm -rf -- "$work"
             ;;
+        mote-welcome)
+            work="$BUILD_WORK/$pkgname"
+            rm -rf -- "$work"
+            mkdir -p "$work/docs"
+            cp "$ROOT/packages/$pkgname/PKGBUILD" "$ROOT/packages/$pkgname/MOTE-LICENSE.txt" \
+                "$ROOT/packages/$pkgname/mote-welcome" "$ROOT/packages/$pkgname/mote-welcome.desktop" "$work/"
+            cp -a "$ROOT/docs/user" "$work/docs/user"
+            sign_args=()
+            if [ -n "$SIGN_KEY" ]; then
+                sign_args=(--sign --key "$SIGN_KEY")
+            fi
+            (
+                cd "$work"
+                PKGDEST="$REPO_DIR" makepkg --cleanbuild --nodeps -f "${sign_args[@]}"
+            )
+            rm -rf -- "$work"
+            ;;
         mote-terminal|mote-bash-config|mote-zsh-config|mote-fish-config|mote-starship-config)
             work="$BUILD_WORK/$pkgname"
             rm -rf -- "$work"
