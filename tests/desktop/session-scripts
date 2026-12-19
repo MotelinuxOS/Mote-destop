@@ -995,7 +995,7 @@ mode_of() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
 [ "$(mode_of "$root/etc/mkinitcpio.conf.mote-bak")" = 600 ] || fail "mkinitcpio backup mode is wider than original"
 grep -Fq "PRESETS=('default' 'fallback')" "$root/etc/mkinitcpio.d/linux.preset" || fail "post_upgrade did not enable fallback preset"
 grep -Fq 'fallback_image="/boot/initramfs-linux-fallback.img"' "$root/etc/mkinitcpio.d/linux.preset" || fail "post_upgrade did not enable fallback image"
-grep -Fq 'fallback_options="-S autodetect"' "$root/etc/mkinitcpio.d/linux.preset" || fail "post_upgrade did not enable fallback options"
+grep -Fq 'fallback_options="-S autodetect,plymouth"' "$root/etc/mkinitcpio.d/linux.preset" || fail "post_upgrade did not enable fallback options"
 [ -f "$root/etc/mkinitcpio.d/linux.preset.mote-bak" ] || fail "post_upgrade did not back up linux.preset"
 grep -Fq 'options root=UUID=1234abcd-0000-0000-0000-0123456789ab rw quiet splash' "$root/boot/loader/entries/mote-linux.conf" || fail "post_upgrade did not add splash to Mote boot entry"
 grep -Fq 'options root=UUID=1234abcd-0000-0000-0000-0123456789ab rw quiet splash' "$root/boot/loader/entries/mote-linux-fallback.conf" || fail "post_upgrade did not add splash to Mote fallback entry"
@@ -1020,6 +1020,16 @@ rotated_conf=$(find "$root/etc" -maxdepth 1 -name 'mkinitcpio.conf.mote-bak.*' -
 cmp -s "$rotated_conf" "$boot_test/expected-rotated-conf" || fail "rotated mkinitcpio backup does not contain old config"
 ! grep -q 'failed to update' "$boot_test/conf-rotation.err" || fail "rotated mkinitcpio migration reported failure"
 rm -f "$rotated_conf" "$boot_test/expected-rotated-conf"
+
+rm -f "$root/etc/mkinitcpio.d/linux.preset.mote-bak"
+cat > "$root/etc/mkinitcpio.d/linux.preset" <<'EOF'
+ALL_kver="/boot/vmlinuz-linux"
+PRESETS=('default' 'fallback')
+fallback_image="/boot/initramfs-linux-fallback.img"
+fallback_options="-S autodetect"
+EOF
+sh -c '. "$1"; post_upgrade' _ "$boot_test/install.sh"
+grep -Fq 'fallback_options="-S autodetect,plymouth"' "$root/etc/mkinitcpio.d/linux.preset" || fail "post_upgrade did not upgrade the legacy Mote fallback options"
 
 rm -f "$root/etc/mkinitcpio.d/linux.preset.mote-bak"
 cat > "$root/etc/mkinitcpio.d/linux.preset" <<'EOF'
@@ -1092,7 +1102,7 @@ cat > "$root/etc/mkinitcpio.d/linux.preset" <<'EOF'
 ALL_kver="/boot/vmlinuz-linux"
 PRESETS=('default' 'fallback')
 fallback_image="/boot/initramfs-linux-fallback.img"
-fallback_options="-S autodetect"
+fallback_options="-S autodetect,plymouth"
 EOF
 
 if MOTE_TEST_MKINITCPIO_FAIL=1 sh -c '. "$1"; post_upgrade' _ "$boot_test/install.sh" > "$boot_test/regen-fail.out" 2> "$boot_test/regen-fail.err"; then

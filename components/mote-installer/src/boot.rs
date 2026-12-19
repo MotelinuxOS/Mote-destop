@@ -187,7 +187,7 @@ pub fn mkinitcpio_fallback_preset(preset: &str) -> Result<String, String> {
                 out.push_str(line);
                 out.push('\n');
             } else {
-                out.push_str("fallback_options=\"-S autodetect\"\n");
+                out.push_str("fallback_options=\"-S autodetect,plymouth\"\n");
             }
         } else {
             out.push_str(line);
@@ -201,7 +201,7 @@ pub fn mkinitcpio_fallback_preset(preset: &str) -> Result<String, String> {
         out.push_str("fallback_image=\"/boot/initramfs-linux-fallback.img\"\n");
     }
     if !fallback_options_found {
-        out.push_str("fallback_options=\"-S autodetect\"\n");
+        out.push_str("fallback_options=\"-S autodetect,plymouth\"\n");
     }
     Ok(out)
 }
@@ -253,7 +253,7 @@ mod tests {
         let out = mkinitcpio_fallback_preset(preset).unwrap();
         assert!(out.contains("PRESETS=('default' 'fallback')\n"));
         assert!(out.contains("fallback_image=\"/boot/initramfs-linux-fallback.img\"\n"));
-        assert!(out.contains("fallback_options=\"-S autodetect\"\n"));
+        assert!(out.contains("fallback_options=\"-S autodetect,plymouth\"\n"));
         assert!(!out.contains("#fallback_image="));
         assert!(!out.contains("#fallback_options="));
         assert_eq!(mkinitcpio_fallback_preset(&out).unwrap(), out);
@@ -264,7 +264,7 @@ mod tests {
     fn fallback_preset_adds_missing_settings() {
         let out = mkinitcpio_fallback_preset("PRESETS=('default' 'fallback')\n").unwrap();
         assert!(out.contains("fallback_image=\"/boot/initramfs-linux-fallback.img\"\n"));
-        assert!(out.contains("fallback_options=\"-S autodetect\"\n"));
+        assert!(out.contains("fallback_options=\"-S autodetect,plymouth\"\n"));
     }
 
     #[test]
@@ -358,11 +358,11 @@ mod tests {
 
     #[test]
     fn split_preset_keeps_options_and_selects_one_image() {
-        let preset = "ALL_config=\"/etc/mkinitcpio.conf\"\nALL_kver=\"/boot/vmlinuz-linux\"\nPRESETS=('default' 'fallback')\ndefault_image=\"/boot/initramfs-linux.img\"\nfallback_image=\"/boot/initramfs-linux-fallback.img\"\nfallback_options=\"-S autodetect\"\n";
+        let preset = "ALL_config=\"/etc/mkinitcpio.conf\"\nALL_kver=\"/boot/vmlinuz-linux\"\nPRESETS=('default' 'fallback')\ndefault_image=\"/boot/initramfs-linux.img\"\nfallback_image=\"/boot/initramfs-linux-fallback.img\"\nfallback_options=\"-S custom\"\n";
         let default = preset_for_single(preset, "default").unwrap();
         assert!(default.contains("PRESETS=('default')\n"));
         assert!(default.contains("default_image=\"/boot/initramfs-linux.img\"\n"));
-        assert!(default.contains("fallback_options=\"-S autodetect\"\n"));
+        assert!(default.contains("fallback_options=\"-S custom\"\n"));
         assert!(default.contains("ALL_kver=\"/boot/vmlinuz-linux\"\n"));
         let fallback = preset_for_single(preset, "fallback").unwrap();
         assert!(fallback.contains("PRESETS=('fallback')\n"));

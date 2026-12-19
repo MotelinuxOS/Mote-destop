@@ -364,20 +364,25 @@ _mote_migrate_mkinitcpio_preset() {
     next
 }
 /^[[:space:]]*fallback_options=/ {
-    print
+    line=$0
+    if (line ~ /^[[:space:]]*fallback_options="-S autodetect"[[:space:]]*$/) {
+        print "fallback_options=\"-S autodetect,plymouth\""
+    } else {
+        print line
+    }
     found_opt=1
     next
 }
 /^[[:space:]]*#fallback_options=/ {
     found_opt=1
     if (keep_opt == 1) print
-    else print "fallback_options=\"-S autodetect\""
+    else print "fallback_options=\"-S autodetect,plymouth\""
     next
 }
 { print }
 END {
     if (!found_img) print "fallback_image=\"/boot/initramfs-linux-fallback.img\""
-    if (!found_opt) print "fallback_options=\"-S autodetect\""
+    if (!found_opt) print "fallback_options=\"-S autodetect,plymouth\""
 }
 AWK
     then

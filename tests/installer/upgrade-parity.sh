@@ -54,6 +54,8 @@ grep -q 'candidate_path.exists()' components/mote-installer/src/exec.rs || fail 
 grep -q "'mirror-candidates'" packages/mote-session/PKGBUILD || fail "mirror-candidates missing from mote-session source"
 grep -q 'config/mirror-candidates/arch.mirrorlist' components/mote-settings/src/mirror.rs || fail "mirror CLI does not use package-owned candidate path"
 grep -q '_mote_cleanup_legacy_mirror_candidates' packages/mote-session/mote-session.install || fail "mote-session install lacks legacy mirror candidate cleanup"
+grep -q 'fallback_options=\\"-S autodetect,plymouth\\"' packages/mote-session/mote-session.install || fail "mote-session install does not skip plymouth in fallback initramfs"
+grep -q 'fallback_options=\\"-S autodetect,plymouth\\"' components/mote-installer/src/boot.rs || fail "installer does not skip plymouth in fallback initramfs"
 grep -q '_mote_cleanup_legacy_live_keyring' packages/mote-session/mote-session.install || fail "mote-session install lacks legacy live keyring cleanup"
 grep -q 'if \[ -d /usr/local/share/mote-live \]' packages/mote-session/mote-session.install || fail "legacy keyring cleanup does not skip the Live environment"
 if grep -q 'offline-keyring.gpg' components/mote-installer/src/exec.rs; then
