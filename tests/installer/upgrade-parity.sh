@@ -43,6 +43,9 @@ done < images/archiso/mote/target-packages.x86_64
 grep -q "^install='mote-session.install'" packages/mote-session/PKGBUILD || fail "mote-session lacks install scriptlet"
 grep -q 'greetd.toml "$pkgdir/usr/share/mote/config/greetd.toml"' packages/mote-session/PKGBUILD || fail "mote-session does not install greetd template"
 grep -q '^post_upgrade()' packages/mote-session/mote-session.install || fail "mote-session install lacks post_upgrade"
+grep -q '_mote_migrate_mkinitcpio' packages/mote-session/mote-session.install || fail "mote-session install lacks mkinitcpio migration"
+grep -q '_mote_migrate_mkinitcpio_preset' packages/mote-session/mote-session.install || fail "mote-session install lacks fallback preset migration"
+grep -q '_mote_migrate_boot_entries' packages/mote-session/mote-session.install || fail "mote-session install lacks boot entry migration"
 grep -q 'tuigreet --time --cmd /usr/bin/mote-session' packages/mote-session/mote-session.install || fail "greetd migration does not cover oldest Mote template"
 grep -q "time-format '%Y-%m-%d %H:%M' --greeting 'Mote Linux'" packages/mote-session/mote-session.install || fail "greetd migration does not cover intermediate Mote template"
 

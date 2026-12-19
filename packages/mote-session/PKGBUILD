@@ -1,6 +1,6 @@
 pkgname=mote-session
 pkgver=0.1.0
-pkgrel=6
+pkgrel=7
 pkgdesc="Mote Linux Labwc session wrapper, desktop defaults and baseline network config"
 arch=('any')
 url="https://github.com/MotelinuxOS/mote-desktop"
@@ -147,7 +147,7 @@ sha256sums=(
     'e05dfb6392c8f6b3dbfcf475fe44cb4fc389f2e2f4bb7c7017df44e3fe5a2fd3'
     '299083db73fac5729d06b696ac96c515d8c7e5a3696c56b44ed6ce23c82a60ea'
     'a2ab8930c4ab175b1019c9d40fac0fc93baaff0e35cf1fa0cd81565bcb045352'
-    '8c8282ecef2c7cd126b9d65cfc093974a16c352b4d2fecd05c6b77e86a6eeb28'
+    '687c8cdac50f12920c49242d629793a4f1a2e3b50f5de832540b3e02a95f6f01'
     '87d0ee98e39db590ce9764434fc4227b8dc07ecf1b4cf26946152730b7b91a69'
 )
 

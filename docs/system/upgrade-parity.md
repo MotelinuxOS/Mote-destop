@@ -11,6 +11,7 @@
 | `/usr/share/mote/**`、二进制、字体、主题、图标、壁纸等 | 各 Mote 包；版本号提升后由 `[mote]` 仓库 `pacman -Syu` 更新 | 随包更新；meta 包新增依赖会被拉取 |
 | `/etc/greetd/config.toml` | 模板由 `mote-session` 拥有；`mote-session.install` 的 `post_install`/`post_upgrade` 迁移已知旧 Mote 模板 | 已知旧模板自动迁移，自定义配置保留并写 `.mote-bak`；当前模板随包更新 |
 | `/usr/share/mote/mirror-candidates/arch.mirrorlist` | 由 `mote-session` 包拥有，`mote-system-config mirror select` 读取；安装器仅在该文件不存在时兜底写入 | 候选表随包更新；安装时排序结果仍在 `/etc/pacman.d/mirrorlist`，可显式重新选择 |
+| `flatpak` 与 `/etc/flatpak/remotes.d/flathub.flatpakrepo` | `mote-desktop` meta 包拥有 remote 配置并依赖 `flatpak`；`/etc` 文件覆盖 Arch 包自带的 `/usr/share/flatpak/remotes.d` | 随 meta 升级安装/更新；Flathub URL 指向 CERNET |
 | `/etc/pacman.conf` 的 `[mote]` 受管块 | `mote-settings` 的 `90-mote-repo.hook` 调用 `mote-system-config repo repair` | 安装后/仓库变更后自动校验修复；与 ADR 0009 一致 |
 | 仓库公钥与 keyring | `mote-keyring` 包拥有 `/usr/share/pacman/keyrings/mote-*`，`mote-keyring.install` 执行 `pacman-key --populate mote`；安装器负责初始 keyring 初始化与本地签名 | 通过 meta 依赖获得/更新 keyring 包；仍需签名的 `[mote]` 配置不变 |
 | `/etc/xdg/labwc/{rc.xml,menu.xml}` | `mote-session` 包；列入 `backup=` | 升级生成 `.pacnew`，**不静默覆盖**；按需合并 |
@@ -18,7 +19,7 @@
 | `$XDG_CONFIG_HOME/mote/**`、用户应用配置、第三方 dotfiles | 用户；由 `mote-config`/`mote-session-control` 显式命令修改或恢复 | 永不随包升级覆盖；属于允许的差异，`mote-session-control recover` 可恢复 last-good |
 | `target-packages.x86_64` 中的 Mote 与桌面目标包 | 默认体验由 `mote-desktop` meta 的依赖闭包表达；纯系统基础包见静态审计允许表 | 新依赖随 meta 升级安装，避免 target 清单与依赖闭包漂移 |
 | `/etc/fstab`、主机名、时区/locale/用户、分区与 ESP 布局 | 安装时主机特定配置 | 不应由包升级覆盖；列入允许差异 |
-| `/etc/mkinitcpio.conf`、`/etc/mkinitcpio.d/linux.preset`、systemd-boot entries/loader.conf | 目前仍由安装器写入/迁移（没有包级升级迁移） | **已知缺口**：新 ISO 对这些文件默认值的调整不会自动到旧安装；后续需单独的显式迁移/包拥有方案 |
+| `/etc/mkinitcpio.conf`、`/etc/mkinitcpio.d/linux.preset`、Mote 生成的 systemd-boot 条目 | `mote-session.install` 的 `post_install`/`post_upgrade` 迁移：补齐已安装 hook 文件对应的 `microcode`/`plymouth` hook、启用 fallback preset、为模板启动项补 `splash`；改动前写 `.mote-bak`，不覆盖用户自定义条目/其他选项，配置变化后 `post_upgrade` 尝试 `mkinitcpio -P` | 旧安装随 `mote-session` 升级获得迁移；用户自定义的 `HOOKS`/启动参数保留，非模板启动项不动；`/boot/loader/loader.conf` 默认未变化，仍由安装器负责，后续若默认值调整需补显式迁移 |
 | `mote-installer` 本身 | Live-only 包/ISO 组件 | 只影响新安装器，不进入已安装系统 |
 
 ## 2. 发布纪律（必要但非充分）
@@ -56,6 +57,6 @@ tests/installer/upgrade-parity.sh
 
 ## 4. 后续工作
 
-- 为 `/etc/mkinitcpio.conf`、fallback preset、systemd-boot entries 设计不覆盖用户设置的显式迁移/包拥有方案（关联 ADR 0011 Phase 3）。
+- `/etc/mkinitcpio.conf`、fallback preset、已知 Mote systemd-boot 条目的覆盖迁移已由 `mote-session.install` 提供并加静态/脚本测试；`loader.conf` 默认尚未变化，后续如调整需沿用同一迁移策略。
 - 建立自动运行上述 A/B 的 VM 验收脚本与 CI 记录。
 - 每次 `[mote]` 发布后记录 Pages 仓库版本与 main 版本差，避免“仓库内容落后”伪装成升级不等价。

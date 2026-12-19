@@ -39,6 +39,8 @@ grep -q 'foot.ini "$pkgdir/usr/share/mote/config/foot/foot.ini"' packages/mote-s
 if grep -q 'etc/skel\|etc/xdg/fuzzel\|etc/xdg/foot' packages/mote-session/PKGBUILD; then fail "mote-session PKGBUILD still double-writes or conflicts with upstream defaults"; fi
 grep -q 'seed_user_config /usr/share/mote/config/foot/foot.ini' packages/mote-session/mote-session-startup || fail "session startup does not seed foot default"
 grep -q 'seed_user_config /usr/share/mote/config/fuzzel/fuzzel.ini' packages/mote-session/mote-session-startup || fail "session startup does not seed fuzzel default"
+grep -q 'seed_user_config /usr/share/mote/config/appearance' packages/mote-session/mote-session-startup || fail "session startup does not seed dark Mote appearance default"
+grep -q 'appearance "$pkgdir/usr/share/mote/config/appearance"' packages/mote-session/PKGBUILD || fail "mote-session package does not install appearance template"
 grep -q 'swayidle -w' packages/mote-session/mote-session-startup || fail "session startup does not start swayidle"
 grep -q 'LC_ALL=C.UTF-8 fuzzel --check-config' packages/mote-session/mote-session-control || fail "mote-session-control does not validate fuzzel under UTF-8 locale"
 grep -q 'bar_provider=mote-shell' packages/mote-session/mote-bar || fail "mote-bar default provider is not mote-shell"
@@ -895,5 +897,56 @@ rm -f "$greetd_test/root/etc/greetd/config.toml.mote-bak"
 sh -c '. "$1"; post_upgrade' _ "$greetd_test/install.sh"
 grep -qx 'custom = true' "$greetd_test/root/etc/greetd/config.toml" || fail "post_upgrade overwrote a custom greeter config"
 [ ! -e "$greetd_test/root/etc/greetd/config.toml.mote-bak" ] || fail "post_upgrade backed up a custom greeter config"
+
+# --- Boot config migrations (mkinitcpio/preset/boot entries) ---
+boot_test="$work/boot-migration"
+mkdir -p "$boot_test/root/usr/share/mote/config" "$boot_test/root/etc/greetd" \
+    "$boot_test/root/etc/mkinitcpio.d" "$boot_test/root/usr/lib/initcpio/install" \
+    "$boot_test/root/boot/loader/entries"
+cp packages/mote-session/greetd.toml "$boot_test/root/usr/share/mote/config/greetd.toml"
+touch "$boot_test/root/usr/lib/initcpio/install/microcode" \
+    "$boot_test/root/usr/lib/initcpio/install/plymouth"
+cat > "$boot_test/root/etc/mkinitcpio.conf" <<'EOF'
+MODULES=(ext4)
+HOOKS=(base udev autodetect modconf block filesystems fsck)
+EOF
+cat > "$boot_test/root/etc/mkinitcpio.d/linux.preset" <<'EOF'
+ALL_kver="/boot/vmlinuz-linux"
+PRESETS=('default')
+default_image="/boot/initramfs-linux.img"
+#fallback_image="/boot/initramfs-linux-fallback.img"
+#fallback_options="-S autodetect"
+EOF
+cat > "$boot_test/root/boot/loader/entries/mote-linux.conf" <<'EOF'
+title   Mote Linux
+linux   /vmlinuz-linux
+initrd  /initramfs-linux.img
+options root=UUID=1234abcd-0000-0000-0000-0123456789ab rw quiet
+EOF
+cat > "$boot_test/root/boot/loader/entries/mote-linux-fallback.conf" <<'EOF'
+title   Mote Linux (fallback)
+linux   /vmlinuz-linux
+initrd  /initramfs-linux-fallback.img
+options root=UUID=1234abcd-0000-0000-0000-0123456789ab rw quiet
+EOF
+cat > "$boot_test/root/boot/loader/entries/custom.conf" <<'EOF'
+title   Custom
+options root=UUID=1234abcd-0000-0000-0000-0123456789ab rw quiet custom
+EOF
+sed "s|/usr/share/mote/config/greetd.toml|$boot_test/root/usr/share/mote/config/greetd.toml|g; s|/etc/greetd/config.toml|$boot_test/root/etc/greetd/config.toml|g; s|/etc/mkinitcpio.conf|$boot_test/root/etc/mkinitcpio.conf|g; s|/etc/mkinitcpio.d/linux.preset|$boot_test/root/etc/mkinitcpio.d/linux.preset|g; s|/boot/loader/entries/mote-linux.conf|$boot_test/root/boot/loader/entries/mote-linux.conf|g; s|/boot/loader/entries/mote-linux-fallback.conf|$boot_test/root/boot/loader/entries/mote-linux-fallback.conf|g; s|/usr/lib/initcpio/install/microcode|$boot_test/root/usr/lib/initcpio/install/microcode|g; s|/usr/lib/initcpio/install/plymouth|$boot_test/root/usr/lib/initcpio/install/plymouth|g; s|/boot/vmlinuz-linux|$boot_test/root/boot/vmlinuz-linux|g; s|/usr/bin/mkinitcpio|$boot_test/root/usr/bin/mkinitcpio|g" \
+    packages/mote-session/mote-session.install > "$boot_test/install.sh"
+sh -c '. "$1"; post_upgrade' _ "$boot_test/install.sh"
+grep -Fq 'HOOKS=(base udev microcode plymouth autodetect modconf block filesystems fsck)' "$boot_test/root/etc/mkinitcpio.conf" || fail "post_upgrade did not add microcode/plymouth hooks"
+[ -f "$boot_test/root/etc/mkinitcpio.conf.mote-bak" ] || fail "post_upgrade did not back up mkinitcpio.conf"
+grep -Fq "PRESETS=('default' 'fallback')" "$boot_test/root/etc/mkinitcpio.d/linux.preset" || fail "post_upgrade did not enable fallback preset"
+grep -Fq 'fallback_image="/boot/initramfs-linux-fallback.img"' "$boot_test/root/etc/mkinitcpio.d/linux.preset" || fail "post_upgrade did not enable fallback image"
+grep -Fq 'fallback_options="-S autodetect"' "$boot_test/root/etc/mkinitcpio.d/linux.preset" || fail "post_upgrade did not enable fallback options"
+grep -Fq 'options root=UUID=1234abcd-0000-0000-0000-0123456789ab rw quiet splash' "$boot_test/root/boot/loader/entries/mote-linux.conf" || fail "post_upgrade did not add splash to Mote boot entry"
+grep -Fq 'options root=UUID=1234abcd-0000-0000-0000-0123456789ab rw quiet splash' "$boot_test/root/boot/loader/entries/mote-linux-fallback.conf" || fail "post_upgrade did not add splash to Mote fallback entry"
+grep -Fq 'custom' "$boot_test/root/boot/loader/entries/custom.conf" || fail "custom boot entry was modified"
+before=$(sha256sum "$boot_test/root/etc/mkinitcpio.conf" 2>/dev/null || shasum -a 256 "$boot_test/root/etc/mkinitcpio.conf")
+sh -c '. "$1"; post_upgrade' _ "$boot_test/install.sh"
+after=$(sha256sum "$boot_test/root/etc/mkinitcpio.conf" 2>/dev/null || shasum -a 256 "$boot_test/root/etc/mkinitcpio.conf")
+[ "$before" = "$after" ] || fail "boot config migration is not idempotent"
 
 echo "OK: desktop launcher, session shortcuts, wallpaper helper, idle manager, isolated preview, session control and locale checks"
