@@ -300,6 +300,168 @@ impl StoragePlanV1 {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ObservedPartition {
+    pub path: String,
+    pub parent_path: String,
+    pub number: u32,
+    pub start_lba: u64,
+    pub end_lba: u64,
+    pub type_code: String,
+    pub partuuid: Option<String>,
+    pub filesystem: Option<String>,
+    pub mounted: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ObservedLayout {
+    pub disk_path: String,
+    pub partitions: Vec<ObservedPartition>,
+}
+
+pub fn valid_partuuid(value: &str) -> bool {
+    let groups: Vec<&str> = value.split('-').collect();
+    groups.len() == 5
+        && groups
+            .iter()
+            .zip([8, 4, 4, 4, 12])
+            .all(|(part, len)| {
+                part.len() == len
+                    && part
+                        .bytes()
+                        .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            })
+}
+
+pub fn verify_created_layout(
+    plan: &StoragePlanV1,
+    observed: &ObservedLayout,
+) -> Result<(), String> {
+    if observed.partitions.len() != 2 {
+        return Err("新分区数量与方案不一致".into());
+    }
+    let mut uuids = std::collections::BTreeSet::new();
+    for expected in [&plan.esp, &plan.root] {
+        let Some(actual) = observed
+            .partitions
+            .iter()
+            .find(|p| p.number == expected.number)
+        else {
+            return Err(format!("缺少新分区 {}", expected.name));
+        };
+        if actual.parent_path != observed.disk_path {
+            return Err(format!("分区 {} 父设备不匹配", expected.name));
+        }
+        if actual.start_lba != expected.start_lba || actual.end_lba != expected.end_lba {
+            return Err(format!("分区 {} LBA 范围与方案不一致", expected.name));
+        }
+        if actual.type_code != expected.type_code {
+            return Err(format!("分区 {} 类型码与方案不一致", expected.name));
+        }
+        let Some(uuid) = actual.partuuid.as_deref() else {
+            return Err(format!("分区 {} 缺少 PARTUUID", expected.name));
+        };
+        if !valid_partuuid(uuid) {
+            return Err(format!("分区 {} PARTUUID 不合法", expected.name));
+        }
+        if !uuids.insert(uuid) {
+            return Err("分区 PARTUUID 重复".into());
+        }
+        if actual.mounted {
+            return Err(format!("分区 {} 在写入前已挂载", expected.name));
+        }
+        if actual.path.is_empty() {
+            return Err(format!("分区 {} 路径为空", expected.name));
+        }
+    }
+    Ok(())
+}
+
+pub fn verify_mount_source(
+    source: &str,
+    target: &str,
+    expected_source: &str,
+    expected_target: &str,
+    read_only: bool,
+) -> Result<(), String> {
+    if source != expected_source || target != expected_target {
+        return Err(format!(
+            "挂载源/挂载点不匹配：实际 {source} -> {target}，期望 {expected_source} -> {expected_target}"
+        ));
+    }
+    if read_only {
+        return Err("目标挂载为只读".into());
+    }
+    Ok(())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FstabEntry {
+    pub source: String,
+    pub target: String,
+    pub filesystem: String,
+    pub options: String,
+}
+
+pub fn verify_commit_layout(
+    plan: &StoragePlanV1,
+    observed: &ObservedLayout,
+    fstab: &[FstabEntry],
+    boot_root_parameter: &str,
+) -> Result<(), String> {
+    verify_created_layout(plan, observed)?;
+    let esp_uuid = observed
+        .partitions
+        .iter()
+        .find(|p| p.number == plan.esp.number)
+        .and_then(|p| p.partuuid.as_deref())
+        .ok_or_else(|| "缺少 ESP PARTUUID".to_string())?;
+    let root_uuid = observed
+        .partitions
+        .iter()
+        .find(|p| p.number == plan.root.number)
+        .and_then(|p| p.partuuid.as_deref())
+        .ok_or_else(|| "缺少根分区 PARTUUID".to_string())?;
+    let mut seen_uuids = std::collections::BTreeSet::new();
+    for entry in fstab {
+        if entry.source.starts_with("/dev/")
+            || entry.source.contains("/run/archiso")
+            || entry.source.contains("UUID=")
+                && !entry.source.strip_prefix("UUID=").is_some_and(valid_partuuid)
+            || entry.source.starts_with("UUID=") && !seen_uuids.insert(entry.source.as_str())
+        {
+            return Err(format!("fstab 来源非法或重复：{}", entry.source));
+        }
+        if entry.options.split(',').any(|opt| opt.trim() == "ro") {
+            return Err(format!("fstab 目标 {} 被挂载为只读", entry.target));
+        }
+    }
+    let root = fstab
+        .iter()
+        .find(|e| e.target == "/")
+        .ok_or_else(|| "fstab 缺少根分区挂载项".to_string())?;
+    if root.source != format!("UUID={root_uuid}")
+        || root.filesystem != "ext4"
+        || root.options.split(',').any(|o| o.trim() == "noexec" || o.trim() == "ro")
+    {
+        return Err("fstab 根分区与已创建 ext4 分区不一致".into());
+    }
+    let boot = fstab
+        .iter()
+        .find(|e| e.target == "/boot")
+        .ok_or_else(|| "fstab 缺少 ESP 挂载项".to_string())?;
+    if boot.source != format!("UUID={esp_uuid}")
+        || !matches!(boot.filesystem.as_str(), "vfat" | "fat32")
+    {
+        return Err("fstab /boot 与已创建 FAT32 ESP 不一致".into());
+    }
+    let expected_root = format!("root=UUID={root_uuid}");
+    if boot_root_parameter.trim() != expected_root {
+        return Err("引导项 root=UUID 与已创建根分区不一致".into());
+    }
+    Ok(())
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FirmwareMode {
     Uefi,
@@ -528,5 +690,99 @@ mod tests {
         trusted.secure_boot = Some(true);
         trusted.trusted_boot_chain = true;
         assert!(validate_target_policy(&trusted).is_ok());
+    }
+
+    fn observed_from(plan: &StoragePlanV1) -> ObservedLayout {
+        ObservedLayout {
+            disk_path: "/dev/vda".into(),
+            partitions: vec![
+                ObservedPartition {
+                    path: "/dev/vda1".into(),
+                    parent_path: "/dev/vda".into(),
+                    number: 1,
+                    start_lba: plan.esp.start_lba,
+                    end_lba: plan.esp.end_lba,
+                    type_code: "EF00".into(),
+                    partuuid: Some("11111111-1111-1111-1111-111111111111".into()),
+                    filesystem: Some("vfat".into()),
+                    mounted: false,
+                },
+                ObservedPartition {
+                    path: "/dev/vda2".into(),
+                    parent_path: "/dev/vda".into(),
+                    number: 2,
+                    start_lba: plan.root.start_lba,
+                    end_lba: plan.root.end_lba,
+                    type_code: "8300".into(),
+                    partuuid: Some("22222222-2222-2222-2222-222222222222".into()),
+                    filesystem: Some("ext4".into()),
+                    mounted: false,
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn created_layout_rejects_forged_or_wrong_parent_partitions() {
+        let plan = build_plan(geometry(32 * 1024 * 1024 * 1024, 512, 512), budget()).unwrap();
+        let observed = observed_from(&plan);
+        assert!(verify_created_layout(&plan, &observed).is_ok());
+        for mutate in [
+            |o: &mut ObservedLayout| o.partitions[0].parent_path = "/dev/vdb".into(),
+            |o: &mut ObservedLayout| o.partitions[0].start_lba += 1,
+            |o: &mut ObservedLayout| o.partitions[1].end_lba -= 1,
+            |o: &mut ObservedLayout| o.partitions[0].type_code = "8300".into(),
+            |o: &mut ObservedLayout| o.partitions[0].partuuid = None,
+            |o: &mut ObservedLayout| o.partitions[0].partuuid = Some("bad".into()),
+            |o: &mut ObservedLayout| o.partitions[0].partuuid = Some("22222222-2222-2222-2222-222222222222".into()),
+            |o: &mut ObservedLayout| o.partitions[0].mounted = true,
+            |o: &mut ObservedLayout| {
+                o.partitions.pop();
+            },
+        ] {
+            let mut bad = observed.clone();
+            mutate(&mut bad);
+            assert!(verify_created_layout(&plan, &bad).is_err());
+        }
+    }
+
+    #[test]
+    fn mount_and_fstab_commit_checks_reject_live_or_swapped_sources() {
+        let plan = build_plan(geometry(32 * 1024 * 1024 * 1024, 512, 512), budget()).unwrap();
+        let observed = observed_from(&plan);
+        assert!(verify_mount_source("/dev/vda2", "/", "/dev/vda2", "/", false).is_ok());
+        assert!(verify_mount_source("/dev/vda1", "/", "/dev/vda2", "/", false).is_err());
+        assert!(verify_mount_source("/dev/vda2", "/", "/dev/vda2", "/", true).is_err());
+        let good = vec![
+            FstabEntry {
+                source: "UUID=11111111-1111-1111-1111-111111111111".into(),
+                target: "/boot".into(),
+                filesystem: "vfat".into(),
+                options: "rw,noatime".into(),
+            },
+            FstabEntry {
+                source: "UUID=22222222-2222-2222-2222-222222222222".into(),
+                target: "/".into(),
+                filesystem: "ext4".into(),
+                options: "rw,noatime".into(),
+            },
+        ];
+        let boot = "root=UUID=22222222-2222-2222-2222-222222222222";
+        assert!(verify_commit_layout(&plan, &observed, &good, boot).is_ok());
+        let mut duplicate = good.clone();
+        duplicate.push(FstabEntry {
+            source: "UUID=22222222-2222-2222-2222-222222222222".into(),
+            target: "/home".into(),
+            filesystem: "ext4".into(),
+            options: "rw".into(),
+        });
+        assert!(verify_commit_layout(&plan, &observed, &duplicate, boot).is_err());
+        let mut live = good.clone();
+        live[0].source = "/dev/vdb1".into();
+        assert!(verify_commit_layout(&plan, &observed, &live, boot).is_err());
+        assert!(verify_commit_layout(&plan, &observed, &good, "root=/dev/vda2").is_err());
+        let mut wrong_fs = good.clone();
+        wrong_fs[1].filesystem = "btrfs".into();
+        assert!(verify_commit_layout(&plan, &observed, &wrong_fs, boot).is_err());
     }
 }
