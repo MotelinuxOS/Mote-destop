@@ -1,0 +1,4 @@
+greetd.service	enabled
+systemd-networkd.service	enabled
+systemd-resolved.service	enabled
+systemd-timesyncd.service	enabled

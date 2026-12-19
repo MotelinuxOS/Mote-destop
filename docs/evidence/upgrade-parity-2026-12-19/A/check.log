@@ -1,0 +1,23 @@
+[sudo] mote 的密码：microcode embedded in initramfs-linux.img
+microcode embedded in fallback initramfs
+OK: installed-system boot, login and isolation checks
+CHECK_RC=0
+====RECEIPT
+{"path":"/usr/share/mote/build-receipt.json","signature_verified":false,"verify_note":"signature verification failed: gpgv: 签名建立于 2026年12月19日 星期六 01时33分35秒 CST\ngpgv:               使用 RSA 密钥 F6F85B28DD11031504505FB67F0040E64B6A2D05\ngpgv:                签发者 \"dev@mote.invalid\"\ngpgv: 无法检查签名：缺少公钥","kind":"mote-build-receipt","version":"2026.12.18","source_date_epoch":1797615024,"desktop_commit":"dcbb7f9290526094ccf65b9a934c4a3fe36a88bf","catalog_commit":"ee4f431b3d2d0579a51eebc8f96c061b04c09d9c"}
+====PACKAGES
+mote-branding 0.1.0-4
+mote-cursors 0.1.0-1
+mote-desktop 0.1.0-7
+mote-keyring 1-2
+mote-plymouth 0.1.0-2
+mote-screensaver 0.1.0-1
+mote-session 0.1.0-11
+mote-settings 0.1.0-6
+mote-shell 0.1.0-3
+mote-software 0.1.0-1
+====LEFTOVERS
+ls: 无法访问 '/usr/share/mote/offline-keyring.gpg': 没有那个文件或目录
+ls: 无法访问 '/usr/share/mote/mirror-candidates': 没有那个文件或目录
+/usr/share/mote/config/mirror-candidates:
+总计 4
+-rw-r--r-- 1 root root 414 12月19日 16:28 arch.mirrorlist

@@ -1,0 +1,48 @@
+警告：database file for 'core' does not exist (use '-Sy' to download)
+警告：database file for 'extra' does not exist (use '-Sy' to download)
+警告：database file for 'mote' does not exist (use '-Sy' to download)
+警告：database file for 'core' does not exist (use '-Sy' to download)
+警告：database file for 'extra' does not exist (use '-Sy' to download)
+警告：database file for 'mote' does not exist (use '-Sy' to download)
+警告：database file for 'core' does not exist (use '-Sy' to download)
+警告：database file for 'extra' does not exist (use '-Sy' to download)
+警告：database file for 'mote' does not exist (use '-Sy' to download)
+警告：database file for 'core' does not exist (use '-Sy' to download)
+警告：database file for 'extra' does not exist (use '-Sy' to download)
+警告：database file for 'mote' does not exist (use '-Sy' to download)
+警告：database file for 'core' does not exist (use '-Sy' to download)
+警告：database file for 'extra' does not exist (use '-Sy' to download)
+警告：database file for 'mote' does not exist (use '-Sy' to download)
+警告：database file for 'core' does not exist (use '-Sy' to download)
+警告：database file for 'extra' does not exist (use '-Sy' to download)
+警告：database file for 'mote' does not exist (use '-Sy' to download)
+警告：database file for 'core' does not exist (use '-Sy' to download)
+警告：database file for 'extra' does not exist (use '-Sy' to download)
+警告：database file for 'mote' does not exist (use '-Sy' to download)
+microcode embedded in initramfs-linux.img
+microcode embedded in fallback initramfs
+OK: installed-system boot, login and isolation checks
+CHECK_RC=0
+====RECEIPT
+{"path":"/usr/share/mote/build-receipt.json","signature_verified":false,"verify_note":"signature verification failed: gpgv: 签名建立于 2026年12月19日 星期六 17时54分15秒 CST\ngpgv:               使用 RSA 密钥 41DF5B6D2C49F9EEE7A1DEFAEA8A35DAD6C53326\ngpgv:                签发者 \"dev@mote.invalid\"\ngpgv: 无法检查签名：缺少公钥","kind":"mote-build-receipt","version":"2026.12.19","source_date_epoch":1797673945,"desktop_commit":"667d8714352bb36b33f9d034b103c197b6300af9","catalog_commit":"87b5cd0f9fd183b68f9a2023a7080e0d05bbf585"}
+====PACKAGES
+警告：database file for 'core' does not exist (use '-Sy' to download)
+警告：database file for 'extra' does not exist (use '-Sy' to download)
+警告：database file for 'mote' does not exist (use '-Sy' to download)
+mote-branding 0.1.0-4
+mote-cursors 0.1.0-1
+mote-desktop 0.1.0-9
+mote-keyring 1-2
+mote-motectl 0.1.0-1
+mote-plymouth 0.1.0-2
+mote-screensaver 0.1.0-1
+mote-session 0.1.0-12
+mote-settings 0.1.0-6
+mote-shell 0.1.0-3
+mote-software 0.1.0-1
+====LEFTOVERS
+ls: 无法访问 '/usr/share/mote/offline-keyring.gpg': 没有那个文件或目录
+ls: 无法访问 '/usr/share/mote/mirror-candidates': 没有那个文件或目录
+/usr/share/mote/config/mirror-candidates:
+总计 4
+-rw-r--r-- 1 root root 414 12月19日 17:41 arch.mirrorlist
