@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "scope": "ADR 0012 P2 shadow mapping: input + path pattern -> direct consumers -> required tests; reviewed with the root commit; not a package dependency closure",
+  "rules": [
+    {
+      "repository": "MotelinuxOS/mote-catalog",
+      "pattern": "^(Cargo\\.toml|catalog\\.toml|src/)",
+      "consumers": [
+        "mote-installer",
+        "mote-software"
+      ],
+      "tests": [
+        "tests/mote-lock",
+        "tests/source-capsule"
+      ]
+    },
+    {
+      "repository": "MotelinuxOS/mote-catalog",
+      "pattern": "^(software/|packages/mote-software/)",
+      "consumers": [
+        "mote-software"
+      ],
+      "tests": [
+        "cargo test --locked (catalog/software)"
+      ]
+    },
+    {
+      "repository": "MotelinuxOS/mote-catalog",
+      "pattern": "^(docs/|\\.github/|README|LICENSE|\\.gitignore)",
+      "consumers": [],
+      "tests": []
+    },
+    {
+      "repository": "MotelinuxOS/mote-branding",
+      "pattern": "^branding/",
+      "consumers": [
+        "mote-branding"
+      ],
+      "tests": [
+        "tests/branding",
+        "tests/branding-arch"
+      ]
+    },
+    {
+      "repository": "MotelinuxOS/mote-branding",
+      "pattern": "^(README|LICENSE|\\.github/|\\.gitignore)",
+      "consumers": [],
+      "tests": []
+    },
+    {
+      "repository": "MotelinuxOS/mote-cursors",
+      "pattern": "^(build/|.*\\.(svg|png|cape|tar\\.gz)$)",
+      "consumers": [
+        "mote-cursors"
+      ],
+      "tests": [
+        "tests/installer/static.sh"
+      ]
+    },
+    {
+      "repository": "MotelinuxOS/mote-cursors",
+      "pattern": "^(README|LICENSE|\\.github/|\\.gitignore)",
+      "consumers": [],
+      "tests": []
+    },
+    {
+      "repository": "MotelinuxOS/mote-design",
+      "pattern": "^(assets/|build/next/)",
+      "consumers": [
+        "mote-branding",
+        "mote-session",
+        "mote-plymouth",
+        "mote-cursors"
+      ],
+      "tests": [
+        "tests/packages/asset-inventory.py"
+      ]
+    },
+    {
+      "repository": "MotelinuxOS/mote-design",
+      "pattern": "^(README|LICENSE|\\.github/|\\.gitignore|licenses/)",
+      "consumers": [],
+      "tests": []
+    },
+    {
+      "repository": "MotelinuxOS/mote-ci",
+      "pattern": "^\\.github/",
+      "consumers": [
+        "release-workflows"
+      ],
+      "tests": []
+    },
+    {
+      "repository": "MotelinuxOS/mote-ci",
+      "pattern": "^(README|LICENSE|\\.gitignore)",
+      "consumers": [],
+      "tests": []
+    }
+  ]
+}

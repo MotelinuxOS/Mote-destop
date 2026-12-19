@@ -7,6 +7,13 @@ tool="$root/scripts/mote-lock"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/mote-lock-v2-test.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 fail() { echo "mote-lock-v2-test: FAIL: $*" >&2; exit 1; }
+python3 - "$root/source-lock-map.json" <<'PYMAP'
+import json, sys
+m = json.load(open(sys.argv[1]))
+assert m.get("version") == 1 and isinstance(m.get("rules"), list) and m["rules"]
+assert any(r.get("repository") == "MotelinuxOS/mote-catalog" for r in m["rules"])
+print("ok")
+PYMAP
 
 v2="$tmp/v2"
 mkdir -p "$v2/app" "$v2/mote-catalog/src" "$v2/mote-catalog/software" \
