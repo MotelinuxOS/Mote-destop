@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Isolated Zsh native prompt prototype tests (P1 second shell; skipped if zsh absent).
+set -euo pipefail
+unset STARSHIP_SHELL STARSHIP_SESSION_KEY MOTE_TERMINAL_FORCE MOTE_TERMINAL_PROMPT_STYLE MOTE_TERMINAL_COLOR MOTE_TERMINAL_ALLOW_REMOTE NO_COLOR COLORTERM SSH_CONNECTION SSH_CLIENT SSH_TTY || true
+cd "$(dirname "$0")/../.."
+root=$PWD
+script="$root/terminal/zsh/mote-zsh-prompt.zsh"
+fail() { echo "zsh-terminal: FAIL: $*" >&2; exit 1; }
+if ! command -v zsh >/dev/null 2>&1; then
+    echo "SKIP: zsh not installed; Zsh terminal prototype checks not run"
+    exit 0
+fi
+zsh -n "$script" || fail "mote-zsh-prompt.zsh syntax error"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+home="$work/home"
+mkdir -p "$home" "$work/zdot" "$work/starship"
+printf 'zshrc-sentinel\n' > "$home/.zshrc"
+printf 'zdot-sentinel\n' > "$work/zdot/.zshrc"
+printf '[character]\n' > "$work/starship/customer.toml"
+for f in "$home/.zshrc" "$work/zdot/.zshrc" "$work/starship/customer.toml"; do cp "$f" "$f.before"; done
+
+out=$(env HOME="$home" zsh -f -c 'source "$1"' _ "$script" 2>&1)
+[ -z "$out" ] || fail "non-interactive source wrote output: $out"
+state=$(env HOME="$home" zsh -f -c '
+    before_path=$PATH
+    before_prompt=${PROMPT-__unset__}
+    source "$1"
+    [[ $PATH == "$before_path" ]] || exit 11
+    [[ ${PROMPT-__unset__} == "$before_prompt" ]] || exit 12
+    print STILL_OK
+' _ "$script")
+[ "$state" = STILL_OK ] || fail "non-interactive source changed Zsh state"
+pipe_out=$(printf 'payload\n' | env HOME="$home" zsh -f -c 'source "$1"; cat' _ "$script")
+[ "$pipe_out" = payload ] || fail "non-interactive pipeline output changed"
+
+out=$(env HOME="$home" TERM=xterm-256color NO_COLOR=1 zsh -f -i -c '
+    cd "$HOME"
+    before_path=$PATH
+    source "$1"
+    source "$1"
+    print -r -- "HOOK=${precmd_functions[*]}"
+    print -r -- "PATH_SAME=$([[ $PATH == "$before_path" ]] && print yes || print no)"
+    false
+    __mote_zsh_precmd
+    print -r -- "PROMPT=$PROMPT"
+' _ "$script" 2>/dev/null)
+case "$out" in *'PATH_SAME=yes'*) ;; *) fail "interactive source changed PATH: $out" ;; esac
+case "$out" in *'PROMPT=[exit 1] %n  ~  > '*) ;; *) fail "Zsh failure prompt not rendered: $out" ;; esac
+hook_count=$(printf '%s\n' "$out" | grep -o '__mote_zsh_precmd' | wc -l | tr -d ' ')
+[ "$hook_count" = 1 ] || fail "repeated source duplicated Zsh precmd hook ($hook_count)"
+hook_line=$(printf '%s\n' "$out" | sed -n 's/^HOOK=//p' | head -n 1)
+[ "$hook_line" = '__mote_zsh_precmd' ] || fail "Zsh hook not installed cleanly: $hook_line"
+
+existing=$(env HOME="$home" NO_COLOR=1 zsh -f -i -c '
+    precmd_functions=(existing_hook)
+    source "$1"
+    source "$1"
+    print -r -- "${precmd_functions[*]}"
+' _ "$script" 2>/dev/null)
+[ "$existing" = 'existing_hook __mote_zsh_precmd' ] || fail "existing precmd_functions was not preserved: $existing"
+remote=$(env HOME="$home" SSH_CONNECTION='1 2 3 4' zsh -f -i -c 'source "$1"; print -r -- "${precmd_functions[*]}"' _ "$script" 2>/dev/null)
+[[ $remote != *__mote_zsh_precmd* ]] || fail "remote Zsh session styled without opt-in"
+remote_opt=$(env HOME="$home" SSH_CONNECTION='1 2 3 4' MOTE_TERMINAL_ALLOW_REMOTE=1 zsh -f -i -c 'source "$1"; print -r -- "${precmd_functions[*]}"' _ "$script" 2>/dev/null)
+[[ $remote_opt == *__mote_zsh_precmd* ]] || fail "explicit remote opt-in did not install Zsh hook"
+defer=$(env HOME="$home" STARSHIP_SHELL=zsh zsh -f -i -c 'source "$1"; print -r -- "${precmd_functions[*]}"' _ "$script" 2>/dev/null)
+[[ $defer != *__mote_zsh_precmd* ]] || fail "Starship framework deferral failed in Zsh"
+if [ "${EUID:-1}" -eq 0 ]; then
+    root_out=$(env HOME="$home" zsh -f -i -c 'source "$1"; print -r -- "${precmd_functions[*]}"' _ "$script" 2>/dev/null)
+    [[ $root_out != *__mote_zsh_precmd* ]] || fail "root Zsh shell styled by default"
+fi
+
+# User files and ZDOTDIR/STARSHIP_CONFIG sentinels are untouched.
+env HOME="$home" ZDOTDIR="$work/zdot" STARSHIP_CONFIG="$work/starship/customer.toml" NO_COLOR=1 \
+    zsh -f -i -c 'source "$1"; __mote_zsh_precmd' _ "$script" >/dev/null 2>&1
+for f in "$home/.zshrc" "$work/zdot/.zshrc" "$work/starship/customer.toml"; do
+    cmp -s "$f" "$f.before" || fail "Zsh source modified user config: $f"
+done
+
+# Control characters / command substitution in directory names are sanitized; stub git is never invoked.
+evil_dir="$home/zsh-dir \$(touch $work/pwn) \`id\`"$'\t'" tab"
+mkdir -p -- "$evil_dir"
+stub="$work/stub-bin"
+mkdir -p "$stub"
+printf '#!/bin/sh\ntouch "%s/git-called"\nexit 0\n' "$work" > "$stub/git"
+chmod +x "$stub/git"
+evil=$(env HOME="$home" TERM=xterm-256color NO_COLOR=1 PATH="$stub:/usr/bin:/bin" zsh -f -i -c '
+    cd -- "$2" || exit 2
+    source "$1"
+    __mote_zsh_precmd
+    print -r -- "PROMPT=$PROMPT"
+' _ "$script" "$evil_dir" 2>/dev/null)
+[ ! -e "$work/pwn" ] || fail "Zsh directory name executed a command"
+[ ! -e "$work/git-called" ] || fail "Zsh prompt invoked git"
+case "$evil" in *'$('*|*'`'*|*$'\t'*) fail "Zsh prompt leaked unsafe directory characters" ;; *) ;; esac
+case "$evil" in *'?'*) ;; *) fail "Zsh prompt did not sanitize directory" ;; esac
+
+dumb=$(env HOME="$home" TERM=dumb zsh -f -i -c 'source "$1"; __mote_zsh_precmd; print -r -- "$PROMPT"' _ "$script" 2>/dev/null)
+if printf '%s' "$dumb" | LC_ALL=C grep -q $'\033'; then fail "Zsh TERM=dumb emitted color escapes"; fi
+echo "OK: Zsh native prompt prototype checks (opt-in, isolated, no home writes)"
